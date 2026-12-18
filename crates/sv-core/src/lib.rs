@@ -2,6 +2,8 @@
 //!
 //! Hard invariant: zero async runtimes, zero network, zero OS/FFI dependencies.
 
+pub mod context;
+pub mod loop_fsm;
 pub mod rules;
 pub mod tree;
 

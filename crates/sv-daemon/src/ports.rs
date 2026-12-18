@@ -1,13 +1,15 @@
-use crate::{config::DaemonConfig, keychain::BoundSecret, DaemonError::*, Result};
-use std::{
-    future::{poll_fn, Future},
-    path::Path,
-};
+use crate::{keychain::BoundSecret, DaemonError::*, Result};
+use std::future::{poll_fn, Future};
+use std::path::Path;
 use sv_llm::{LlmClient, LlmRequest, LlmStreamEvent, ProviderProfile};
 use sv_runtime::undo::{classify_workspace_changes, scan_workspace, WorkspaceSnapshot};
-use sv_runtime::{storage::SessionStore, tools::WorkspaceTools, undo::UndoManager, AgentPeer, HandoffSpec};
+use sv_runtime::{
+    storage::SessionStore, undo::UndoManager, AgentPeer, HandoffSpec, RuleRunOutput, RuleRunSpec, ToolDispatchRequest,
+    ToolExecution,
+};
 use sv_types::*;
 use tokio::sync::mpsc::{Sender, UnboundedReceiver};
+use tokio::sync::watch;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ChannelPrivilege {
@@ -36,25 +38,14 @@ impl LlmPort for LiveLlmPort {
     ) -> Result<()> {
         let mut stream = self.0.stream(&profile, &request, Some(&secret.key), Some(&secret.host)).await?;
         while let Some(event) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
-            if output.send(event?).await.is_err() {
-                break;
-            }
+            output.send(event?).await.map_err(|_| NotFound)?;
         }
         Ok(())
     }
 }
 
-pub struct ToolInvocation<'a> {
-    pub root: &'a Path,
-    pub session: &'a str,
-    pub turn: &'a str,
-    pub call: &'a ToolCallItem,
-    pub approved: Option<&'a PathFacts>,
-    pub secrets: Vec<String>,
-    pub config: &'a DaemonConfig,
-}
-
 pub enum PeerControl {
+    Cancel,
     Steer(String),
     Confirm(String, ConfirmDecision),
 }
@@ -74,32 +65,20 @@ pub trait RuntimePort: Send + Sync + 'static {
     fn peers(&self) -> Vec<PeerInfo> {
         sv_runtime::discover_local_peers()
     }
-    fn tool(&self, input: ToolInvocation<'_>) -> impl Future<Output = Result<(bool, String, Option<String>)>> + Send {
-        async move {
-            let call = input.call;
-            let mut tools = WorkspaceTools::new(input.root, self.storage(), input.session, input.turn)?;
-            if let Some(facts) = input.approved {
-                tools = tools.with_confirmation(facts);
-            }
-            let arg = |key: &str| call.args[key].as_str().ok_or(Invalid);
-            let output = match call.name.as_str() {
-                "read" => tools.read(arg("path")?),
-                "write" => tools.write(arg("path")?, arg("text")?),
-                "edit" => tools.edit(arg("path")?, arg("old")?, arg("new")?),
-                "find" => tools.find(arg("path")?, arg("glob")?),
-                "grep" => tools.grep(arg("path")?, arg("pattern")?),
-                "exec" => {
-                    let mut spec = tools.exec_command(arg("command")?);
-                    spec.byok_secrets = input.secrets;
-                    spec.scrub_wildcard_secrets = input.config.scrub_wildcard_secrets;
-                    spec.shell = input.config.shell_override.clone();
-                    let out = sv_runtime::run_exec(spec, None, |_| {}).await?;
-                    return Ok((out.exit_code == Some(0), out.text, out.blob));
-                }
-                _ => return Err(Invalid),
-            }?;
-            Ok((true, output.text, output.blob))
-        }
+    fn dispatch_tool(
+        &self,
+        request: ToolDispatchRequest<'_>,
+        cancel: Option<watch::Receiver<bool>>,
+        on_chunk: impl FnMut(&str) + Send,
+    ) -> impl Future<Output = Result<ToolExecution>> + Send {
+        async move { Ok(sv_runtime::dispatch_tool(request, cancel, on_chunk).await?) }
+    }
+    fn run_rule_command(
+        &self,
+        spec: RuleRunSpec<'_>,
+        cancel: Option<watch::Receiver<bool>>,
+    ) -> impl Future<Output = Result<RuleRunOutput>> + Send {
+        async move { Ok(sv_runtime::run_static_rule_argv(spec, cancel).await?) }
     }
     fn delegate(
         &self,
@@ -115,20 +94,15 @@ pub(crate) async fn observe<T>(
     rt: &impl RuntimePort,
     root: &Path,
     source: FileChangeSource,
-    entry: &mut SessionEntry,
+    changes: &mut Vec<FileChangeItem>,
     effect: impl Future<Output = Result<T>>,
 ) -> Result<T> {
     let before = rt.snapshot(root).await?;
     let result = effect.await;
     let after = rt.snapshot(root).await?;
-    let changes = classify_workspace_changes(&before, &after, &[]);
-    entry.changes = Some(
-        changes
-            .external_files
-            .into_iter()
-            .map(|path| FileChangeItem { path, source, added: 0, removed: 0, diff_preview: None, reverted: None })
-            .collect(),
-    );
+    let paths = classify_workspace_changes(&before, &after, &[]).external_files;
+    let change = |path| FileChangeItem { path, source, added: 0, removed: 0, diff_preview: None, reverted: None };
+    changes.extend(paths.into_iter().map(change));
     result
 }
 
@@ -150,20 +124,44 @@ impl RuntimePort for LiveRuntimePort {
             PeerDriver::Acp if peer.id == "gemini" => AgentPeer::acp(peer.id, vec!["--acp".into()]),
             PeerDriver::Acp => AgentPeer::acp(peer.id, vec!["acp".into()]),
         };
-        let mut handle = agent.start(spec).await?;
-        loop {
+        // Before the handshake there is no remote turn to interrupt. Dropping startup reaps the child.
+        let startup = agent.start(spec);
+        tokio::pin!(startup);
+        let mut queued = Vec::new();
+        let mut handle = loop {
             tokio::select! {
+                result = &mut startup => break result?,
                 msg = control.recv() => match msg {
-                    Some(PeerControl::Confirm(id, decision)) => handle.respond_confirm(&id, decision).await?,
-                    Some(PeerControl::Steer(text)) => handle.steer(&text).await?,
-                    None => break,
-                },
-                event = handle.next_event() => match event {
-                    Some(event) => out.send(event).await.map_err(|_| NotFound)?,
-                    None => break,
+                    Some(PeerControl::Steer(text)) => queued.push(text),
+                    _ => return Ok(()),
                 }
             }
+        };
+        if peer.driver == PeerDriver::Codex {
+            for text in queued {
+                handle.steer(&text).await?;
+            }
         }
-        Ok(())
+        use PeerEvent::*;
+        loop {
+            let event = tokio::select! {
+                biased;
+                msg = control.recv() => match msg.unwrap_or(PeerControl::Cancel) {
+                    PeerControl::Confirm(id, decision) => { handle.respond_confirm(&id, decision).await?; continue; }
+                    PeerControl::Steer(text) => {
+                        if peer.driver == PeerDriver::Codex { handle.steer(&text).await?; }
+                        continue;
+                    },
+                    PeerControl::Cancel => { handle.cancel().await?; handle.next_event().await }
+                },
+                event = handle.next_event() => event,
+            }
+            .ok_or(NotFound)?;
+            let terminal = matches!(event, Completed { .. } | Failed { .. } | Cancelled { .. });
+            out.send(event).await.map_err(|_| NotFound)?;
+            if terminal {
+                return Ok(());
+            }
+        }
     }
 }

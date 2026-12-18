@@ -1,14 +1,11 @@
 //! Pure policy over runtime-supplied facts. No action here executes a command.
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
-use sv_types::{
-    HookKind, PathFacts, Rule, RuleActionKind, RuleOnNonZero, RuleScope, RuleSlot, TrustMode,
-};
-use sv_types::{RuleActionKind::*, RuleScope::*, RuleSlot::*};
+use sv_types::{RuleActionKind::*, RuleScope::*, RuleSlot::*, *};
 use thiserror::Error;
 
-const TIMEOUT: u64 = 30;
-const LIMIT: u32 = 2;
+pub(crate) const TIMEOUT: u64 = 30;
+pub(crate) const LIMIT: u32 = 2;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum RuleValidationError {
@@ -23,33 +20,27 @@ pub enum RuleValidationError {
     #[error("每轮最多触发两次")]
     TriggerLimitExceeded,
 }
-
 pub fn validate_rule(rule: &Rule) -> Result<(), RuleValidationError> {
     use RuleValidationError::*;
     let kind = rule.action_kind;
     if rule.scope == Project && matches!(kind, Allow | EditArgs | Pause) {
         return Err(ProjectRuleForbidden);
     }
-    if !matches!(
-        (rule.slot, kind),
+    match (rule.slot, kind) {
         (BeforePrompt, AddContext)
-            | (BeforeTool, Allow | Ask | Skip | EditArgs)
-            | (AfterTool, AddHint | Run)
-            | (OnStuck, ContinueWithHint | Pause)
-            | (BeforeStop, ContinueWithHint | Run | Pause)
-    ) {
-        return Err(InvalidSlotAction);
+        | (BeforeTool, Allow | Ask | Skip | EditArgs)
+        | (AfterTool, AddHint | Run)
+        | (OnStuck, ContinueWithHint | Pause)
+        | (BeforeStop, ContinueWithHint | Run | Pause) => {}
+        _ => return Err(InvalidSlotAction),
     }
     if rule.max_triggers_per_run.is_some_and(|n| n > LIMIT) {
         return Err(TriggerLimitExceeded);
     }
     if kind == Run {
         let args = rule.argv.as_deref().unwrap_or_default();
-        if args.first().is_none_or(|s| s.trim().is_empty())
-            || args
-                .iter()
-                .any(|s| s.contains('\0') || s.contains("${") || s.contains("{{"))
-        {
+        let invalid = |s: &String| s.contains('\0') || s.contains("${") || s.contains("{{");
+        if args.first().is_none_or(|s| s.trim().is_empty()) || args.iter().any(invalid) {
             return Err(InvalidArgv);
         }
         if rule.timeout_secs.is_some_and(|n| n > TIMEOUT) {
@@ -64,7 +55,6 @@ pub enum ProjectConfigError {
     #[error("项目不得覆盖模型服务配置")]
     ProvidersOverrideForbidden,
 }
-
 pub fn validate_project_providers_override() -> Result<(), ProjectConfigError> {
     Err(ProjectConfigError::ProvidersOverrideForbidden)
 }
@@ -76,7 +66,6 @@ pub enum RuleParseError {
     #[error(transparent)]
     Validation(#[from] RuleValidationError),
 }
-
 pub fn parse_rule_toml(
     input: &str,
     scope: RuleScope,
@@ -145,20 +134,17 @@ pub struct TrustedProjectState {
     pub workspace_sha256: Option<String>,
     pub confirmed_run_rule_hashes: BTreeSet<String>,
 }
-
 #[derive(Debug, PartialEq, Eq)]
 pub enum ProjectTrustStatus {
     Trusted,
     NeedsConfirmation { previous_hash: Option<String> },
 }
-
 pub fn evaluate_project_trust(hash: &str, trusted: &TrustedProjectState) -> ProjectTrustStatus {
     if !hash.is_empty() && trusted.workspace_sha256.as_deref() == Some(hash) {
         ProjectTrustStatus::Trusted
     } else {
-        ProjectTrustStatus::NeedsConfirmation {
-            previous_hash: trusted.workspace_sha256.clone(),
-        }
+        let previous_hash = trusted.workspace_sha256.clone();
+        ProjectTrustStatus::NeedsConfirmation { previous_hash }
     }
 }
 
@@ -189,6 +175,49 @@ fn glob(pattern: &str, value: &str, path: bool) -> bool {
     dp[chars.len()]
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathFactsRequest {
+    pub call_id: String,
+    pub path: String,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct ApprovedToolCall {
+    pub call: ToolCallItem,
+    pub path_facts: Option<PathFacts>,
+}
+impl ApprovedToolCall {
+    pub(crate) fn readonly(&self) -> bool {
+        matches!(self.call.name.as_str(), "read" | "grep" | "find")
+    }
+    pub(crate) fn target(&self) -> &str {
+        let key = match (self.call.name.as_str(), self.call.args.as_object()) {
+            ("grep" | "find", Some(m)) if !m.contains_key("path") => return ".",
+            ("exec", _) => "command",
+            _ => "path",
+        };
+        self.call.args[key].as_str().unwrap_or_default()
+    }
+    pub(crate) fn valid(&self, has_workspace: bool) -> bool {
+        let inside = self.path_facts.as_ref().is_some_and(|f| f.inside_workspace);
+        has_workspace && !self.target().trim().is_empty() && (self.call.name == "exec" || inside)
+    }
+    fn needs_facts(&self) -> bool {
+        self.path_facts.is_none()
+            && (self.readonly() || matches!(self.call.name.as_str(), "edit" | "write"))
+    }
+    pub(crate) fn request(&self) -> Option<PathFactsRequest> {
+        self.needs_facts().then(|| PathFactsRequest {
+            call_id: self.call.id.clone(),
+            path: self.target().into(),
+        })
+    }
+    pub(crate) fn set_facts(&mut self, facts: PathFacts) {
+        if self.needs_facts() && facts.requested == self.target() {
+            self.path_facts = Some(facts);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ToolEvalContext<'a> {
     pub tool_name: &'a str,
@@ -203,7 +232,6 @@ pub struct ToolEvalContext<'a> {
     /// Number of prior activations per rule in this run.
     pub trigger_counts: Option<&'a HashMap<String, u32>>,
 }
-
 impl ToolEvalContext<'_> {
     fn trusted(&self, r: &Rule) -> bool {
         if r.scope == Global {
@@ -212,24 +240,22 @@ impl ToolEvalContext<'_> {
         let (Some(hash), Some(state)) = (self.project_hash, self.trusted_project) else {
             return false;
         };
-        if !self.has_workspace || evaluate_project_trust(hash, state) != ProjectTrustStatus::Trusted
-        {
-            return false;
-        }
         let approved = |h: &String| !h.is_empty() && state.confirmed_run_rule_hashes.contains(h);
-        r.action_kind != Run
-            || (r.hash_confirmed == Some(true) && r.sha256.as_ref().is_some_and(approved))
+        self.has_workspace
+            && evaluate_project_trust(hash, state) == ProjectTrustStatus::Trusted
+            && (r.action_kind != Run
+                || (r.hash_confirmed == Some(true) && r.sha256.as_ref().is_some_and(approved)))
     }
 
     fn matching(&self, slot: RuleSlot) -> impl Iterator<Item = &Rule> {
-        let matches = |pattern: &Option<String>, value: Option<&str>, path| {
-            pattern
-                .as_ref()
-                .is_none_or(|p| value.is_some_and(|s| glob(p, s, path)))
+        let matches = |pat: &Option<String>, value: Option<&str>, path| {
+            let test = |p: &String| value.is_some_and(|s| glob(p, s, path));
+            pat.as_ref().is_none_or(test)
         };
         let path = self
             .path_facts
             .map(|p| p.relative_to_workspace.as_deref().unwrap_or(&p.requested));
+        let modified = |p: &String| self.modified_paths.iter().any(|s| glob(p, s, true));
         self.rules.iter().filter(move |r| {
             r.enabled
                 && r.slot == slot
@@ -238,9 +264,20 @@ impl ToolEvalContext<'_> {
                 && matches(&r.tool_name, Some(self.tool_name), false)
                 && matches(&r.path_glob, path, true)
                 && matches(&r.command_pattern, self.command, false)
-                && r.modified_glob
-                    .as_ref()
-                    .is_none_or(|p| self.modified_paths.iter().any(|s| glob(p, s, true)))
+                && r.modified_glob.as_ref().is_none_or(modified)
+        })
+    }
+    pub(crate) fn hooks(&self, slot: RuleSlot) -> impl Iterator<Item = Hook<'_>> {
+        self.matching(slot).filter_map(move |rule| {
+            let run = rule.action_kind == Run;
+            let kind = if run { HookKind::Run } else { HookKind::Hint };
+            if run || slot == BeforeStop {
+                let prior = self.trigger_counts.and_then(|m| m.get(&rule.id));
+                if prior.copied().unwrap_or(0) >= rule.max_triggers_per_run.unwrap_or(LIMIT) {
+                    return None;
+                }
+            }
+            Some(Hook { rule, kind })
         })
     }
 }
@@ -251,37 +288,22 @@ pub struct Hook<'a> {
     pub kind: HookKind,
     pub rule: &'a Rule,
 }
-
-fn hooks<'a>(ctx: &'a ToolEvalContext, slot: RuleSlot) -> impl Iterator<Item = Hook<'a>> {
-    ctx.matching(slot).filter_map(move |rule| {
-        let run = rule.action_kind == Run;
-        if run || slot == BeforeStop {
-            let prior = ctx.trigger_counts.and_then(|m| m.get(&rule.id));
-            if prior.copied().unwrap_or(0) >= rule.max_triggers_per_run.unwrap_or(LIMIT) {
-                return None;
-            }
-        }
-        let kind = if run { HookKind::Run } else { HookKind::Hint };
-        Some(Hook { rule, kind })
-    })
+pub(crate) fn rule_text(r: &Rule) -> &str {
+    r.content.as_deref().unwrap_or(&r.description)
 }
 
 pub fn evaluate_before_prompt<'a>(ctx: &'a ToolEvalContext) -> Vec<Hook<'a>> {
-    hooks(ctx, BeforePrompt).collect()
+    ctx.hooks(BeforePrompt).collect()
 }
-
 pub fn evaluate_after_tool<'a>(ctx: &'a ToolEvalContext) -> Vec<Hook<'a>> {
-    hooks(ctx, AfterTool).collect()
+    ctx.hooks(AfterTool).collect()
 }
-
 pub fn evaluate_on_stuck<'a>(ctx: &'a ToolEvalContext, interventions: u32) -> Vec<Hook<'a>> {
-    hooks(ctx, OnStuck)
-        .take(LIMIT.saturating_sub(interventions) as usize)
-        .collect()
+    let remaining = LIMIT.saturating_sub(interventions);
+    ctx.hooks(OnStuck).take(remaining as usize).collect()
 }
-
 pub fn evaluate_before_stop<'a>(ctx: &'a ToolEvalContext) -> Vec<Hook<'a>> {
-    hooks(ctx, BeforeStop).collect()
+    ctx.hooks(BeforeStop).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,10 +317,8 @@ pub enum HighImpactMatch {
 // Reminders for common command forms, not a shell interpreter or OS sandbox.
 pub fn detect_high_impact_command(cmd: &str) -> Option<HighImpactMatch> {
     use HighImpactMatch::*;
-    let text = cmd
-        .to_ascii_lowercase()
-        .replace(['"', '\''], "")
-        .replace('\\', "/");
+    let unquoted = cmd.to_ascii_lowercase().replace(['"', '\''], "");
+    let text = unquoted.replace('\\', "/");
     if text.contains(".starvessel") {
         return Some(ConfigPath);
     }
@@ -321,16 +341,16 @@ pub fn detect_high_impact_command(cmd: &str) -> Option<HighImpactMatch> {
                     args.iter()
                         .any(|s| s.starts_with('-') && !s.starts_with("--") && s.contains(flag))
                 };
+                let recursive = || short('r') || has("--recursive");
+                let quiet = || (has("/s") && has("/q")) || has("/s/q") || has("/q/s");
                 let dangerous = match exe {
                     "sudo" | "icacls" | "schtasks" | "format" | "diskpart" | "mkfs" => true,
                     "rm" | "ri" | "del" | "remove-item" if has("-recurse") && has("-force") => true,
-                    "rm" => (short('r') || has("--recursive")) && (short('f') || has("--force")),
-                    "rd" | "rmdir" | "del" | "erase" => {
-                        (has("/s") && has("/q")) || has("/s/q") || has("/q/s")
-                    }
+                    "rm" => recursive() && (short('f') || has("--force")),
+                    "rd" | "rmdir" | "del" | "erase" => quiet(),
                     "reg" => has("delete"),
                     "git" => has("push") && (has("-f") || prefix("--force")),
-                    "chmod" => short('r') || has("--recursive"),
+                    "chmod" => recursive(),
                     "dd" => prefix("if="),
                     "sh" | "bash" | "zsh" | "iex" | "invoke-expression" if download => {
                         return Some(RemoteScript)
@@ -371,7 +391,6 @@ pub enum PolicyDecision {
         must_revalidate: bool,
     },
 }
-
 pub fn evaluate_tool_call(ctx: &ToolEvalContext) -> PolicyDecision {
     let exec = ctx.tool_name == "exec";
     let write = matches!(ctx.tool_name, "write" | "edit");
@@ -389,49 +408,35 @@ pub fn evaluate_tool_call(ctx: &ToolEvalContext) -> PolicyDecision {
         is_high_impact: impact.is_some(),
         can_upgrade_to_workspace: upgrade,
     };
-    if config {
-        return ask("涉及 StarVessel 配置目录，需要确认", false);
-    }
-    if impact.is_some() {
-        return ask("高影响命令，需要确认", false);
-    }
-    if file {
-        let Some(p) = ctx.path_facts else {
-            return ask("尚未核验目标路径", false);
-        };
-        if !p.inside_workspace && ctx.trust_mode != TrustMode::Trust {
+    match ctx.path_facts {
+        _ if config => return ask("涉及 StarVessel 配置目录，需要确认", false),
+        _ if impact.is_some() => return ask("高影响命令，需要确认", false),
+        None if file => return ask("尚未核验目标路径", false),
+        Some(p) if file && !p.inside_workspace && ctx.trust_mode != TrustMode::Trust => {
             if p.is_symlink {
                 return ask("符号链接指向工作区外", false);
             }
             return ask("路径位于工作区外", false);
         }
-    } else if command.is_none_or(|s| s.trim().is_empty()) {
-        return ask("工具或命令未明确", false);
+        _ if !file && command.is_none_or(|s| s.trim().is_empty()) => {
+            return ask("工具或命令未明确", false)
+        }
+        _ => {}
     }
-    let priority = |r: &&Rule| match r.action_kind {
-        Skip => 0,
-        Ask => 1,
-        EditArgs => 2,
-        _ => 3,
-    };
-    let rule = ctx.matching(BeforeTool).min_by_key(priority);
-    if let Some(r) = rule {
-        let rule_id = r.id.clone();
-        return match r.action_kind {
-            Skip => PolicyDecision::Skip { rule_id },
-            Ask => ask("规则要求确认", false),
-            EditArgs => PolicyDecision::EditArgs {
-                rule_id,
-                must_revalidate: true,
-            },
-            Allow => PolicyDecision::Allow,
-            _ => unreachable!("validated before_tool action"),
-        };
-    }
-    if ctx.trust_mode == TrustMode::Ask && (write || exec) {
-        ask("需要确认本次操作", write)
-    } else {
-        PolicyDecision::Allow
+    let priority = [Skip, Ask, EditArgs, Allow];
+    let rank = |r: &&Rule| priority.iter().position(|k| *k == r.action_kind);
+    let rule = ctx.matching(BeforeTool).min_by_key(rank);
+    let needs_confirm = ctx.trust_mode == TrustMode::Ask && (write || exec);
+    match rule.map(|r| (r.action_kind, r.id.clone())) {
+        Some((Skip, rule_id)) => PolicyDecision::Skip { rule_id },
+        Some((Ask, _)) => ask("规则要求确认", false),
+        Some((EditArgs, rule_id)) => PolicyDecision::EditArgs {
+            rule_id,
+            must_revalidate: true,
+        },
+        None if needs_confirm => ask("需要确认本次操作", write),
+        Some((Allow, _)) | None => PolicyDecision::Allow,
+        _ => unreachable!("validated before_tool action"),
     }
 }
 
@@ -488,8 +493,8 @@ pub fn check_provider_host_binding(
         "http" => 80,
         _ => return Err(InvalidUrl),
     };
-    let target =
-        authority(rest.split(['/', '?', '#']).next().unwrap(), default).ok_or(InvalidUrl)?;
+    let host = rest.split(['/', '?', '#']).next().unwrap();
+    let target = authority(host, default).ok_or(InvalidUrl)?;
     let allowed = authority(allowed_host, default).ok_or(InvalidUrl)?;
     if target != allowed {
         return Err(HostMismatch { allowed, target });

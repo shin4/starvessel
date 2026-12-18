@@ -102,16 +102,14 @@ fn remove_stale_socket(path: &Path) -> io::Result<()> {
     if !original.file_type().is_socket() {
         return Err(AddrInUse.into());
     }
-    // A forked child can keep the listener alive until exec closes the inherited fd.
-    let mut delays = [10, 20, 40, 60].into_iter();
+    // Concurrent child startup can briefly keep a closed listener alive until exec.
+    let mut delays = [10, 20, 40, 80, 160, 320].into_iter();
     loop {
         match UnixStream::connect(path) {
             Err(e) if e.kind() == NotFound => return Ok(()),
             Err(e) if e.kind() == ConnectionRefused => break,
-            _ => {}
+            _ => std::thread::sleep(Duration::from_millis(delays.next().ok_or(AddrInUse)?)),
         }
-        let delay = delays.next().ok_or(AddrInUse)?;
-        std::thread::sleep(Duration::from_millis(delay));
     }
     // Do not unlink a replacement that appeared during the probes.
     let current = path.symlink_metadata()?;

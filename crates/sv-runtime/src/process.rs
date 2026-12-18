@@ -1,10 +1,11 @@
 //! Route A runs with the user's privileges. Process groups and jobs manage lifetime only.
 use crate::storage::{SessionStore, BLOB_SPILL_THRESHOLD};
-use crate::{check_id, Result};
+use crate::{check_id, Result, RuntimeError};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
-use std::{env, io, time::Duration};
+use std::time::{Duration, Instant};
+use std::{env, io};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use tokio::sync::watch;
@@ -12,6 +13,8 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 
 pub const TERMINATION_GRACE: Duration = Duration::from_secs(2);
+pub const MAX_RULE_RUN_TIMEOUT: Duration = Duration::from_secs(30);
+pub const RULE_FEEDBACK_MAX_BYTES: usize = 4 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ShellSpec {
@@ -131,7 +134,10 @@ mod windows {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::{
         Foundation::HANDLE,
-        System::{JobObjects::*, Threading::CREATE_SUSPENDED},
+        System::{
+            JobObjects::*,
+            Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED},
+        },
     };
 
     // Tokio exposes the process handle but not the suspended primary thread.
@@ -161,7 +167,9 @@ mod windows {
                 {
                     return Err(io::Error::last_os_error());
                 }
-                let mut child = cmd.creation_flags(CREATE_SUSPENDED).spawn()?;
+                let mut child = cmd
+                    .creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW)
+                    .spawn()?;
                 let process = child.raw_handle().unwrap();
                 if AssignProcessToJobObject(handle, process) == 0 {
                     let error = io::Error::last_os_error();
@@ -402,6 +410,142 @@ async fn cancelled(mut rx: Option<watch::Receiver<bool>>) {
         }
     }
     std::future::pending().await
+}
+
+pub struct RuleRunSpec<'a> {
+    pub workspace_root: PathBuf,
+    pub argv: &'a [String],
+    /// Zero selects the 30-second maximum.
+    pub timeout: Duration,
+    pub byok_secrets: &'a [String],
+    pub scrub_wildcard_secrets: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct RuleRunOutput {
+    pub exit_code: Option<i32>,
+    pub duration_ms: u64,
+    /// Each pipe retains its own UTF-8 prefix, up to 32 KiB.
+    pub stdout: String,
+    pub stderr: String,
+    pub feedback_stderr: String,
+    pub timed_out: bool,
+    pub cancelled: bool,
+}
+
+async fn capture_rule_pipe(
+    mut pipe: impl AsyncRead + Unpin,
+    output: &mut String,
+) -> io::Result<()> {
+    let mut buf = Vec::with_capacity(8192);
+    while let Some(text) = chunk(&mut pipe, &mut buf).await? {
+        let remaining = BLOB_SPILL_THRESHOLD - output.len();
+        output.push_str(&text[..text.floor_char_boundary(remaining)]);
+        if text.len() >= remaining {
+            // Keep draining even when the preview ends inside a multibyte character.
+            tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await?;
+            break;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn is_windows_batch_program(program: &str) -> bool {
+    Path::new(program.trim_end_matches([' ', '.']))
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("bat") || ext.eq_ignore_ascii_case("cmd"))
+}
+
+#[test]
+fn windows_batch_programs_include_trailing_spaces_and_dots() {
+    for program in [
+        "check.bat",
+        "check.cmd",
+        "check.bat ",
+        "check.cmd.",
+        "check.BAT . ",
+        r"C:\a\foo.BAT . ",
+    ] {
+        assert!(is_windows_batch_program(program), "{program:?}");
+    }
+    assert!(!is_windows_batch_program("check.cmd.exe"));
+    assert!(!is_windows_batch_program("cmd.exe"));
+}
+
+/// Execute one policy-approved rule. The caller owns trust and per-run trigger counts.
+pub async fn run_static_rule_argv(
+    spec: RuleRunSpec<'_>,
+    cancel: Option<watch::Receiver<bool>>,
+) -> Result<RuleRunOutput> {
+    let argv = spec.argv;
+    if argv.first().is_none_or(|s| s.trim().is_empty())
+        || argv
+            .iter()
+            .any(|s| s.contains('\0') || s.contains("${") || s.contains("{{"))
+    {
+        return Err(RuntimeError::Invalid(
+            "规则命令必须提供静态参数和有效的程序名",
+        ));
+    }
+    // Windows would implicitly launch cmd.exe for a batch file.
+    #[cfg(windows)]
+    if is_windows_batch_program(&argv[0]) {
+        return Err(RuntimeError::Invalid("规则命令不能直接运行批处理文件"));
+    }
+    let mut out = RuleRunOutput::default();
+    if cancel.as_ref().is_some_and(|rx| *rx.borrow()) {
+        out.cancelled = true;
+        return Ok(out);
+    }
+    let limit = if spec.timeout.is_zero() {
+        MAX_RULE_RUN_TIMEOUT
+    } else {
+        spec.timeout.min(MAX_RULE_RUN_TIMEOUT)
+    };
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    prepare(
+        &mut cmd,
+        &spec.workspace_root,
+        spec.byok_secrets,
+        spec.scrub_wildcard_secrets,
+    )?;
+    let started = Instant::now();
+    let deadline = tokio::time::sleep(limit);
+    let mut child = SupervisedChild::spawn(&mut cmd)?;
+    let stdout = child.child.stdout.take().unwrap();
+    let stderr = child.child.stderr.take().unwrap();
+    let status = tokio::select! {
+        biased;
+        _ = cancelled(cancel) => { out.cancelled = true; None }
+        _ = deadline => { out.timed_out = true; None }
+        result = async {
+            tokio::try_join!(
+                child.wait(),
+                capture_rule_pipe(stdout, &mut out.stdout),
+                capture_rule_pipe(stderr, &mut out.stderr),
+            )
+        } => Some(result?.0),
+    };
+    out.exit_code = match status {
+        Some(status) => status,
+        None => child.terminate(TERMINATION_GRACE).await?,
+    }
+    .code();
+    out.duration_ms = started.elapsed().as_millis() as u64;
+    if out.exit_code != Some(0) {
+        let text = if out.stderr.is_empty() {
+            &out.stdout
+        } else {
+            &out.stderr
+        };
+        out.feedback_stderr = text[..text.floor_char_boundary(RULE_FEEDBACK_MAX_BYTES)].to_owned();
+    }
+    Ok(out)
 }
 
 pub async fn run_exec(

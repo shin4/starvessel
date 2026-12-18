@@ -202,3 +202,182 @@ async fn exec_timeout_and_watch_cancellation() -> Result<()> {
     assert!(out.cancelled && out.exit_code.is_none());
     Ok(())
 }
+
+fn rule<'a>(root: &std::path::Path, argv: &'a [String]) -> RuleRunSpec<'a> {
+    RuleRunSpec {
+        workspace_root: root.into(),
+        argv,
+        timeout: Duration::ZERO,
+        byok_secrets: &[],
+        scrub_wildcard_secrets: false,
+    }
+}
+
+#[tokio::test]
+async fn rule_rejects_invalid_args_before_spawn() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    for args in [
+        vec![],
+        vec![" \t "],
+        vec!["program", "a\0b"],
+        vec!["program", "param=${secret}"],
+        vec!["program", "prefix{{path}}"],
+        vec!["{{program}}"],
+        #[cfg(windows)]
+        vec!["check.CmD"],
+        #[cfg(windows)]
+        vec!["check.bat"],
+    ] {
+        let argv: Vec<_> = args.into_iter().map(String::from).collect();
+        let result = run_static_rule_argv(rule(tmp.path(), &argv), None).await;
+        assert!(matches!(result, Err(RuntimeError::Invalid(_))));
+    }
+    let (_tx, rx) = watch::channel(true);
+    let argv = ["must-not-spawn".into()];
+    let out = run_static_rule_argv(rule(tmp.path(), &argv), Some(rx)).await?;
+    assert!(out.cancelled && !out.timed_out && out.exit_code.is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn rule_literal_argv_and_child_environment() -> Result<()> {
+    use std::env;
+    const TEST: &str = "rule_literal_argv_and_child_environment";
+    const LITERAL: &str = "a b; echo injected | cat `echo expanded` $HOME & %PATH%";
+    let exe = env::current_exe()?;
+    // libtest consumes each --skip value as a literal argument. Identify the probe
+    // independently of the working directory and environment under test.
+    if env::args().any(|arg| arg == "sv-rule-probe") {
+        let workspace = env::var_os("SV_RULE_TEST_WORKSPACE").unwrap();
+        assert_eq!(
+            env::current_dir()?.canonicalize()?,
+            std::path::Path::new(&workspace)
+        );
+        assert_eq!(env::args().next_back().as_deref(), Some(LITERAL));
+        assert!(env::var_os("STARVESSEL_RULE_TEST").is_none());
+        assert!(env::var_os("SV_RULE_URL").is_none());
+        println!("wildcard={}", env::var("SV_RULE_TOKEN").unwrap_or_default());
+        return Ok(());
+    }
+    // Give just the runner process a controlled environment, never mutate libtest's.
+    let Some(workspace) = env::var_os("SV_RULE_TEST_WORKSPACE") else {
+        let tmp = tempfile::tempdir()?;
+        let status = Command::new(exe)
+            .args(["--exact", TEST, "--nocapture"])
+            .env("SV_RULE_TEST_WORKSPACE", tmp.path().canonicalize()?)
+            .env("STARVESSEL_RULE_TEST", "internal")
+            .env("SV_RULE_URL", "prefix:mock-byok:suffix")
+            .env("SV_RULE_TOKEN", "keep")
+            .status()
+            .await?;
+        assert!(status.success());
+        return Ok(());
+    };
+    let root = std::path::Path::new(&workspace);
+    let argv = [
+        exe.to_str().unwrap(),
+        "--exact",
+        TEST,
+        "--nocapture",
+        "--skip",
+        "sv-rule-probe",
+        "--skip",
+        LITERAL,
+    ]
+    .map(String::from);
+    for wildcard in [false, true] {
+        let keys = ["mock-byok".into()];
+        let mut spec = rule(root, &argv);
+        spec.byok_secrets = &keys;
+        spec.scrub_wildcard_secrets = wildcard;
+        let out = run_static_rule_argv(spec, None).await?;
+        assert_eq!(out.exit_code, Some(0), "{}", out.stderr);
+        assert!(out.stdout.contains("wildcard="));
+        assert_eq!(out.stdout.contains("wildcard=keep"), !wildcard);
+        assert!(out.feedback_stderr.is_empty() && !out.cancelled && !out.timed_out);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn rule_drains_large_pipes_and_limits_cjk_failure_feedback() -> Result<()> {
+    use std::time::Instant;
+    let tmp = tempfile::tempdir()?;
+    let stdout = "标准输出".repeat(32000);
+    let stderr = "错误".repeat(64000);
+    fs::write(tmp.path().join("out"), &stdout)?;
+    fs::write(tmp.path().join("err"), &stderr)?;
+    // Explicit fixture programs generate both pipes and a known exit status.
+    #[cfg(unix)]
+    let argv = ["/bin/sh", "-c", "cat out; cat err >&2; sleep 0.05; exit 23"].map(String::from);
+    #[cfg(windows)]
+    let argv = [
+        "cmd.exe",
+        "/D",
+        "/C",
+        "type out & type err 1>&2 & exit /b 23",
+    ]
+    .map(String::from);
+    let started = Instant::now();
+    let out = run_static_rule_argv(rule(tmp.path(), &argv), None).await?;
+    assert_eq!(out.exit_code, Some(23));
+    assert!(out.duration_ms <= started.elapsed().as_millis() as u64);
+    #[cfg(unix)]
+    assert!(out.duration_ms >= 40);
+    assert!(!out.timed_out && !out.cancelled);
+    let limit = storage::BLOB_SPILL_THRESHOLD;
+    assert_eq!(out.stdout, &stdout[..stdout.floor_char_boundary(limit)]);
+    assert_eq!(out.stderr, &stderr[..stderr.floor_char_boundary(limit)]);
+    assert_eq!(RULE_FEEDBACK_MAX_BYTES, 4096);
+    assert_eq!(out.feedback_stderr, &stderr[..4095]);
+
+    #[cfg(unix)]
+    let argv = ["/bin/sh", "-c", "cat out; exit 9"].map(String::from);
+    #[cfg(windows)]
+    let argv = ["cmd.exe", "/D", "/C", "type out & exit /b 9"].map(String::from);
+    let out = run_static_rule_argv(rule(tmp.path(), &argv), None).await?;
+    assert_eq!(out.exit_code, Some(9));
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.feedback_stderr, &stdout[..4095]);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn rule_timeout_and_cancel_clear_the_entire_process_group() -> Result<()> {
+    assert_eq!(MAX_RULE_RUN_TIMEOUT, Duration::from_secs(30));
+    for cancel in [false, true] {
+        let tmp = tempfile::tempdir()?;
+        let argv = [
+            "/bin/sh",
+            "-c",
+            "echo $$ > leader; (trap '' TERM; exec sleep 60) & echo $! > leaf; wait",
+        ]
+        .map(String::from);
+        let mut spec = rule(tmp.path(), &argv);
+        spec.timeout = if cancel {
+            Duration::MAX
+        } else {
+            Duration::from_millis(300)
+        };
+        let (tx, rx) = watch::channel(false);
+        let (out, (leader, leaf)) = tokio::join!(run_static_rule_argv(spec, Some(rx)), async {
+            let leader = wait_for_pid(&tmp.path().join("leader")).await;
+            let leaf = wait_for_pid(&tmp.path().join("leaf")).await;
+            assert_eq!(unsafe { libc::getpgid(leaf as i32) }, leader as i32);
+            if cancel {
+                tx.send(true).unwrap();
+            }
+            (leader, leaf)
+        });
+        let out = out?;
+        assert_eq!((out.cancelled, out.timed_out), (cancel, !cancel));
+        assert!(out.duration_ms < 5000);
+        if !cancel {
+            assert!(out.duration_ms >= 300);
+        }
+        common::assert_gone(leader).await;
+        common::assert_gone(leaf).await;
+    }
+    Ok(())
+}

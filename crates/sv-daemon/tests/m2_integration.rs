@@ -1,0 +1,974 @@
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use sv_core::rules::parse_rule_toml;
+use sv_daemon::{
+    keychain::{BoundSecret, MemorySecretBackend},
+    ports::PeerControl,
+    ChannelPrivilege::*,
+    DaemonError, EffectExecutor, LiveRuntimePort, LlmPort, Result, RuntimePort,
+};
+use sv_llm::{FinishReason as Finish, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile};
+use sv_runtime::{storage::SessionStore, HandoffSpec, RuleRunOutput, RuleRunSpec, ToolDispatchRequest, ToolExecution};
+use sv_types::{Command::*, *};
+use tokio::{
+    sync::{broadcast, mpsc, watch, Barrier},
+    time::{advance, timeout},
+};
+
+const KEY: &str = "local-test-fixture-key";
+const WAIT: Duration = Duration::from_secs(10);
+type Stream = mpsc::Sender<Event>;
+struct Model(mpsc::UnboundedSender<(LlmRequest, Stream)>);
+
+impl LlmPort for Model {
+    async fn stream_chat(
+        &self,
+        profile: ProviderProfile,
+        request: LlmRequest,
+        _: BoundSecret,
+        output: Stream,
+    ) -> Result<()> {
+        assert_eq!(profile.base_url, "https://fixture.invalid:8443/v1");
+        self.0.send((request, output)).unwrap();
+        Ok(())
+    }
+}
+
+struct Runtime {
+    live: LiveRuntimePort,
+    overlap: Barrier,
+    order: Arc<Mutex<Vec<String>>>,
+}
+impl RuntimePort for Runtime {
+    fn storage(&self) -> &SessionStore {
+        self.live.storage()
+    }
+    fn peers(&self) -> Vec<PeerInfo> {
+        vec![PeerInfo {
+            id: "fixture".into(),
+            name: "协作".into(),
+            driver: if self.storage().sessions_dir().parent().unwrap().join("acp").exists() {
+                PeerDriver::Acp
+            } else {
+                PeerDriver::Codex
+            },
+            available: true,
+            version: None,
+        }]
+    }
+    async fn delegate(
+        &self,
+        mut peer: PeerInfo,
+        spec: HandoffSpec,
+        control: mpsc::UnboundedReceiver<PeerControl>,
+        out: mpsc::Sender<PeerEvent>,
+    ) -> Result<()> {
+        assert_eq!(spec.byok_secrets, [KEY]);
+        assert_eq!(spec.undo_sessions_dir, Some(self.storage().sessions_dir()));
+        let program = if peer.driver == PeerDriver::Acp { "acp" } else { "peer" };
+        peer.id = self.storage().sessions_dir().parent().unwrap().join(program).to_str().unwrap().into();
+        self.live.delegate(peer, spec, control, out).await
+    }
+    async fn dispatch_tool(
+        &self,
+        req: ToolDispatchRequest<'_>,
+        cancel: Option<watch::Receiver<bool>>,
+        chunk: impl FnMut(&str) + Send,
+    ) -> Result<ToolExecution> {
+        assert!(cancel.is_some());
+        assert_eq!(req.byok_secrets, [KEY]);
+        let id = req.call.id.clone();
+        self.order.lock().unwrap().push(format!("start {id}"));
+        if matches!(id.as_str(), "r1" | "r2") {
+            self.overlap.wait().await;
+        }
+        let result = self.live.dispatch_tool(req, cancel, chunk).await;
+        self.order.lock().unwrap().push(format!("end {id}"));
+        result
+    }
+    async fn run_rule_command(
+        &self,
+        spec: RuleRunSpec<'_>,
+        cancel: Option<watch::Receiver<bool>>,
+    ) -> Result<RuleRunOutput> {
+        assert!(spec.timeout <= Duration::from_secs(30));
+        assert_eq!(spec.byok_secrets, [KEY]);
+        assert!(cancel.is_some());
+        if spec.argv == ["cancel-in-runtime"] {
+            // No CancelRun in the command queue to mask a misreported completion.
+            return Ok(RuleRunOutput { cancelled: true, ..Default::default() });
+        }
+        self.live.run_rule_command(spec, cancel).await
+    }
+}
+
+struct Desk {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    home: PathBuf,
+    exec: Arc<EffectExecutor<Model, Runtime, MemorySecretBackend>>,
+    requests: mpsc::UnboundedReceiver<(LlmRequest, Stream)>,
+    events: broadcast::Receiver<(u64, ServerEvent)>,
+    order: Arc<Mutex<Vec<String>>>,
+    id: String,
+}
+impl Desk {
+    async fn new(mode: TrustMode) -> Self {
+        Self::with_setup(mode, |_, _| {}).await
+    }
+    async fn with_setup(mode: TrustMode, setup: impl FnOnce(&std::path::Path, &std::path::Path)) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let root = tmp.path().join("repo");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(&home).unwrap();
+        fs::write(home.join("providers.toml"), "[providers.deepseek]\nbase_url='https://fixture.invalid:8443/v1'")
+            .unwrap();
+        setup(&home, &root);
+        let (tx, requests) = mpsc::unbounded_channel();
+        let order = Arc::new(Mutex::new(vec![]));
+        let runtime =
+            Runtime { live: LiveRuntimePort(SessionStore::new(&home)), overlap: Barrier::new(2), order: order.clone() };
+        let exec = EffectExecutor::new(&home, Model(tx), runtime, MemorySecretBackend::default()).unwrap();
+        let cmd = |cmd| exec.dispatch(PrivilegedStdio, cmd);
+        cmd(KeychainSet {
+            provider: "deepseek".into(),
+            api_key: KEY.into(),
+            allowed_host: "fixture.invalid:8443".into(),
+        })
+        .await
+        .unwrap();
+        let row = cmd(CreateSession { workspace: Some(root.to_str().unwrap().into()) }).await.unwrap().result;
+        let id = row["id"].as_str().unwrap().to_string();
+        cmd(SetTrustMode { session_id: id.clone(), mode, scope: TrustScope::Session }).await.unwrap();
+        let events = exec.events();
+        Self { _tmp: tmp, root, home, exec, requests, events, order, id }
+    }
+    async fn call(&self, cmd: Command) -> Value {
+        self.exec.dispatch(PrivilegedStdio, cmd).await.unwrap().result
+    }
+    async fn start(&self) {
+        self.call(SendMessage { session_id: self.id.clone(), text: "开始".into(), attachments: None }).await;
+    }
+    async fn next(&mut self) -> (LlmRequest, Stream) {
+        timeout(WAIT, self.requests.recv()).await.expect("model not requested").unwrap()
+    }
+    async fn event(&mut self) -> ServerEvent {
+        timeout(WAIT, self.events.recv()).await.unwrap().unwrap().1
+    }
+    async fn confirm(&mut self) -> ConfirmRequest {
+        loop {
+            if let ServerEvent::ConfirmNeeded { req, .. } = self.event().await {
+                return req;
+            }
+        }
+    }
+    async fn replay(&self, after_entry_id: Option<String>) -> Vec<ServerEvent> {
+        self.exec.dispatch(ExternalIpc, Subscribe { session_id: self.id.clone(), after_entry_id }).await.unwrap().events
+    }
+    async fn entries(&self) -> Vec<SessionEntry> {
+        serde_json::from_value(self.call(OpenSession { session_id: self.id.clone() }).await).unwrap()
+    }
+    async fn finish(&mut self) -> (LoopBeat, Vec<HookApplied>) {
+        let mut hooks = vec![];
+        loop {
+            match self.event().await {
+                ServerEvent::HookApplied { hook, .. } => hooks.push(hook),
+                ServerEvent::LoopBeat { session_id, beat } if beat.state == LoopBeatKind::Done => {
+                    let rows = self.call(ListSessions).await;
+                    let row = rows.as_array().unwrap().iter().find(|r| r["id"] == session_id).unwrap();
+                    assert_eq!(row["active"], false);
+                    return (beat, hooks);
+                }
+                _ => {}
+            }
+        }
+    }
+    async fn rule(&self, text: &str) {
+        let rule = parse_rule_toml(text, RuleScope::Global, None).unwrap();
+        self.call(SaveRule { rule }).await;
+    }
+}
+
+fn tool(id: &str, name: &str, args: Value) -> ToolCallItem {
+    ToolCallItem { id: id.into(), name: name.into(), args }
+}
+fn done(finish_reason: Finish, tool_calls: Vec<ToolCallItem>) -> Event {
+    Event::Done { finish_reason, tool_calls, truncated_tool_calls: false, assembled_thought: None, usage: None }
+}
+async fn answer(tx: Stream, text: &str, calls: Vec<ToolCallItem>) {
+    if !text.is_empty() {
+        tx.send(Event::TextDelta(text.into())).await.unwrap();
+    }
+    let reason = if calls.is_empty() { Finish::Stop } else { Finish::ToolCalls };
+    tx.send(done(reason, calls)).await.unwrap();
+}
+
+#[tokio::test]
+async fn reads_overlap_and_writes_are_serial_and_paired_in_call_order() {
+    let mut d = Desk::new(TrustMode::Workspace).await;
+    fs::write(d.root.join("data"), "start").unwrap();
+    d.start().await;
+    let (req, tx) = d.next().await;
+    assert_eq!(
+        req.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        ["read", "write", "edit", "grep", "find", "exec"]
+    );
+    answer(
+        tx,
+        "",
+        vec![
+            tool("r1", "read", json!({"path":"data"})),
+            tool("r2", "read", json!({"path":"data"})),
+            tool("w1", "write", json!({"path":"data","text":"first"})),
+            tool("w2", "edit", json!({"path":"data","old":"first","new":"last"})),
+        ],
+    )
+    .await;
+    let (req, tx) = d.next().await;
+    let ids: Vec<_> = req
+        .messages
+        .iter()
+        .filter_map(|m| match m {
+            LlmMessage::ToolResult { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids, ["r1", "r2", "w1", "w2"]);
+    answer(tx, "完成", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+    let log = d.order.lock().unwrap();
+    assert!(log[..2].iter().all(|x| x.starts_with("start r")));
+    assert_eq!(log[4..], ["start w1", "end w1", "start w2", "end w2"]);
+    assert_eq!(fs::read_to_string(d.root.join("data")).unwrap(), "last");
+}
+
+#[tokio::test]
+async fn sticky_prefix_usage_thought_and_rule_deltas_survive_turns() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    let notes = |s: &str| SetNotes { session_id: d.id.clone(), notes: vec![s.into()] };
+    d.call(notes("原备忘")).await;
+    d.start().await;
+    let (first, tx) = d.next().await;
+    let thought = ThoughtBlock {
+        summary: Some("核对".into()),
+        opaque: Some(OpaqueThought {
+            wire: "openai_chat:deepseek".into(),
+            kind: "reasoning_content".into(),
+            payload: "opaque".into(),
+        }),
+    };
+    let usage = TokenUsage { input: 64, output: 5, cached_read: Some(2), cached_write: None };
+    tx.send(Event::Done {
+        assembled_thought: Some(thought.clone()),
+        usage: Some(usage.clone()),
+        finish_reason: Finish::Stop,
+        tool_calls: vec![],
+        truncated_tool_calls: false,
+    })
+    .await
+    .unwrap();
+    d.finish().await;
+    let e = d.entries().await.pop().unwrap();
+    assert_eq!(e.usage, Some(usage));
+    assert!(e.context.is_some());
+    assert_eq!(e.thought, Some(thought.clone()));
+    d.call(SetNotes { session_id: d.id.clone(), notes: vec!["新备忘".into()] }).await;
+    d.rule(
+        "id='tip'\nname='提示'\nenabled=true\nslot='before_prompt'\n[action]\nkind='add_context'\ncontent='提示内容'",
+    )
+    .await;
+    d.start().await;
+    let (second, tx) = d.next().await;
+    assert_eq!(first.system.len(), 2);
+    for (a, b) in first.system.iter().zip(&second.system) {
+        assert!(a.cacheable && b.cacheable);
+        assert_eq!(a.text.as_bytes(), b.text.as_bytes());
+    }
+    let delta = &second.system[2..];
+    assert!(delta.iter().all(|x| !x.cacheable));
+    for part in ["新增备忘：新备忘", "移除备忘：原备忘", "提示内容"] {
+        assert_eq!(delta.iter().filter(|s| s.text.contains(part)).count(), 1);
+    }
+    assert!(matches!(&second.messages[1],LlmMessage::Assistant{thought:Some(t),..} if t==&thought));
+    answer(tx, "完成", vec![]).await;
+    assert_eq!(d.finish().await.1[0].kind, HookKind::Hint);
+    assert_eq!(d.entries().await.last().unwrap().hook_applied.as_ref().unwrap()[0].rule_id, "tip");
+}
+
+#[tokio::test]
+async fn truncated_batches_are_never_dispatched_and_overflow_compacts_once() {
+    let mut d = Desk::new(TrustMode::Trust).await;
+    d.start().await;
+    for truncated in [false, true] {
+        let (_, tx) = d.next().await;
+        let call = tool("bad", "write", json!({"path":"unsafe","text":"x"}));
+        let mut event = done(if truncated { Finish::ToolCalls } else { Finish::Length }, vec![call]);
+        if let Event::Done { truncated_tool_calls, .. } = &mut event {
+            *truncated_tool_calls = truncated;
+        }
+        tx.send(event).await.unwrap();
+    }
+    let (retry, tx) = d.next().await;
+    assert!(matches!(retry.messages.last(),Some(LlmMessage::User(s)) if s.contains("截断")));
+    assert!(!d.root.join("unsafe").exists());
+    assert!(d.order.lock().unwrap().is_empty());
+    let overflow = || done(Finish::Other("context_length_exceeded".into()), vec![]);
+    tx.send(overflow()).await.unwrap();
+    let (compact, tx) = d.next().await;
+    assert!(compact.tools.is_empty());
+    assert!(matches!(compact.messages.last(),Some(LlmMessage::User(s)) if s.contains("精简")));
+    answer(tx, "摘要", vec![]).await;
+    let (retry, tx) = d.next().await;
+    assert!(retry.system.iter().any(|s| s.text.contains("此前摘要：摘要") && !s.cacheable));
+    tx.send(overflow()).await.unwrap();
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("上下文超出上限"));
+    assert!(d.requests.is_empty());
+    assert!(d.entries().await.iter().all(|e| e.tool_calls.is_none()));
+}
+
+#[tokio::test]
+async fn changed_provider_port_blocks_compaction_before_the_next_stream() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    fs::write(d.home.join("providers.toml"), "[providers.deepseek]\nbase_url='https://fixture.invalid:9443/v1'")
+        .unwrap();
+    tx.send(done(Finish::Other("context_overflow".into()), vec![])).await.unwrap();
+    assert!(d.finish().await.0.rationale.is_some());
+    assert!(d.requests.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    let mut live = d.exec.events();
+    for s in ["半", "句"] {
+        tx.send(Event::TextDelta(s.into())).await.unwrap();
+    }
+    tokio::task::yield_now().await;
+    advance(Duration::from_millis(29)).await;
+    tokio::task::yield_now().await;
+    assert!(live.is_empty());
+    advance(Duration::from_millis(1)).await;
+    tokio::task::yield_now().await;
+    assert!(
+        matches!(live.try_recv().unwrap().1,ServerEvent::Delta{delta:StreamDelta::TextDelta{chunk,..},..} if chunk=="半句")
+    );
+    d.call(FollowUp { session_id: d.id.clone(), text: "续做".into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "纠偏".into() }).await;
+    d.call(SetNotes { session_id: d.id.clone(), notes: vec!["实时备忘".into()] }).await;
+    // A second pending gate can coexist with an in-flight stream.
+    d.exec.evaluate_and_gate_tool(&d.id, "write", "next", "{}").unwrap();
+    let replay = d.replay(None).await;
+    let [disk @ .., ServerEvent::Delta { delta: StreamDelta::TextDelta { chunk, .. }, .. }, ServerEvent::ConfirmNeeded { req, .. }] =
+        &replay[..]
+    else {
+        panic!("{replay:?}")
+    };
+    assert_eq!(chunk, "半句");
+    assert!(disk.iter().all(|e| matches!(e, ServerEvent::Delta { delta: StreamDelta::EntryAdded { .. }, .. })));
+    d.call(ResolveConfirm { id: req.id.clone(), decision: ConfirmDecision::Skip { reason: "无关".into() } }).await;
+    answer(tx, "", vec![]).await;
+    let (r, tx) = d.next().await;
+    assert!(matches!(r.messages.last(),Some(LlmMessage::User(s)) if s=="纠偏"));
+    assert!(r.system.iter().any(|s| s.text.contains("实时备忘") && !s.cacheable));
+    assert!(!r.messages.iter().any(|m| matches!(m,LlmMessage::User(s) if s=="续做")));
+    answer(tx, "", vec![]).await;
+    let (r, tx) = d.next().await;
+    assert!(matches!(r.messages.last(),Some(LlmMessage::User(s)) if s=="续做"));
+    let mut live = d.exec.events();
+    answer(tx, "", vec![tool("skip", "write", json!({"path":"x","text":"no"}))]).await;
+    let req = loop {
+        if let ServerEvent::ConfirmNeeded { req, .. } = live.recv().await.unwrap().1 {
+            break req;
+        }
+    };
+    assert!(matches!(d.replay(None).await.last(),Some(ServerEvent::ConfirmNeeded{req:q,..}) if q==&req));
+    let skip = ResolveConfirm { id: req.id, decision: ConfirmDecision::Skip { reason: "保留原样".into() } };
+    assert!(matches!(d.exec.dispatch(ExternalIpc, skip.clone()).await, Err(DaemonError::PermissionDenied)));
+    d.call(skip).await;
+    let (r, tx) = d.next().await;
+    assert!(matches!(r.messages.last(),Some(LlmMessage::ToolResult{output,..}) if output.contains("保留原样")));
+    answer(tx, "已跳过", vec![]).await;
+    d.finish().await;
+    let entries = d.entries().await;
+    let result = entries.iter().find(|e| e.call_id.as_deref() == Some("skip")).unwrap();
+    assert_eq!(result.ok, Some(false));
+    assert_ne!(result.interrupted, Some(true));
+    assert!(!d.root.join("x").exists());
+}
+
+#[tokio::test]
+async fn live_trust_mode_applies_mid_stream_and_config_cannot_upgrade() {
+    let mut d = Desk::new(TrustMode::Trust).await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    d.call(SetTrustMode { session_id: d.id.clone(), mode: TrustMode::Ask, scope: TrustScope::Session }).await;
+    answer(
+        tx,
+        "",
+        vec![
+            tool("1", "write", json!({"path":"a","text":"one"})),
+            tool("2", "write", json!({"path":".starvessel/b","text":"two"})),
+        ],
+    )
+    .await;
+    let a = d.confirm().await;
+    assert_eq!(a.can_upgrade_to_workspace, Some(true));
+    d.call(ResolveConfirm {
+        id: a.id,
+        decision: ConfirmDecision::Approve { upgrade_trust_mode: Some(TrustMode::Trust) },
+    })
+    .await;
+    let b = d.confirm().await;
+    assert_eq!(b.is_config_write, Some(true));
+    d.call(ResolveConfirm {
+        id: b.id,
+        decision: ConfirmDecision::Approve { upgrade_trust_mode: Some(TrustMode::Workspace) },
+    })
+    .await;
+    let (_, tx) = d.next().await;
+    assert_eq!(d.call(ListSessions).await[0]["trustMode"], "ask");
+    answer(tx, "", vec![tool("3", "write", json!({"path":"c","text":"three"}))]).await;
+    let c = d.confirm().await;
+    d.call(ResolveConfirm {
+        id: c.id,
+        decision: ConfirmDecision::Approve { upgrade_trust_mode: Some(TrustMode::Workspace) },
+    })
+    .await;
+    let (_, tx) = d.next().await;
+    answer(tx, "好", vec![]).await;
+    d.finish().await;
+    assert_eq!(d.call(ListSessions).await[0]["trustMode"], "workspace");
+}
+
+#[tokio::test]
+async fn save_rule_rechecks_paused_and_streaming_writes_without_upgrading_trust() {
+    use sv_daemon::config::{ProjectTrust, RuleLoader, TrustedProjects};
+    let mut d = Desk::with_setup(TrustMode::Ask, |home, root| {
+        let other = root.join("src").canonicalize().unwrap();
+        let dir = other.join(".starvessel/rules");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("local.toml"),
+            "id='local'\nname='项目保护'\nenabled=true\nslot='before_tool'\n\
+             [when]\npath_glob='local.txt'\n[action]\nkind='skip'",
+        )
+        .unwrap();
+        let hash = RuleLoader::load(home, &other).unwrap().workspace_rules_sha256;
+        let mut trusted = TrustedProjects::load(home).unwrap();
+        let state = sv_core::rules::TrustedProjectState { workspace_sha256: Some(hash), ..Default::default() };
+        trusted.0.insert(other.to_str().unwrap().into(), ProjectTrust(state));
+        trusted.save(home).unwrap();
+        fs::rename(dir.join("local.toml"), dir.join("local.bak")).unwrap();
+    })
+    .await;
+    let write = || tool("w", "write", json!({"path":"report.txt","text":"blocked"}));
+    d.start().await;
+    answer(d.next().await.1, "", vec![write()]).await;
+    let req = d.confirm().await;
+    assert_eq!(req.can_upgrade_to_workspace, Some(true));
+
+    let other = d.root.join("src");
+    let row = d.call(CreateSession { workspace: Some(other.to_str().unwrap().into()) }).await;
+    let session_id = row["id"].as_str().unwrap().to_owned();
+    d.call(SendMessage { session_id, text: "另一个工作区".into(), attachments: None }).await;
+    let (_, streaming) = d.next().await;
+    // Restore the hash-confirmed project rule while this workspace is streaming.
+    let dir = other.join(".starvessel/rules");
+    fs::rename(dir.join("local.bak"), dir.join("local.toml")).unwrap();
+    d.rule(
+        "id='protect'\nname='保护报告'\nenabled=true\nslot='before_tool'\n\
+         [when]\ntool_name='write'\npath_glob='report.txt'\n[action]\nkind='skip'",
+    )
+    .await;
+    d.call(ResolveConfirm {
+        id: req.id,
+        decision: ConfirmDecision::Approve { upgrade_trust_mode: Some(TrustMode::Workspace) },
+    })
+    .await;
+    let skipped = |req: &LlmRequest, call: &str, rule: &str| {
+        req.messages.iter().any(|m| {
+            matches!(m,
+            LlmMessage::ToolResult { id, output, .. } if id == call && output.contains(rule))
+        })
+    };
+    let (paused, tx) = d.next().await;
+    assert!(skipped(&paused, "w", "protect"));
+    answer(tx, "已跳过", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+    let rows = d.call(ListSessions).await;
+    let row = rows.as_array().unwrap().iter().find(|r| r["id"] == d.id).unwrap();
+    assert_eq!(row["trustMode"], "ask");
+
+    let local = tool("p", "write", json!({"path":"local.txt","text":"blocked"}));
+    answer(streaming, "", vec![local, write()]).await;
+    let (other_req, tx) = d.next().await;
+    assert!(skipped(&other_req, "w", "protect"));
+    assert!(skipped(&other_req, "p", "local"));
+    answer(tx, "已跳过", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+    assert!(d.order.lock().unwrap().is_empty());
+    assert!(!d.root.join("report.txt").exists() && !other.join("report.txt").exists());
+}
+
+fn edit_approval(req: &ConfirmRequest, args: Value) -> Command {
+    ResolveConfirm {
+        id: req.id.clone(),
+        decision: ConfirmDecision::EditAndApprove { edited_args_json: args.to_string() },
+    }
+}
+
+#[tokio::test]
+async fn rule_pause_rejects_edits_and_keeps_the_confirmation_pending() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.rule("id='pause'\nname='收尾'\nenabled=true\nslot='before_stop'\n[action]\nkind='pause'").await;
+    d.start().await;
+    answer(d.next().await.1, "完成", vec![]).await;
+    let req = d.confirm().await;
+    assert_eq!(req.tool_name, "rule");
+    let edit = edit_approval(&req, json!({"path":"src"}));
+    assert!(matches!(d.exec.dispatch(PrivilegedStdio, edit).await, Err(DaemonError::Invalid)));
+    d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+}
+
+#[tokio::test]
+async fn edited_search_defaults_only_an_omitted_path_to_the_workspace() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    fs::write(d.root.join("note.txt"), "needle").unwrap();
+    d.rule("id='src'\nname='核对'\nenabled=true\nslot='before_tool'\n[when]\npath_glob='src'\n[action]\nkind='ask'")
+        .await;
+    for (name, args) in [("grep", json!({"pattern":"needle"})), ("find", json!({"glob":"*.txt"}))] {
+        d.start().await;
+        let mut original = args.clone();
+        original["path"] = json!("src");
+        answer(d.next().await.1, "", vec![tool(name, name, original)]).await;
+        let req = d.confirm().await;
+        assert_eq!(req.command_or_path, "src");
+        for path in [json!(""), json!("  "), Value::Null, json!(42)] {
+            let mut invalid = args.clone();
+            invalid["path"] = path;
+            let edit = edit_approval(&req, invalid);
+            assert!(matches!(d.exec.dispatch(PrivilegedStdio, edit).await, Err(DaemonError::Invalid)));
+        }
+        d.call(edit_approval(&req, args)).await;
+        let (request, tx) = d.next().await;
+        assert!(
+            matches!(request.messages.last(), Some(LlmMessage::ToolResult { output, .. }) if output.contains("note.txt"))
+        );
+        answer(tx, "完成", vec![]).await;
+        assert_eq!(d.finish().await.0.rationale, None);
+    }
+}
+
+#[cfg(unix)]
+fn executable(path: &std::path::Path, contents: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(path, contents).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn edit_check_repair_external_exec_undo_then_codex_approval_backup_and_cancel() {
+    let mut d = Desk::new(TrustMode::Workspace).await;
+    let lib = d.root.join("src/lib.rs");
+    fs::write(&lib, "initial\n").unwrap();
+    let checker = d.home.join("cargo-check");
+    executable(
+        &checker,
+        r#"#!/bin/sh
+set -eu
+test "$1" = check
+echo x >> .checks
+if grep -q broken src/lib.rs; then
+    printf 'E0001 %05000d never-in-prompt' 0 >&2
+    exit 7
+fi
+grep -q fixed src/lib.rs
+"#,
+    );
+    d.rule(&format!(
+        r#"id="check"
+name="编译检查"
+slot="before_stop"
+enabled=true
+[when]
+modified_glob="**/*.rs"
+max_triggers_per_run=2
+[action]
+kind="run"
+argv=["{}","check"]
+on_nonzero="feed_stderr_to_model"
+"#,
+        checker.display()
+    ))
+    .await;
+    d.start().await;
+    let turn = d.entries().await.last().unwrap().id.clone();
+    let edit = |id: &str, old: &str, new: &str| tool(id, "edit", json!({"path":"src/lib.rs","old":old,"new":new}));
+    answer(d.next().await.1, "", vec![edit("a", "initial", "broken")]).await;
+    answer(d.next().await.1, "请检查", vec![]).await;
+    let (feedback, tx) = d.next().await;
+    let Some(LlmMessage::User(msg)) = feedback.messages.last() else { panic!("missing check feedback") };
+    assert!(msg.contains("退出码 7") && msg.contains("E0001"));
+    assert!(msg.len() < 2200 && !msg.contains("never-in-prompt"));
+    answer(tx, "", vec![edit("b", "broken", "fixed")]).await;
+    answer(d.next().await.1, "修复完毕", vec![]).await;
+    let (beat, hooks) = d.finish().await;
+    assert!(beat.rationale.is_none());
+    assert_eq!(
+        hooks.iter().map(|h| (h.kind, h.exit_code)).collect::<Vec<_>>(),
+        [(HookKind::Run, Some(7)), (HookKind::Run, Some(0))]
+    );
+    assert_eq!(fs::read_to_string(d.root.join(".checks")).unwrap(), "x\nx\n");
+    assert_eq!(fs::read_to_string(&lib).unwrap(), "fixed\n");
+    let entries = d.entries().await;
+    let edits: Vec<_> = entries.iter().filter(|e| e.entry_type == SessionEntryType::ToolResult).collect();
+    assert_eq!(edits.len(), 2);
+    for e in edits {
+        assert_eq!(e.ok, Some(true));
+        assert!(e.duration_ms.is_some() && e.summary.is_some());
+        let change = &e.changes.as_ref().unwrap()[0];
+        assert_eq!(change.path, "src/lib.rs");
+        assert_eq!((change.added, change.removed, change.source), (1, 1, FileChangeSource::StarVessel));
+        assert!(change.diff_preview.as_ref().unwrap().contains("broken"));
+    }
+    d.start().await;
+    let external = d.entries().await.last().unwrap().id.clone();
+    answer(d.next().await.1, "", vec![tool("external", "exec", json!({"command":"echo external > other.txt"}))]).await;
+    answer(d.next().await.1, "完成", vec![]).await;
+    d.finish().await;
+    let undo = |turn_entry_id| UndoTurn { session_id: d.id.clone(), turn_entry_id };
+    assert_eq!(d.call(undo(turn)).await, json!({"restoredFiles":["src/lib.rs"],"skippedExternal":[]}));
+    assert_eq!(d.call(undo(external)).await, json!({"restoredFiles":[],"skippedExternal":["other.txt"]}));
+    assert_eq!(fs::read_to_string(&lib).unwrap(), "initial\n");
+    assert_eq!(fs::read_to_string(d.root.join("other.txt")).unwrap(), "external\n");
+
+    // A real JSON-RPC child, supervised by LiveRuntimePort. Ignore the interrupt so the group must be reaped.
+    executable(
+        &d.home.join("peer"),
+        r#"#!/bin/sh
+set -eu
+read_frame() { IFS= read -r frame; case "$frame" in *"$1"*) ;; *) exit 2;; esac; }
+read_frame initialize
+echo '{"id":1,"result":{}}'
+read_frame initialized
+read_frame thread/start
+echo '{"id":2,"result":{"thread":{"id":"thread"}}}'
+read_frame turn/start
+echo '{"id":3,"result":{"turn":{"id":"turn"}}}'
+echo '{"id":42,"method":"item/fileChange/requestApproval","params":{"path":"src/lib.rs"}}'
+read_frame accept
+echo peer > src/lib.rs
+sleep 60 &
+echo "$$ $!" > processes
+echo '{"method":"item/started","params":{"item":{"command":"waiting"}}}'
+read_frame turn/steer
+read_frame turn/interrupt
+echo stopped > interrupted
+wait
+"#,
+    );
+    d.call(DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: "协作".into() }).await;
+    let req = d.confirm().await;
+    assert_eq!(req.command_or_path, "src/lib.rs");
+    assert!(matches!(d.replay(None).await.last(),Some(ServerEvent::ConfirmNeeded{req:q,..}) if q==&req));
+    let peer_turn = d.entries().await.last().unwrap().id.clone();
+    d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
+    loop {
+        if matches!(d.event().await,ServerEvent::PeerTrack{update,..} if update.progress_text=="waiting") {
+            break;
+        }
+    }
+    let undo = d.home.join(format!("sessions/{}.undo/{}", d.id, peer_turn));
+    let manifest: Value = serde_json::from_slice(&fs::read(undo.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(
+        fs::read_to_string(undo.join(manifest["entries"][0]["backup_file"].as_str().unwrap())).unwrap(),
+        "initial\n"
+    );
+    d.call(Steer { session_id: d.id.clone(), text: "先暂停".into() }).await;
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    assert!(d.root.join("interrupted").exists());
+    let last = d.entries().await.pop().unwrap();
+    assert_eq!(last.uncertain, Some(true));
+    assert_eq!(last.peer_track.unwrap().status, PeerTrackStatus::Uncertain);
+    assert!(last.changes.unwrap().iter().any(|c| c.source == FileChangeSource::ExternalPeer && c.path == "src/lib.rs"));
+    let report = d.call(UndoTurn { session_id: d.id.clone(), turn_entry_id: peer_turn }).await;
+    assert!(report["skippedExternal"].as_array().unwrap().contains(&json!("src/lib.rs")));
+    assert_eq!(fs::read_to_string(lib).unwrap(), "peer\n");
+    for pid in fs::read_to_string(d.root.join("processes")).unwrap().split_whitespace() {
+        let pid: i32 = pid.parse().unwrap();
+        timeout(Duration::from_secs(2), async {
+            // SAFETY: signal 0 only checks for the existence of the child or its descendant.
+            while unsafe { libc::kill(pid, 0) } == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        })
+        .await
+        .expect("orphaned peer process");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn acp_completion_and_acknowledged_interrupt_have_distinct_durable_statuses() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    executable(
+        &d.home.join("acp"),
+        r#"#!/bin/sh
+set -eu
+read_frame() { IFS= read -r frame; case "$frame" in *"$1"*) ;; *) exit 2;; esac; }
+read_frame initialize
+echo '{"id":1,"result":{"protocolVersion":1}}'
+read_frame session/new
+echo '{"id":2,"result":{"sessionId":"desk"}}'
+read_frame session/prompt
+case "$frame" in
+    *complete*) echo '{"id":3,"result":{"stopReason":"end_turn"}}';;
+    *) echo '{"method":"session/update","params":{"sessionId":"desk","update":{"sessionUpdate":"tool_call","title":"waiting"}}}'
+       read_frame session/cancel
+       echo ack > ack
+       echo '{"id":3,"result":{"stopReason":"cancelled"}}';;
+esac
+# ACP servers remain available for subsequent prompts until the host closes the session.
+IFS= read -r next_prompt
+"#,
+    );
+    let delegate = |task: &str| DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: task.into() };
+    let interrupt = delegate("interrupt");
+    d.call(delegate("complete")).await;
+    assert_eq!(d.finish().await.0.rationale, None, "{:?}", d.entries().await.last());
+    let completed = d.entries().await.pop().unwrap();
+    assert_eq!(completed.peer_track.unwrap().status, PeerTrackStatus::Done);
+    assert_eq!(completed.text.as_deref(), Some("处理完成"));
+    d.call(interrupt).await;
+    loop {
+        if matches!(d.event().await, ServerEvent::PeerTrack {update,..} if update.progress_text == "waiting") {
+            break;
+        }
+    }
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    let stopped = d.entries().await.pop().unwrap();
+    assert!(d.root.join("ack").exists());
+    assert_eq!(stopped.peer_track.unwrap().status, PeerTrackStatus::Cancelled);
+    assert_eq!(stopped.uncertain, Some(false));
+}
+
+#[test]
+fn foreground_help_and_invalid_trust_mode() {
+    let sv = || std::process::Command::new(env!("CARGO_BIN_EXE_sv"));
+    let out = sv().args(["run", "--help"]).output().unwrap();
+    assert!(out.status.success());
+    let help = String::from_utf8(out.stdout).unwrap();
+    for flag in
+        ["<PROMPT>", "--workspace", "--home", "--provider", "--model", "--trust-mode", "--yes", "未启用系统沙箱"]
+    {
+        assert!(help.contains(flag), "{help}");
+    }
+    assert!(!sv().args(["run", "x", "--trust-mode", "all"]).output().unwrap().status.success());
+}
+
+#[tokio::test]
+async fn one_turn_undo_restores_only_owned_changes_and_preserves_exec_output() {
+    let mut d = Desk::new(TrustMode::Workspace).await;
+    fs::write(d.root.join("src/lib.rs"), "before").unwrap();
+    d.start().await;
+    let turn_entry_id = d.entries().await.pop().unwrap().id;
+    answer(
+        d.next().await.1,
+        "",
+        vec![
+            tool("own", "edit", json!({"path":"src/lib.rs","old":"before","new":"after"})),
+            tool("ext", "exec", json!({"command":"echo changed > external.txt"})),
+        ],
+    )
+    .await;
+    answer(d.next().await.1, "完成", vec![]).await;
+    d.finish().await;
+    let entries = d.entries().await;
+    let external = entries.iter().find(|e| e.call_id.as_deref() == Some("ext")).unwrap();
+    assert_eq!(external.changes.as_ref().unwrap()[0].source, FileChangeSource::ExternalExec);
+    let report = d.call(UndoTurn { session_id: d.id.clone(), turn_entry_id }).await;
+    assert_eq!(report, json!({"restoredFiles":["src/lib.rs"],"skippedExternal":["external.txt"]}));
+    assert_eq!(fs::read_to_string(d.root.join("src/lib.rs")).unwrap(), "before");
+    assert!(d.root.join("external.txt").is_file());
+}
+
+#[tokio::test]
+async fn cancel_during_confirmation_and_compaction_releases_the_session() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "", vec![tool("stop", "write", json!({"path":"x","text":"x"}))]).await;
+    let req = d.confirm().await;
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    let late = ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } };
+    assert!(matches!(d.exec.dispatch(PrivilegedStdio, late).await, Err(DaemonError::NotFound)));
+    assert!(!d.root.join("x").exists());
+    assert!(d.entries().await.last().unwrap().uncertain.unwrap());
+    d.start().await;
+    d.next().await.1.send(done(Finish::Other("context_overflow".into()), vec![])).await.unwrap();
+    let (summary, tx) = d.next().await;
+    assert!(summary.tools.is_empty());
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    assert!(tx.is_closed());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelling_a_running_stop_rule_does_not_report_an_exit_or_retry() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    let checker = d.home.join("long-check");
+    executable(&checker, "#!/bin/sh\necho ready > started\nexec sleep 60\n");
+    d.rule(&format!(
+        "id='check'\nname='检查'\nenabled=true\nslot='before_stop'\n[action]\nkind='run'\nargv=['{}']",
+        checker.display()
+    ))
+    .await;
+    d.start().await;
+    answer(d.next().await.1, "完成", vec![]).await;
+    timeout(WAIT, async {
+        while !d.root.join("started").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    let (beat, hooks) = d.finish().await;
+    assert_eq!(beat.rationale.as_deref(), Some("已取消"));
+    assert!(hooks.is_empty() && d.requests.is_empty());
+}
+
+#[tokio::test]
+async fn runtime_rule_cancellation_alone_stops_without_a_failure_hook() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.rule(
+        "id='check'\nname='检查'\nenabled=true\nslot='before_stop'\n\
+         [action]\nkind='run'\nargv=['cancel-in-runtime']\non_nonzero='ignore'",
+    )
+    .await;
+    d.start().await;
+    answer(d.next().await.1, "完成", vec![]).await;
+    let (beat, hooks) = d.finish().await;
+    assert!(hooks.is_empty(), "{hooks:?}");
+    assert_eq!(beat.rationale.as_deref(), Some("已取消"));
+    assert!(d.requests.is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancel_running_exec_waits_for_external_scan_and_prevents_later_writes() {
+    let mut d = Desk::new(TrustMode::Trust).await;
+    d.start().await;
+    answer(
+        d.next().await.1,
+        "",
+        vec![
+            tool("long", "exec", json!({"command":"echo x > started; echo ready; sleep 60"})),
+            tool("later", "write", json!({"path":"wrong","text":"wrong"})),
+        ],
+    )
+    .await;
+    loop {
+        if matches!(d.event().await,ServerEvent::Delta{delta:StreamDelta::TextDelta{chunk,..},..} if chunk.contains("ready"))
+        {
+            break;
+        }
+    }
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    let entries = d.entries().await;
+    let result = entries.iter().find(|e| e.call_id.as_deref() == Some("long")).unwrap();
+    assert_eq!(result.ok, Some(false));
+    assert_eq!(result.changes.as_ref().unwrap()[0].path, "started");
+    assert!(!d.root.join("wrong").exists());
+    assert!(d.requests.is_empty());
+}
+
+#[tokio::test]
+async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools() {
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+        net::TcpListener,
+    };
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let host = listener.local_addr().unwrap().to_string();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut r = BufReader::new(stream);
+        let (mut len, mut auth) = (0, false);
+        loop {
+            let mut line = String::new();
+            assert_ne!(r.read_line(&mut line).await.unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+            if let Some((k, v)) = line.split_once(':') {
+                match k.to_lowercase().as_str() {
+                    "content-length" => len = v.trim().parse().unwrap(),
+                    "authorization" => auth = v.trim() == format!("Bearer {KEY}"),
+                    _ => {}
+                }
+            }
+        }
+        assert!(auth);
+        let mut body = vec![0; len];
+        r.read_exact(&mut body).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["stream"], true);
+        assert_eq!(body["model"], "deepseek-reasoner");
+        assert!(body.get("tools").is_none());
+        let sse = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"星舟\"},\"finish_reason\":\"stop\"}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let header =
+            format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n", sse.len());
+        r.get_mut().write_all(format!("{header}{sse}").as_bytes()).await.unwrap();
+    });
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join("providers.toml"), format!("[providers.deepseek]\nbase_url='http://{host}/v1'"))
+        .unwrap();
+    let llm = sv_daemon::LiveLlmPort(sv_llm::LlmClient::new().unwrap());
+    let exec = EffectExecutor::new(
+        home.path(),
+        llm,
+        LiveRuntimePort(SessionStore::new(home.path())),
+        MemorySecretBackend::default(),
+    )
+    .unwrap();
+    let send = |cmd| exec.dispatch(PrivilegedStdio, cmd);
+    send(KeychainSet { provider: "deepseek".into(), api_key: KEY.into(), allowed_host: host }).await.unwrap();
+    let row = send(CreateSession { workspace: None }).await.unwrap().result;
+    let session_id = row["id"].as_str().unwrap().to_owned();
+    let mut events = exec.events();
+    send(SendMessage { session_id: session_id.clone(), text: "你好".into(), attachments: None }).await.unwrap();
+    timeout(WAIT, server).await.unwrap().unwrap();
+    let mut text = String::new();
+    loop {
+        match timeout(WAIT, events.recv()).await.unwrap().unwrap().1 {
+            ServerEvent::Delta { delta: StreamDelta::TextDelta { chunk, .. }, .. } => text.push_str(&chunk),
+            ServerEvent::LoopBeat { beat, .. } if beat.state == LoopBeatKind::Done => break,
+            _ => {}
+        }
+    }
+    assert_eq!(text, "星舟");
+    let history = send(OpenSession { session_id }).await.unwrap().result;
+    assert_eq!(history[2]["text"], text);
+    assert!(!history.to_string().contains(KEY));
+}

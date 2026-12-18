@@ -11,10 +11,12 @@ pub mod undo;
 
 pub use peer::{discover_local_peers, AgentPeer, CancelOutcome, HandoffSpec, PeerSessionHandle};
 pub use process::{
-    build_scrubbed_env, probe_default_shell, resolve_windows_shell_from, run_exec, ExecOutput,
-    ExecSpec, ShellSpec, SupervisedChild,
+    build_scrubbed_env, probe_default_shell, resolve_windows_shell_from, run_exec,
+    run_static_rule_argv, ExecOutput, ExecSpec, RuleRunOutput, RuleRunSpec, ShellSpec,
+    SupervisedChild, MAX_RULE_RUN_TIMEOUT, RULE_FEEDBACK_MAX_BYTES,
 };
 pub use sv_types::HelloHandshake;
+pub use tools::{dispatch_tool, ToolDispatchRequest, ToolExecution};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RuntimeError {

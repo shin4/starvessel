@@ -1,4 +1,5 @@
 //! JSONL v1 recovery and branch-local projections. Storage owns all writes.
+use serde_json::{from_slice, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead};
 use sv_types::{SessionEntry, SessionEntryType::*};
@@ -7,7 +8,6 @@ use thiserror::Error;
 pub fn format_entry_id(random_u32: u32) -> String {
     format!("e_{random_u32:08x}")
 }
-
 pub fn is_valid_entry_id(id: &str) -> bool {
     let hex = |b| matches!(b, b'0'..=b'9' | b'a'..=b'f');
     id.len() == 10 && id.starts_with("e_") && id[2..].bytes().all(hex)
@@ -22,7 +22,6 @@ pub enum PathRelError {
     #[error("工作区路径无效")]
     Invalid,
 }
-
 pub fn normalize_workspace_rel_path(path: &str) -> Result<String, PathRelError> {
     if path.is_empty() || path.contains('\0') {
         return Err(PathRelError::Invalid);
@@ -56,7 +55,6 @@ pub struct ParseReport {
     /// Truncate only with a corrupt tail, after backing up its bytes. Otherwise EOF.
     pub clean_truncate_offset: usize,
 }
-
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SessionError {
     #[error("首条记录必须是无父节点的 session_meta")]
@@ -66,7 +64,6 @@ pub enum SessionError {
     #[error("不支持的会话版本 v{0}")]
     UnsupportedVersion(u64),
 }
-
 #[derive(Debug)]
 pub struct CorruptTail {
     pub line_number: usize,
@@ -74,20 +71,17 @@ pub struct CorruptTail {
     /// Exact suffix, including line endings, trailing blanks and partial UTF-8.
     pub raw_line: Vec<u8>,
 }
-
 #[derive(Debug)]
 pub struct SkippedLine {
     pub line_number: usize,
     pub error: String,
 }
-
 #[derive(Debug)]
 pub struct ReparentRecord {
     pub entry_id: String,
     pub original_parent: String,
     pub new_parent: String,
 }
-
 #[derive(Debug, Default)]
 pub struct SessionTree {
     entries: Vec<SessionEntry>,
@@ -99,54 +93,48 @@ pub struct SessionTree {
 pub fn parse_jsonl(input: &str) -> ParseReport {
     parse_jsonl_reader(input.as_bytes()).expect("reading a byte slice cannot fail")
 }
-
 pub fn parse_jsonl_reader<R: BufRead>(mut reader: R) -> io::Result<ParseReport> {
     let mut report = ParseReport::default();
     let mut line = Vec::new();
-    let (mut line_number, mut offset) = (0, 0);
-    let mut pending: Option<(CorruptTail, SkippedLine)> = None;
-    loop {
+    let mut offset = 0;
+    for line_number in 1.. {
         line.clear();
         if reader.read_until(b'\n', &mut line)? == 0 {
             break;
         }
-        line_number += 1;
         let byte_offset = offset;
         offset += line.len();
         if report.fatal_error.is_some() || line.iter().all(u8::is_ascii_whitespace) {
-            if let Some((tail, _)) = &mut pending {
+            if let Some(tail) = &mut report.corrupt_tail {
                 tail.raw_line.extend_from_slice(&line);
             }
             continue;
         }
-        // Only a subsequent nonblank line distinguishes a middle error from a tail.
-        if let Some((_, skipped)) = pending.take() {
-            report.skipped_lines.push(skipped);
-        }
-        let skipped = |error| SkippedLine { line_number, error };
+        // A subsequent nonblank line makes a candidate tail a regular skipped line.
+        report.corrupt_tail = None;
         let error = match report.parse_line(&line) {
-            Ok(Some(entry)) => report.insert(entry),
             Ok(None) => continue,
-            // A field type error can mask a later syntax error or incomplete value.
-            Err(e) if e.is_data() && serde_json::from_slice::<serde_json::Value>(&line).is_ok() => {
-                Some(e.to_string())
-            }
+            Ok(Some(error)) => error,
             Err(e) => {
-                let tail = CorruptTail {
-                    line_number,
-                    byte_offset,
-                    raw_line: std::mem::take(&mut line),
-                };
-                pending = Some((tail, skipped(e.to_string())));
-                continue;
+                // A field type error can mask a later syntax error or incomplete value.
+                if !e.is_data() || from_slice::<Value>(&line).is_err() {
+                    report.corrupt_tail = Some(CorruptTail {
+                        line_number,
+                        byte_offset,
+                        raw_line: std::mem::take(&mut line),
+                    });
+                }
+                e.to_string()
             }
         };
-        if let Some(error) = error {
-            report.skipped_lines.push(skipped(error));
-        }
+        let skipped = SkippedLine { line_number, error };
+        report.skipped_lines.push(skipped);
     }
-    report.clean_truncate_offset = pending.as_ref().map_or(offset, |(t, _)| t.byte_offset);
-    report.corrupt_tail = pending.map(|(tail, _)| tail);
+    if let Some(tail) = &report.corrupt_tail {
+        report.skipped_lines.pop();
+        offset = tail.byte_offset;
+    }
+    report.clean_truncate_offset = offset;
     if report.tree.entries.is_empty() {
         report.fatal_error.get_or_insert(SessionError::MissingRoot);
     }
@@ -154,11 +142,11 @@ pub fn parse_jsonl_reader<R: BufRead>(mut reader: R) -> io::Result<ParseReport> 
 }
 
 impl ParseReport {
-    fn parse_line(&mut self, line: &[u8]) -> serde_json::Result<Option<SessionEntry>> {
+    fn parse_line(&mut self, line: &[u8]) -> serde_json::Result<Option<String>> {
         use SessionError::*;
         // A future header may not even have the fields required by SessionEntry v1.
         if self.tree.entries.is_empty() {
-            let h: serde_json::Value = serde_json::from_slice(line)?;
+            let h: Value = from_slice(line)?;
             self.fatal_error = match (h["type"].as_str(), h["v"].as_u64()) {
                 (Some("session_meta"), Some(1)) if h["parent"].is_null() => None,
                 (Some("session_meta"), None) => Some(MissingVersion),
@@ -169,7 +157,7 @@ impl ParseReport {
                 return Ok(None);
             }
         }
-        serde_json::from_slice(line).map(Some)
+        Ok(self.insert(from_slice(line)?))
     }
 
     fn insert(&mut self, mut entry: SessionEntry) -> Option<String> {
@@ -211,19 +199,16 @@ pub enum TreeError {
     #[error("因果树中没有记录 {0}")]
     NotFound(String),
 }
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct ForkTarget {
     pub parent_id: String,
 }
-
 #[derive(Debug, Default)]
 pub struct ProjectedLineage {
     pub entries: Vec<SessionEntry>,
     pub repairs: Vec<SyntheticToolRepair>,
     pub unmatched_results: Vec<String>,
 }
-
 #[derive(Debug)]
 pub struct SyntheticToolRepair {
     pub assistant_id: String,
@@ -235,29 +220,21 @@ impl SessionTree {
     pub fn get(&self, id: &str) -> Option<&SessionEntry> {
         self.index.get(id)?.map(|i| &self.entries[i])
     }
-
     pub fn root_id(&self) -> Option<&str> {
         self.entries.first().map(|e| e.id.as_str())
     }
-
     pub fn children(&self, id: &str) -> &[String] {
         self.children.get(id).map_or(&[], Vec::as_slice)
     }
-
     pub fn leaf_ids(&self) -> Vec<&str> {
-        self.entries
-            .iter()
-            .filter(|e| self.children(&e.id).is_empty())
-            .map(|e| e.id.as_str())
-            .collect()
+        let ids = self.entries.iter().map(|e| e.id.as_str());
+        ids.filter(|id| self.children(id).is_empty()).collect()
     }
-
     pub fn fork_from(&self, id: &str) -> Result<ForkTarget, TreeError> {
         let entry = self.get(id).ok_or_else(|| TreeError::NotFound(id.into()))?;
         let parent_id = entry.id.clone();
         Ok(ForkTarget { parent_id })
     }
-
     pub fn lineage_to(&self, leaf_id: &str) -> Result<Vec<&SessionEntry>, TreeError> {
         let mut path = Vec::new();
         let mut next = Some(leaf_id);
@@ -274,15 +251,13 @@ impl SessionTree {
     pub fn project_lineage(&self, leaf_id: &str) -> Result<ProjectedLineage, TreeError> {
         let mut out = ProjectedLineage::default();
         let mut path = self.lineage_to(leaf_id)?.into_iter().peekable();
-        let mut ids = (0..=u32::MAX)
-            .map(format_entry_id)
-            .filter(|id| !self.index.contains_key(id));
+        let unused = |id: &String| !self.index.contains_key(id);
+        let mut ids = (0..=u32::MAX).map(format_entry_id).filter(unused);
         while let Some(entry) = path.next() {
-            if entry.entry_type == ToolResult {
-                out.unmatched_results.push(entry.id.clone());
-                continue;
+            match entry.entry_type {
+                ToolResult => out.unmatched_results.push(entry.id.clone()),
+                _ => out.entries.push(entry.clone()),
             }
-            out.entries.push(entry.clone());
             if entry.entry_type != Assistant {
                 continue;
             }
@@ -313,25 +288,7 @@ impl SessionTree {
                     interrupted: Some(true),
                     uncertain: Some(true),
                     summary: Some("会话中断，工具执行结果不确定。请先核实实际状态。".into()),
-                    parent: None,
-                    v: None,
-                    reparented_from: None,
-                    title: None,
-                    workspace: None,
-                    model: None,
-                    text: None,
-                    items: None,
-                    thought: None,
-                    tool_calls: None,
-                    output: None,
-                    duration_ms: None,
-                    blob: None,
-                    context: None,
-                    usage: None,
-                    hook_applied: None,
-                    changes: None,
-                    peer_track: None,
-                    branch_label: None,
+                    ..empty_entry()
                 });
             }
         }
@@ -339,5 +296,24 @@ impl SessionTree {
             out.entries[i].parent = Some(out.entries[i - 1].id.clone());
         }
         Ok(out)
+    }
+}
+
+// Records with required fields (e.g. entry type) cannot derive Default.
+// Keep the remaining fields explicit so contract changes still fail to compile.
+macro_rules! with_defaults {
+    ($ty:ident { $($init:tt)* } default { $($field:ident),+ $(,)? }) => {
+        $ty { $($init)* $($field: Default::default(),)+ }
+    };
+}
+pub(crate) use with_defaults;
+pub(crate) fn empty_entry() -> SessionEntry {
+    with_defaults! {
+        SessionEntry { entry_type: Meta, }
+        default {
+            id, ts, parent, v, reparented_from, title, workspace, model, turn_index, text, items,
+            thought, tool_calls, call_id, tool_name, ok, summary, output, duration_ms, blob,
+            interrupted, uncertain, context, usage, hook_applied, changes, peer_track, branch_label,
+        }
     }
 }

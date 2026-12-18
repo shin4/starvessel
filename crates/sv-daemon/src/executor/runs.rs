@@ -1,271 +1,642 @@
 use super::*;
 use crate::keychain::BoundSecret;
-use sv_llm::{LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile, ProvidersConfig, ToolDefinition};
+use std::mem::take;
+use sv_core::context::{PromptMessage, StickyPrefix, WirePrompt};
+use sv_core::loop_fsm::{Effect::*, *};
+use sv_llm::{
+    FinishReason as WireFinish, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile, ProvidersConfig,
+    SystemSegment, ToolDefinition,
+};
+use sv_runtime::{HandoffSpec, RuleRunSpec, ToolDispatchRequest, ToolExecution};
+use tokio::task::JoinSet;
 
-pub(super) enum Job {
-    Chat(Box<(ProviderProfile, LlmRequest, BoundSecret, String)>),
-    Peer(PeerInfo, Box<HandoffSpec>),
-}
-
-fn message(e: &SessionEntry) -> Option<LlmMessage> {
-    let text = e.text.clone().unwrap_or_default();
-    Some(match e.entry_type {
-        Kind::Assistant => LlmMessage::Assistant {
-            text,
-            thought: e.thought.clone(),
-            tool_calls: e.tool_calls.clone().unwrap_or_default(),
-        },
-        Kind::ToolResult => LlmMessage::ToolResult {
-            id: e.call_id.clone()?,
-            name: e.tool_name.clone().unwrap_or_default(),
-            output: e.output.clone().or_else(|| e.summary.clone()).unwrap_or_default(),
-        },
-        Kind::User | Kind::Steer | Kind::FollowUp => LlmMessage::User(text),
-        _ => return None,
-    })
-}
 fn tools() -> Vec<ToolDefinition> {
     [
-        ("read", "path"),
-        ("write", "path text"),
-        ("edit", "path old new"),
-        ("grep", "path pattern"),
-        ("find", "path glob"),
-        ("exec", "command"),
+        ("read", "path", "读取文件"),
+        ("write", "path text", "创建或覆盖文件"),
+        ("edit", "path old new", "精确替换唯一匹配的文本"),
+        ("grep", "path pattern", "按正则搜索内容"),
+        ("find", "path glob", "按通配符查找文件"),
+        ("exec", "command", "以当前用户权限运行本地命令，无系统沙箱"),
     ]
     .into_iter()
-    .map(|(name, fields)| {
-        let mut props = json!({});
+    .map(|(name, fields, description)| {
         let required: Vec<_> = fields.split_whitespace().collect();
-        for k in &required {
-            props[*k] = json!({"type":"string"});
-        }
-        ToolDefinition {
-            name: name.into(),
-            description: name.into(),
-            parameters: json!({"type":"object","properties":props,"required":required}),
-        }
+        let properties: Value = required.iter().map(|k| (k.to_string(), json!({"type":"string"}))).collect();
+        let parameters = json!({"type":"object","properties":properties,"required":required});
+        ToolDefinition { name: name.into(), description: description.into(), parameters }
     })
     .collect()
 }
 
+fn request(prompt: WirePrompt, model: String, workspace: bool) -> LlmRequest {
+    let system = prompt.system().map(|(text, cacheable)| SystemSegment { text: text.into(), cacheable }).collect();
+    use PromptMessage::*;
+    let convert = |msg| match msg {
+        User(text) => LlmMessage::User(text),
+        Assistant { text, thought, tool_calls } => LlmMessage::Assistant { text, thought, tool_calls },
+        ToolResult { call_id: id, tool_name: name, output } => LlmMessage::ToolResult { id, name, output },
+    };
+    let messages = prompt.messages.into_iter().map(convert).collect();
+    LlmRequest { model, system, messages, tools: if workspace { tools() } else { vec![] }, ..Default::default() }
+}
+
+type Credentials = (ProviderProfile, BoundSecret, String);
+
+pub(super) type Context = (Option<StickyPrefix>, Option<ContextSnapshot>, Option<String>, Option<String>);
+
+#[derive(Clone)]
+struct Turn {
+    id: String,
+    turn: String,
+    root: Option<PathBuf>,
+    cancel: watch::Receiver<bool>,
+}
+struct Peer {
+    control: mpsc::UnboundedSender<PeerControl>,
+    events: mpsc::Receiver<PeerEvent>,
+    task: tokio::task::JoinHandle<(Vec<FileChangeItem>, Result<()>)>,
+}
+
+impl<B> State<B> {
+    fn publish(&mut self, id: &str, events: Vec<LoopEvent>, hooks: &mut Vec<HookApplied>) -> Option<LoopBeat> {
+        let mut notice = None;
+        for event in events {
+            let session_id = id.to_owned();
+            self.emit(match event {
+                LoopEvent::Beat(beat) if beat.state == LoopBeatKind::Done => return Some(beat),
+                LoopEvent::Beat(beat) => {
+                    ServerEvent::LoopBeat { session_id, beat: LoopBeat { rationale: notice.take(), ..beat } }
+                }
+                LoopEvent::Context(snapshot) => ServerEvent::ContextSnapshot { session_id, snapshot },
+                LoopEvent::Hook(hook) => {
+                    hooks.push(hook.clone());
+                    ServerEvent::HookApplied { session_id, hook }
+                }
+                LoopEvent::PeerTrack(update) => ServerEvent::PeerTrack { session_id, update },
+                LoopEvent::Notice(text) => {
+                    notice = Some(text);
+                    continue;
+                }
+            });
+        }
+        None
+    }
+}
+
 impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
-    pub(super) fn prepare(&self, s: &mut State<B>, entries: &[SessionEntry]) -> Result<Job> {
+    fn credentials(&self, s: &mut State<B>) -> Result<Credentials> {
         let file = self.home.join("providers.toml");
         let mut config = if file.try_exists()? { ProvidersConfig::load(file)? } else { ProvidersConfig::default() };
         let name = &s.config.active_provider;
         let profile = config.providers.remove(name).ok_or(Invalid)?;
         let secret = s.keys.resolve_for_request(name, &profile.base_url)?;
-        let mut request = LlmRequest {
-            model: s.config.active_model.clone(),
-            messages: entries.iter().filter_map(message).collect(),
-            ..Default::default()
-        };
-        if entries[0].workspace.is_some() {
-            request.tools = tools();
-        }
-        if let Some(items) = entries.iter().rev().find_map(|e| e.items.as_ref().filter(|_| e.entry_type == Kind::Notes))
-        {
-            request.system.push(sv_llm::SystemSegment { text: items.join("\n"), cacheable: false });
-        }
-        Ok(Job::Chat(Box::new((profile, request, secret, entries.last().unwrap().id.clone()))))
+        Ok((profile, secret, s.config.active_model.clone()))
     }
 
-    pub(super) fn start(self: &Arc<Self>, s: &mut State<B>, id: String, job: Job) {
-        let (cancel, mut stop) = watch::channel(false);
-        let (tx, rx) = mpsc::unbounded_channel();
-        let peer = matches!(job, Job::Peer(..)).then_some(tx);
-        s.runs.insert(id.clone(), Run { cancel, peer, again: false, deferred: None, buffer: VecDeque::new() });
+    pub(super) fn start(
+        self: &Arc<Self>,
+        s: &mut State<B>,
+        id: String,
+        text: String,
+        items: Option<Vec<String>>,
+        peer: Option<PeerInfo>,
+    ) -> Result<()> {
+        s.require_idle(&id)?;
+        let tree = self.load(&id)?;
+        let root = root(&tree);
+        let credentials = peer.is_none().then(|| self.credentials(s)).transpose()?;
+        let lineage = history(&tree, false)?;
+        let notes = lineage.iter().rev().filter(|e| e.entry_type == Kind::Notes).find_map(|e| e.items.clone());
+        let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
+        let notes = notes.unwrap_or_default();
+        let mut user = new_entry(Kind::User, Some(leaf(&tree)?));
+        user.text = Some(text.clone());
+        user.items = items;
+        let turn = user.id.clone();
+        let mut state = LoopState::new(LoopConfig {
+            session_id: id.clone(),
+            trust_mode: s.mode(&id, root),
+            has_workspace: root.is_some(),
+            base_system: "你是星舟，帮助用户完成开发任务。请使用相对工作区路径，如实说明执行结果。".into(),
+            ..Default::default()
+        });
+        let first = if let Some(info) = &peer {
+            state.lineage = lineage;
+            (state.notes, state.rules, state.project_hash, state.trusted_project) =
+                (notes, rules, project_hash, trusted_project);
+            Input::DelegatePeer {
+                track_id: turn.clone(),
+                peer_id: info.id.clone(),
+                peer_name: info.name.clone(),
+                task: text.clone(),
+                handoff_summary: text,
+                handoff_dir: root.ok_or(Invalid)?.into(),
+            }
+        } else {
+            Input::StartTurn { text, lineage, notes, rules, project_hash, trusted_project }
+        };
+        self.append(s, &id, user)?;
+        (state.sticky_prefix, state.last_snapshot, state.compaction_summary, state.compacted_up_to_id) =
+            s.contexts.remove(&id).unwrap_or_default();
+        let (input, rx) = mpsc::unbounded_channel();
+        let (stop, cancel) = watch::channel(false);
+        let job = Turn { id: id.clone(), turn: turn.clone(), root: root.map(PathBuf::from), cancel };
+        let run = Run {
+            workspace: root.map(str::to_owned),
+            input,
+            cancel: stop,
+            tail: turn,
+            deferred: vec![],
+            outstanding: 0,
+            buffer: VecDeque::new(),
+        };
+        s.runs.insert(id.clone(), run);
         let this = self.clone();
         let busy = self.active();
         tokio::spawn(async move {
             let _busy = busy;
-            let result = tokio::select! {
-                biased;
-                _ = stop.changed() => Ok(()),
-                result = this.run(&id, job, rx) => result,
-            };
+            let result = this.drive(job, step(state, first), rx, credentials, peer).await;
             let s = &mut *this.state.lock().unwrap();
             let run = s.runs.remove(&id).unwrap();
             s.pending.retain(|_, p| p.req.session_id != id);
-            let next = (|| -> Result<()> {
-                for e in run.deferred.into_iter().flatten() {
-                    this.append(s, &id, e)?;
+            let mut beat = result.unwrap_or_else(|err| {
+                let (state, stage, rationale) = (LoopBeatKind::Done, LoopStage::Next, Some(err.to_string()));
+                LoopBeat { state, stage, headline: "运行失败".into(), turn_index: 1, step_index: 0, rationale }
+            });
+            for e in run.deferred {
+                if let Err(e) = this.append(s, &id, e) {
+                    beat.rationale = Some(e.to_string());
                 }
-                if *stop.borrow() {
-                    return Ok(());
-                }
-                result?;
-                if run.again {
-                    let job = this.prepare(s, &history(&this.load(&id)?, false)?)?;
-                    this.start(s, id.clone(), job);
-                }
-                Ok(())
-            })();
-            if let Err(e) = next {
-                let mut entry = new_entry(Kind::Assistant, None);
-                entry.interrupted = Some(true);
-                entry.summary = Some(e.to_string());
-                let _ = this.append(s, &id, entry);
             }
+            s.emit(ServerEvent::LoopBeat { session_id: id, beat });
         });
-    }
-    async fn run(&self, id: &str, job: Job, rx: mpsc::UnboundedReceiver<PeerControl>) -> Result<()> {
-        let input = match job {
-            Job::Chat(input) => input,
-            Job::Peer(info, spec) => {
-                let (tx, mut events) = mpsc::channel(32);
-                let mut entry = new_entry(Kind::Assistant, None);
-                let root = spec.workspace_root.clone();
-                let consume = async {
-                    while let Some(event) = events.recv().await {
-                        let s = &mut *self.state.lock().unwrap();
-                        match event {
-                            PeerEvent::ConfirmRequested { req, .. } => {
-                                s.confirm(Pending { req, facts: None, resume: None })
-                            }
-                            PeerEvent::Progress { track_id, message, .. }
-                            | PeerEvent::OutputChunk { track_id, text: message } => {
-                                s.delta(id, StreamDelta::TextDelta { entry_id: track_id, chunk: message })
-                            }
-                            PeerEvent::Completed { summary, .. } => return Ok(summary),
-                            PeerEvent::Failed { .. } => return Err(Invalid),
-                            _ => {}
-                        }
-                    }
-                    Err(Invalid)
-                };
-                let effect = async { tokio::try_join!(self.rt.delegate(info, *spec, rx, tx), consume) };
-                let (_, summary) = observe(&self.rt, &root, FileChangeSource::ExternalPeer, &mut entry, effect).await?;
-                entry.text = Some(summary);
-                return self.append(&mut self.state.lock().unwrap(), id, entry);
-            }
-        };
-        let (profile, request, secret, turn) = *input;
-        let (tx, events) = mpsc::channel(64);
-        let (_, entry) =
-            tokio::try_join!(self.llm.stream_chat(profile, request, secret, tx), self.consume(id, events))?;
-        let calls = entry.tool_calls.clone().unwrap_or_default();
-        {
-            let s = &mut *self.state.lock().unwrap();
-            let run = s.runs.get_mut(id).ok_or(NotFound)?;
-            run.buffer.clear();
-            if !calls.is_empty() {
-                run.deferred = Some(Vec::new());
-            }
-            self.append(s, id, entry.clone())?;
-            s.delta(
-                id,
-                StreamDelta::StreamDone { entry_id: entry.id, tokens_generated: entry.usage.map(|u| u.output) },
-            );
-        }
-        for mut call in calls {
-            let mut e = new_entry(Kind::ToolResult, None);
-            let outcome = self.perform(id, &turn, &mut call, &mut e).await;
-            let (ok, text, blob) = outcome.unwrap_or_else(|err| (false, err.to_string(), None));
-            e.call_id = Some(call.id);
-            e.tool_name = Some(call.name);
-            e.output = Some(text);
-            e.ok = Some(ok);
-            e.blob = blob;
-            self.append(&mut self.state.lock().unwrap(), id, e)?;
-        }
         Ok(())
     }
-    async fn perform(
-        &self,
-        id: &str,
-        turn: &str,
-        call: &mut ToolCallItem,
-        entry: &mut SessionEntry,
-    ) -> Result<(bool, String, Option<String>)> {
-        let (tx, rx) = oneshot::channel();
-        self.gate(
-            &mut self.state.lock().unwrap(),
-            id,
-            &call.name,
-            target(&call.name, &call.args)?,
-            &call.args.to_string(),
-            Some(tx),
-        )?;
-        let (args, approved) = rx.await.map_err(|_| PermissionDenied)?;
-        call.args = args;
-        let (secrets, config) = {
-            let s = self.state.lock().unwrap();
-            (s.keys.loaded_secrets(), s.config.clone())
-        };
-        let tree = self.load(id)?;
-        let root = workspace(&tree)?;
-        let effect = self.rt.tool(ToolInvocation {
-            root,
-            session: id,
-            turn,
-            call,
-            approved: approved.as_ref(),
-            secrets,
-            config: &config,
-        });
-        if call.name == "exec" {
-            observe(&self.rt, root, FileChangeSource::ExternalExec, entry, effect).await
-        } else {
-            effect.await
+
+    async fn drive(
+        self: &Arc<Self>,
+        job: Turn,
+        mut out: StepOutput,
+        mut input: mpsc::UnboundedReceiver<Input>,
+        mut credentials: Option<Credentials>,
+        mut info: Option<PeerInfo>,
+    ) -> Result<LoopBeat> {
+        let id = &job.id;
+        out.state.lineage.last_mut().unwrap().id = job.turn.clone();
+        let mut hooks = vec![];
+        let mut peer: Option<Peer> = None;
+        let mut records = HashMap::new();
+        let mut terminal = false;
+        let mut edited = false;
+        let mut stream = None;
+        let mut next = None;
+        loop {
+            let mut state = out.state;
+            // A peer's last event is not durable until the supervisor and the post-scan have finished.
+            if let Some(p) = peer.take_if(|_| state.active_peer.is_none()) {
+                if matches!(out.effects.first(), Some(CancelPeer { .. })) {
+                    p.send(PeerControl::Cancel);
+                }
+                let Some(LoopEvent::PeerTrack(update)) = out.events.first_mut() else { return Err(Invalid) };
+                let entry = p.finish(update).await?;
+                self.append(&mut self.state.lock().unwrap(), id, entry)?;
+            }
+            let done = {
+                let s = &mut *self.state.lock().unwrap();
+                // Replace an edited approval atomically, before publishing the new checking beats.
+                if let Some(req) = state.pending_confirm.as_ref().filter(|_| edited) {
+                    s.confirm(req.clone(), false);
+                }
+                s.publish(id, out.events, &mut hooks)
+            };
+            let stopping = *job.cancel.borrow() && state.phase != LoopBeatKind::Done && state.active_peer.is_none();
+            for effect in out.effects {
+                match effect {
+                    // Commit an in-flight batch before cancelling. No further effects may start.
+                    _ if stopping && !matches!(effect, RecordToolResult(_)) => {
+                        next = Some(Input::Cancel);
+                        break;
+                    }
+                    RequestConfirm(req) if !edited => self.state.lock().unwrap().confirm(req, peer.is_some()),
+                    RequestConfirm(_) => {}
+                    ResolvePathFacts { requests } => {
+                        let (this, root) = (self.clone(), job.root.clone());
+                        let facts = tokio::task::spawn_blocking(move || {
+                            let resolve = |r: PathFactsRequest| {
+                                let facts = this.rt.path_facts(&r.path, root.as_deref(), &this.home).ok()?;
+                                Some((r.call_id, facts))
+                            };
+                            requests.into_iter().filter_map(resolve).collect()
+                        })
+                        .await
+                        .map_err(|_| Invalid)?;
+                        next = Some(Input::PathFactsResolved { facts });
+                    }
+                    StreamModel { .. } if take(&mut terminal) => {
+                        // Stop with final actions is terminal on legacy ports. Live wires always use ToolCalls.
+                        next = Some(Input::ModelDone(ModelOutcome::default()));
+                    }
+                    StreamModel { prompt, .. } | CompactContext { prompt } => {
+                        let compact = state.phase == LoopBeatKind::Compacting;
+                        stream = (!compact).then(|| tree::format_entry_id(rand::random()));
+                        let call = self.model(&job, prompt, credentials.take(), stream.as_deref());
+                        let mut cancel = job.cancel.clone();
+                        let result = tokio::select! {
+                            biased;
+                            _ = cancel.wait_for(|stop| *stop) => { next = Some(Input::Cancel); break; }
+                            result = call => result,
+                        };
+                        let m = result.unwrap_or_else(|e| ModelOutcome {
+                            finish_reason: FinishReason::Error(e.to_string()),
+                            ..Default::default()
+                        });
+                        let stopped = m.finish_reason == FinishReason::Stop && !m.truncated_tool_calls;
+                        terminal = !compact && stopped && !m.tool_calls.is_empty();
+                        next = Some(match m.finish_reason {
+                            _ if !compact => Input::ModelDone(m),
+                            FinishReason::Error(error) => Input::CompactionFailed { error },
+                            _ if stopped && m.tool_calls.is_empty() && !m.text.trim().is_empty() => {
+                                Input::CompactionDone { summary: m.text }
+                            }
+                            _ => Input::CompactionFailed { error: "精简历史失败".into() },
+                        });
+                    }
+                    RunToolBatch { mode, calls } => next = Some(self.batch(&job, mode, calls, &mut records).await?),
+                    RecordToolResult(note) => {
+                        let e = records.remove(&note.call_id).unwrap_or_else(|| new_entry(Kind::ToolResult, None));
+                        let matches_call = |e: &&mut SessionEntry| e.call_id.as_ref() == Some(&note.call_id);
+                        let item = state.lineage.iter_mut().rfind(matches_call).ok_or(Invalid)?;
+                        (item.id, item.ts, item.changes) = (e.id, e.ts, e.changes);
+                        item.summary = e.summary.or(Some(note.output));
+                        let s = &mut *self.state.lock().unwrap();
+                        self.append(s, id, item.clone())?;
+                        let run = s.runs.get_mut(id).unwrap();
+                        run.buffer.clear();
+                        run.outstanding -= 1;
+                        if run.outstanding == 0 {
+                            for e in take(&mut run.deferred) {
+                                self.append(s, id, e)?;
+                            }
+                        }
+                    }
+                    RunRuleCommand { rule_id, argv, timeout_secs, .. } => {
+                        let (keys, scrub_wildcard_secrets, _) = self.environment();
+                        let timeout = Duration::from_secs(timeout_secs.min(30));
+                        let workspace_root = job.root.clone().ok_or(Invalid)?;
+                        let byok_secrets = &keys;
+                        let spec =
+                            RuleRunSpec { workspace_root, argv: &argv, timeout, byok_secrets, scrub_wildcard_secrets };
+                        let r = self.rt.run_rule_command(spec, Some(job.cancel.clone())).await;
+                        if *job.cancel.borrow() || r.as_ref().is_ok_and(|r| r.cancelled) {
+                            next = Some(Input::Cancel);
+                            break;
+                        }
+                        let (exit_code, stderr_snippet, duration_ms) = match r {
+                            Ok(r) if r.timed_out => (-1, "规则执行超时".into(), r.duration_ms),
+                            Ok(r) => (r.exit_code.unwrap_or(-1), r.feedback_stderr, r.duration_ms),
+                            Err(e) => (-1, e.to_string(), 0),
+                        };
+                        next = Some(Input::RuleRunCompleted { rule_id, exit_code, stderr_snippet, duration_ms });
+                    }
+                    RunPeer { task, handoff_summary, .. } => {
+                        peer = Some(self.peer(&job, info.take().ok_or(Invalid)?, task, handoff_summary)?);
+                    }
+                    SteerPeer { text, .. } => peer.as_ref().ok_or(Invalid)?.send(PeerControl::Steer(text)),
+                    ResolvePeerConfirm { confirm_id, decision, .. } => {
+                        peer.as_ref().ok_or(Invalid)?.send(PeerControl::Confirm(confirm_id, decision));
+                    }
+                    CancelPeer { .. } => continue, // Handled before publishing the terminal track.
+                    CompleteTurn { reason } => {
+                        let s = &mut *self.state.lock().unwrap();
+                        if !hooks.is_empty() {
+                            let mut meta = new_entry(Kind::Meta, None);
+                            meta.hook_applied = Some(hooks);
+                            self.append(s, id, meta)?;
+                        }
+                        let (summary, cut) = (state.compaction_summary, state.compacted_up_to_id);
+                        let ctx = (state.sticky_prefix, state.last_snapshot, summary, cut);
+                        s.contexts.insert(id.clone(), ctx);
+                        let mut beat = done.ok_or(Invalid)?;
+                        beat.rationale = stop_message(reason);
+                        return Ok(beat);
+                    }
+                }
+            }
+            // User commands queued while an atomic effect ran go through the same step/event path.
+            let event = if let Some(p) = &mut peer {
+                tokio::select! {
+                    biased;
+                    cmd = input.recv() => cmd.ok_or(NotFound)?,
+                    e = p.events.recv() => Input::PeerEvent(peer_event(e,&job.turn,id)),
+                }
+            } else if let Some(result) = next.take() {
+                match input.try_recv() {
+                    Ok(Input::Cancel) if matches!(result, Input::ToolBatchCompleted { .. }) => result,
+                    Ok(command) => {
+                        next = Some(result);
+                        command
+                    }
+                    Err(_) => result,
+                }
+            } else {
+                input.recv().await.ok_or(NotFound)?
+            };
+            edited = matches!(event, Input::ConfirmResolved { decision: ConfirmDecision::EditAndApprove { .. }, .. });
+            let prev = state.lineage.len();
+            let settled = matches!(event, Input::ModelDone(_) | Input::Cancel);
+            let confirming_in_ask =
+                matches!(event, Input::ConfirmResolved { .. }) && state.config.trust_mode == TrustMode::Ask;
+            out = step(state, event);
+            if confirming_in_ask && out.state.config.trust_mode == TrustMode::Workspace {
+                self.state.lock().unwrap().modes.insert(id.clone(), TrustMode::Workspace);
+            }
+            if let Some(entry_id) = stream.take_if(|_| settled) {
+                let item = out.state.lineage.get_mut(prev).filter(|e| e.entry_type == Kind::Assistant);
+                self.commit_stream(id, entry_id, item, &mut hooks)?;
+            }
         }
     }
 
-    async fn consume(&self, id: &str, mut events: mpsc::Receiver<Event>) -> Result<SessionEntry> {
-        let mut e = new_entry(Kind::Assistant, None);
+    fn commit_stream(
+        &self,
+        id: &str,
+        entry_id: String,
+        item: Option<&mut SessionEntry>,
+        hooks: &mut Vec<HookApplied>,
+    ) -> Result<()> {
+        let s = &mut *self.state.lock().unwrap();
+        let run = s.runs.get_mut(id).unwrap();
+        let tokens_generated = item.as_ref().and_then(|e| e.usage.as_ref()).map(|u| u.output);
+        if let Some(e) = item {
+            (e.id, e.ts) = (entry_id.clone(), timestamp());
+            run.outstanding = e.tool_calls.as_ref().map_or(0, Vec::len);
+            e.hook_applied = (!hooks.is_empty()).then(|| take(hooks));
+            self.append(s, id, e.clone())?;
+        }
+        s.delta(id, StreamDelta::StreamDone { entry_id, tokens_generated });
+        Ok(())
+    }
+
+    fn peer(self: &Arc<Self>, job: &Turn, info: PeerInfo, task: String, handoff_summary: String) -> Result<Peer> {
+        let (control, rx) = mpsc::unbounded_channel();
+        let (tx, events) = mpsc::channel(32);
+        let (byok_secrets, scrub_wildcard_secrets, _) = self.environment();
+        let root = job.root.clone().ok_or(Invalid)?;
+        let spec = HandoffSpec {
+            session_id: job.id.clone(),
+            turn_id: job.turn.clone(),
+            workspace_root: root.clone(),
+            task,
+            handoff_summary,
+            byok_secrets,
+            scrub_wildcard_secrets,
+            undo_sessions_dir: Some(self.rt.storage().sessions_dir()),
+        };
+        let this = self.clone();
+        let task = tokio::spawn(async move {
+            let mut changes = vec![];
+            let run = this.rt.delegate(info, spec, rx, tx);
+            let result = observe(&this.rt, &root, FileChangeSource::ExternalPeer, &mut changes, run).await;
+            (changes, result)
+        });
+        Ok(Peer { control, events, task })
+    }
+
+    async fn batch(
+        self: &Arc<Self>,
+        job: &Turn,
+        mode: BatchMode,
+        calls: Vec<ApprovedToolCall>,
+        records: &mut HashMap<String, SessionEntry>,
+    ) -> Result<Input> {
+        let mut tasks = JoinSet::new();
+        let mut results = Vec::with_capacity(calls.len());
+        let mut record = |(note, entry): (ToolExecutionResult, SessionEntry)| {
+            records.insert(note.call_id.clone(), entry);
+            results.push(note);
+        };
+        for call in calls {
+            if mode == BatchMode::SerialWrite {
+                record(self.tool(job, call).await);
+            } else {
+                let (this, job) = (self.clone(), job.clone());
+                tasks.spawn(async move { this.tool(&job, call).await });
+            }
+        }
+        while let Some(r) = tasks.join_next().await {
+            record(r.map_err(|_| Invalid)?);
+        }
+        Ok(Input::ToolBatchCompleted { results })
+    }
+    fn environment(&self) -> (Vec<String>, bool, Option<String>) {
+        let s = self.state.lock().unwrap();
+        (s.keys.loaded_secrets(), s.config.scrub_wildcard_secrets, s.config.shell_override.clone())
+    }
+
+    async fn tool(&self, job: &Turn, approved: ApprovedToolCall) -> (ToolExecutionResult, SessionEntry) {
+        let Turn { id, turn, root, cancel } = job;
+        let root = root.as_deref().expect("kernel only approves tools with a workspace");
+        let (byok_secrets, scrub_wildcard_secrets, shell_override) = self.environment();
+        let call = approved.call;
+        let mut e = new_entry(Kind::ToolResult, None);
+        let mut changes = vec![];
+        let req = ToolDispatchRequest {
+            workspace_root: root,
+            store: self.rt.storage(),
+            session_id: id,
+            turn_id: turn,
+            call: &call,
+            approved: approved.path_facts,
+            byok_secrets,
+            scrub_wildcard_secrets,
+            shell_override,
+            exec_timeout: None,
+        };
+        let effect = self.rt.dispatch_tool(req, Some(cancel.clone()), |chunk| {
+            let d = StreamDelta::TextDelta { entry_id: e.id.clone(), chunk: chunk.into() };
+            self.state.lock().unwrap().delta(id, d);
+        });
+        let result = if call.name == "exec" {
+            observe(&self.rt, root, FileChangeSource::ExternalExec, &mut changes, effect).await
+        } else {
+            effect.await
+        };
+        let mut out = result.unwrap_or_else(|err| {
+            let output = if let Runtime(e) = err { e.to_string() } else { err.to_string() };
+            ToolExecution { summary: output.clone(), output, ..Default::default() }
+        });
+        if let Some(notice) = out.notice {
+            out.summary = format!("{} · {notice}", out.summary);
+        }
+        changes.extend(out.file_change);
+        let modified_paths = changes.iter().map(|c| c.path.clone()).collect();
+        e.changes = (!changes.is_empty()).then_some(changes);
+        e.summary = Some(out.summary);
+        let ToolExecution { ok, output, duration_ms, blob, .. } = out;
+        let (call_id, tool_name) = (call.id, call.name);
+        let note =
+            ToolExecutionResult { call_id, tool_name, ok, output, duration_ms, blob, modified_paths, skipped: false };
+        (note, e)
+    }
+
+    async fn model(
+        self: &Arc<Self>,
+        job: &Turn,
+        prompt: WirePrompt,
+        credentials: Option<Credentials>,
+        entry: Option<&str>,
+    ) -> Result<ModelOutcome> {
+        let (profile, secret, model) = match credentials {
+            Some(c) => c,
+            None => {
+                let this = self.clone();
+                tokio::task::spawn_blocking(move || this.credentials(&mut this.state.lock().unwrap()))
+                    .await
+                    .map_err(|_| Invalid)??
+            }
+        };
+        let request = request(prompt, model, job.root.is_some() && entry.is_some());
+        let (tx, events) = mpsc::channel(64);
+        let (_, out) =
+            tokio::try_join!(self.llm.stream_chat(profile, request, secret, tx), self.consume(&job.id, entry, events))?;
+        Ok(out)
+    }
+
+    async fn consume(&self, id: &str, entry: Option<&str>, mut events: mpsc::Receiver<Event>) -> Result<ModelOutcome> {
+        let (mut text, mut last_usage) = (String::new(), None);
         let mut chunk = String::new();
-        let mut thought = false;
+        let mut thinking_channel = false;
         let mut deadline = Instant::now();
         let flush = |chunk: &mut String, thought| {
-            if chunk.is_empty() {
-                return;
+            if let Some(entry) = entry.filter(|_| !chunk.is_empty()) {
+                let (entry_id, chunk) = (entry.to_owned(), take(chunk));
+                let part = match thought {
+                    true => StreamDelta::ThoughtDelta { entry_id, chunk },
+                    false => StreamDelta::TextDelta { entry_id, chunk },
+                };
+                self.state.lock().unwrap().delta(id, part);
             }
-            let entry_id = e.id.clone();
-            let chunk = std::mem::take(chunk);
-            let part = if thought {
-                StreamDelta::ThoughtDelta { entry_id, chunk }
-            } else {
-                StreamDelta::TextDelta { entry_id, chunk }
-            };
-            self.state.lock().unwrap().delta(id, part);
         };
         loop {
             let event = tokio::select! {
                 biased;
                 _ = tokio::time::sleep_until(deadline), if !chunk.is_empty() => {
-                    flush(&mut chunk, thought);
+                    flush(&mut chunk, thinking_channel);
                     continue;
                 }
                 event = events.recv() => event.ok_or(sv_llm::LlmError::UnexpectedEof)?,
             };
             let (thinking, part) = match event {
-                Event::TextDelta(text) => {
-                    e.text.get_or_insert_default().push_str(&text);
-                    (false, text)
+                Event::TextDelta(part) => {
+                    text.push_str(&part);
+                    (false, part)
                 }
                 Event::ThoughtDelta(text) => (true, text),
-                Event::Done { assembled_thought, tool_calls, usage, truncated_tool_calls, .. } => {
-                    flush(&mut chunk, thought);
-                    e.thought = assembled_thought;
-                    e.usage = usage.or(e.usage);
-                    e.tool_calls = (!truncated_tool_calls && !tool_calls.is_empty()).then_some(tool_calls);
-                    return Ok(e);
+                Event::Done { assembled_thought: thought, tool_calls, usage, truncated_tool_calls, finish_reason } => {
+                    flush(&mut chunk, thinking_channel);
+                    let finish_reason = finish(finish_reason);
+                    let usage = usage.or(last_usage);
+                    return Ok(ModelOutcome { text, thought, usage, tool_calls, truncated_tool_calls, finish_reason });
                 }
                 Event::Usage(u) => {
-                    e.usage = Some(u);
+                    last_usage = Some(u);
                     continue;
                 }
                 Event::ToolCallDelta { .. } => continue,
             };
-            if thinking != thought {
-                flush(&mut chunk, thought);
+            if entry.is_none() {
+                continue;
+            }
+            if thinking != thinking_channel {
+                flush(&mut chunk, thinking_channel);
             }
             if chunk.is_empty() {
                 deadline = Instant::now() + Duration::from_millis(30);
             }
-            thought = thinking;
+            thinking_channel = thinking;
             chunk.push_str(&part);
         }
+    }
+}
+
+fn finish(reason: WireFinish) -> FinishReason {
+    match reason {
+        WireFinish::Stop => FinishReason::Stop,
+        WireFinish::Length => FinishReason::Length,
+        WireFinish::ToolCalls => FinishReason::ToolCalls,
+        WireFinish::ContentFilter => FinishReason::ContentFilter,
+        WireFinish::Other(reason) => match reason.to_ascii_lowercase().as_str() {
+            "context_overflow" | "context_length_exceeded" | "context_window_exceeded" | "contextoverflow" => {
+                FinishReason::ContextOverflow
+            }
+            _ => FinishReason::Error("模型异常结束".into()),
+        },
+    }
+}
+
+fn peer_event(event: Option<PeerEvent>, turn: &str, id: &str) -> PeerEvent {
+    use PeerEvent::*;
+    let Some(mut e) = event else {
+        return Failed { track_id: turn.into(), error: "外部引擎连接中断".into(), uncertain: true };
+    };
+    // A dedicated delegate owns one channel. Runtime IDs originate after the handshake.
+    let track = match &mut e {
+        Started { track_id, .. }
+        | Progress { track_id, .. }
+        | OutputChunk { track_id, .. }
+        | Completed { track_id, .. }
+        | Failed { track_id, .. }
+        | Cancelled { track_id, .. } => track_id,
+        ConfirmRequested { track_id, req, .. } => {
+            req.session_id = id.into();
+            req.can_upgrade_to_workspace = Some(false);
+            track_id
+        }
+    };
+    *track = turn.into();
+    e
+}
+
+fn stop_message(reason: StopReason) -> Option<String> {
+    Some(match reason {
+        StopReason::Completed => return None,
+        StopReason::Cancelled => "已取消".into(),
+        StopReason::Error(e) => e,
+        StopReason::ContentFilter => "模型拒绝回复".into(),
+        StopReason::ContextOverflow => "上下文超出上限".into(),
+        StopReason::LengthLimit => "输出超过长度上限".into(),
+        StopReason::Stuck => "工具连续失败".into(),
+        StopReason::MaxTurns => "达到轮次上限".into(),
+    })
+}
+
+impl Peer {
+    fn send(&self, cmd: PeerControl) {
+        let _ = self.control.send(cmd);
+    }
+    async fn finish(mut self, update: &mut PeerTrackUpdate) -> Result<SessionEntry> {
+        let mut entry = new_entry(Kind::Assistant, None);
+        drop(self.control);
+        while let Some(e) = self.events.recv().await {
+            if let PeerEvent::Cancelled { uncertain: false, .. } = e {
+                update.status = PeerTrackStatus::Cancelled;
+            }
+        }
+        let (changes, result) = self.task.await.map_err(|_| Invalid)?;
+        entry.changes = Some(changes);
+        if let Err(err) = result {
+            update.status = PeerTrackStatus::Uncertain;
+            entry.summary = Some(err.to_string());
+        }
+        if update.status != PeerTrackStatus::Done {
+            entry.interrupted = Some(true);
+            entry.uncertain = Some(update.status == PeerTrackStatus::Uncertain);
+            update.progress_text =
+                if entry.uncertain == Some(true) { "已停止，外部改动需核实" } else { "已取消" }.into();
+        }
+        entry.text = Some(update.progress_text.clone());
+        entry.peer_track = Some(update.clone());
+        Ok(entry)
     }
 }
