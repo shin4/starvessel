@@ -1,0 +1,66 @@
+[workspace]
+members = [
+    "crates/sv-types",
+    "crates/sv-core",
+    "crates/sv-llm",
+    "crates/sv-runtime",
+    "crates/sv-daemon",
+]
+exclude = [
+    "apps/desktop-tauri/src-tauri",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Internal workspace crates
+sv-types = { path = "crates/sv-types" }
+sv-core = { path = "crates/sv-core" }
+sv-llm = { path = "crates/sv-llm" }
+sv-runtime = { path = "crates/sv-runtime" }
+
+# Contract & serialization (sole contract source via ts-rs; zero tauri-specta)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+toml = "0.9"
+thiserror = "2"
+
+# Async runtime & thin HTTP/SSE drivers (zero official LLM SDKs, zero interprocess)
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "charset", "http2"] }
+eventsource-stream = "0.2"
+futures-util = "0.3"
+bytes = "1"
+
+# Workspace file tools, search, diff & atomic temp files
+ignore = "0.4"
+grep-searcher = ">=0.1.14, <=0.1.17"
+grep-regex = ">=0.1.13, <=0.1.14"
+similar = "2"
+tempfile = "3"
+
+# Route-A process supervision, Windows Named Pipe SDDL & OS keychain
+libc = "0.2"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native"] }
+
+# CLI & hashing/ID utilities
+clap = { version = "4", features = ["derive"] }
+sha2 = "0.10"
+rand = "0.9"
+hex = "0.4"

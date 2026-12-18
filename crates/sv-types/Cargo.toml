@@ -1,0 +1,16 @@
+[package]
+name = "sv-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Gate ts-rs behind `ts-export` so `sv-core` never pulls ts-rs-macros/termcolor/windows-sys on Windows.
+ts-export = ["dep:ts-rs"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }

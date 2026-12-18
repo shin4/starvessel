@@ -1,0 +1,15 @@
+[package]
+name = "sv-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# HARD CI INVARIANT: sv-core MUST remain 100% pure-sync Sans-I/O.
+# NEVER add tokio, reqwest, libc, windows-sys, keyring, or tauri here.
+[dependencies]
+sv-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true

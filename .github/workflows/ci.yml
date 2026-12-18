@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust-and-security:
+    name: Rust & Security (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check workspace targets
+        run: cargo check --workspace --all-targets
+
+      - name: Clippy lints
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p sv-types --all-features --all-targets -- -D warnings
+
+      - name: Run workspace unit & integration tests
+        run: |
+          cargo test --workspace
+          cargo test -p sv-types --all-features
+
+      - name: Run M0-5 security gate tests (macOS & Windows Named Pipe SDDL)
+        shell: bash
+        run: |
+          cargo test --workspace m0_5 -- --nocapture
+
+      - name: Enforce architecture & contract invariants
+        shell: bash
+        run: bash scripts/check-invariants.sh
+
+  ui-check:
+    name: UI Typecheck, Build & Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          if [[ -f pnpm-lock.yaml ]]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install
+          fi
+
+      - name: Typecheck UI
+        run: pnpm run typecheck:ui
+
+      - name: Build UI
+        run: pnpm run build:ui
+
+      - name: Run UI unit tests
+        run: pnpm run test:ui

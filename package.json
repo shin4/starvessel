@@ -1,0 +1,18 @@
+{
+  "name": "starvessel-v2",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev:ui": "pnpm --filter @starvessel/ui dev",
+    "build:ui": "pnpm --filter @starvessel/ui build",
+    "typecheck:ui": "pnpm --filter @starvessel/ui typecheck",
+    "test:ui": "pnpm --filter @starvessel/ui test",
+    "test:e2e": "pnpm --filter @starvessel/ui test:e2e",
+    "export:bindings": "bash scripts/export-bindings.sh",
+    "check:invariants": "bash scripts/check-invariants.sh"
+  }
+}
