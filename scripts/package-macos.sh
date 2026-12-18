@@ -40,7 +40,11 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --identity)
-      IDENTITY="${2:-}"
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "ERROR: --identity requires a non-empty value." >&2
+        exit 1
+      fi
+      IDENTITY="$2"
       shift 2
       ;;
     --ad-hoc)
@@ -60,7 +64,11 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --out-dir)
-      OUT_DIR="${2:-}"
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "ERROR: --out-dir requires a non-empty directory path." >&2
+        exit 1
+      fi
+      OUT_DIR="$2"
       shift 2
       ;;
     -h|--help)
@@ -97,6 +105,7 @@ fi
 VERSION="$(node -e "const fs = require('fs'); console.log(JSON.parse(fs.readFileSync(process.argv[1], 'utf8')).version);" "$TAURI_CONF")"
 ARCH="$(uname -m)"
 mkdir -p "$OUT_DIR"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 DMG_NAME="StarVessel-${VERSION}-macos-${ARCH}.dmg"
 DMG_PATH="$OUT_DIR/$DMG_NAME"
 SHA_PATH="$OUT_DIR/${DMG_NAME}.sha256"
@@ -193,7 +202,7 @@ if [[ "$NOTARIZE" == "true" ]]; then
   xcrun stapler validate "$DMG_PATH"
 fi
 
-(cd "$OUT_DIR" && shasum -a 256 "$DMG_NAME" > "$SHA_PATH")
+(cd "$OUT_DIR" && shasum -a 256 "$DMG_NAME" > "${DMG_NAME}.sha256")
 
 APP_SIZE="$(du -sh "$APP_BUNDLE" | awk '{print $1}')"
 DMG_SIZE="$(du -sh "$DMG_PATH" | awk '{print $1}')"
