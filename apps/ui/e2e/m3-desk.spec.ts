@@ -82,4 +82,65 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await search.fill('并发');
     await expect(page.getByText(/命中 \d+ 条可见文本/)).toBeVisible();
   });
+
+  test('renders calm Chinese onboarding when listSessions() is empty and transitions cleanly to a new session', async ({
+    page,
+  }) => {
+    await page.goto('/?empty=1');
+
+    const emptyState = page.getByTestId('empty-desk-state');
+    await expect(emptyState).toBeVisible();
+    await expect(emptyState).toContainText('欢迎来到星舟明窗书桌');
+
+    // Open BYOK Settings directly from empty onboarding
+    await page.getByTestId('empty-configure-key-btn').click();
+    await expect(page.getByTestId('settings-dialog')).toBeVisible();
+    await page.getByRole('button', { name: '关闭设置' }).click();
+
+    // Start pure chat session -> empty state disappears and composer becomes active
+    await page.getByTestId('empty-new-chat-btn').click();
+    await expect(emptyState).not.toBeVisible();
+    await expect(page.getByTestId('composer-submit')).toBeDisabled();
+    await page.getByTestId('composer-textarea').fill('帮我梳理今天的工作重点');
+    await expect(page.getByTestId('composer-submit')).toBeEnabled();
+  });
+
+  test('handles live thought_delta/text_delta streaming upsert, EditArgs validation, and HostMismatch error recovery', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // 1. EditArgs validation error keeps card open; fixing JSON resolves cleanly and renders tool_result
+    await page.getByTestId('confirm-edit-args-btn').click();
+    const argsTextarea = page.getByTestId('confirm-edit-args-textarea');
+    await argsTextarea.fill('{invalid json');
+    await page.getByTestId('confirm-edit-submit-btn').click();
+    await expect(page.getByTestId('confirm-error-alert')).toContainText('合法的 JSON 对象');
+    await expect(page.getByTestId('confirm-card-full')).toBeVisible();
+
+    await argsTextarea.fill('{"command": "cargo test --lib auth -- --nocapture"}');
+    await page.getByTestId('confirm-edit-submit-btn').click();
+    await expect(page.getByTestId('confirm-card-full')).not.toBeVisible();
+    await expect(page.getByTestId('tool-result-row')).toContainText('已按改参后命令完成校验并执行通过');
+
+    // 2. HostMismatch error preserves draft and surfaces one-click recovery into SettingsDialog
+    const composer = page.getByTestId('composer-textarea');
+    await composer.fill('__HOST_MISMATCH__');
+    await page.getByTestId('composer-submit').click();
+
+    const errBanner = page.getByTestId('desk-error-banner');
+    await expect(errBanner).toBeVisible();
+    await expect(errBanner).toContainText('主机或端口已变化');
+    await expect(composer).toHaveValue('__HOST_MISMATCH__');
+
+    await page.getByTestId('error-open-settings-btn').click();
+    await expect(page.getByTestId('settings-dialog')).toBeVisible();
+    await page.getByRole('button', { name: '关闭设置' }).click();
+
+    // 3. Normal live stream (thought_delta + text_delta before durable entry_added) renders cleanly once
+    await composer.fill('验证活流渲染不重复');
+    await page.getByTestId('composer-submit').click();
+    await expect(page.getByText('已收到你的输入：「验证活流渲染不重复」')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('已收到你的输入：「验证活流渲染不重复」')).toHaveCount(1);
+  });
 });

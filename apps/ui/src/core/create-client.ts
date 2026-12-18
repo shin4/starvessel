@@ -6,7 +6,9 @@ export function createAppCoreClient(): CoreClient {
   if (isTauriRuntime()) {
     return createTauriClient();
   }
-  return createFixtureClient();
+  const emptyInitial =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('empty') === '1';
+  return createFixtureClient({ emptyInitial });
 }
 
 export function asFixtureClient(client: CoreClient): FixtureCoreClient | null {

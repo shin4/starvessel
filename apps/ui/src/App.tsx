@@ -17,12 +17,19 @@ import {
   type UndoReport,
 } from './core/client';
 import { asFixtureClient, createAppCoreClient } from './core/create-client';
+import {
+  applyStreamDelta,
+  classifyClientError,
+  isAbnormalDoneBeat,
+  type DeskError,
+} from './core/stream-reducer';
 import { useFpsMeter } from './hooks/useFpsMeter';
 import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
 import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
 import { DiffDialog } from './components/DiffDialog';
+import { EmptyDeskState } from './components/EmptyDeskState';
 import { LeftRail } from './components/LeftRail';
 import { LuminousLens, type LensTab } from './components/LuminousLens';
 import { M0SpikePanel } from './components/M0SpikePanel';
@@ -32,15 +39,15 @@ import { TopBar } from './components/TopBar';
 import { TurnStream } from './components/TurnStream';
 
 const EMPTY_CONTEXT: ContextSnapshot = {
-  totalTokens: 1200,
+  totalTokens: 0,
   limitTokens: 128000,
-  cachedTokens: 800,
-  cacheHitRatio: 0.67,
+  cachedTokens: 0,
+  cacheHitRatio: 0,
   buckets: [
-    { key: 'system', label: '系统设定', tokens: 800, preview: ['StarVessel v2 内核基础协议'] },
-    { key: 'rules_and_notes', label: '我的常驻与规则', tokens: 120, detailCount: 0, preview: ['暂无规则'] },
+    { key: 'system', label: '系统设定', tokens: 0, preview: ['发送首轮指令后将自动装配 4 桶上下文'] },
+    { key: 'rules_and_notes', label: '我的常驻与规则', tokens: 0, detailCount: 0, preview: ['尚未装配规则与备忘'] },
     { key: 'files_and_tools', label: '读过的文件与工具', tokens: 0, preview: ['尚未读取文件'] },
-    { key: 'conversation', label: '对话与执行记录', tokens: 280, preview: ['新会话'] },
+    { key: 'conversation', label: '对话与执行记录', tokens: 0, preview: ['等待首轮对话'] },
   ],
   turnDeltas: [],
 };
@@ -66,14 +73,17 @@ export function App({ clientOverride }: AppProps) {
     useTheme();
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [beat, setBeat] = useState<LoopBeat>(IDLE_BEAT);
   const [context, setContext] = useState<ContextSnapshot>(EMPTY_CONTEXT);
   const [pendingConfirm, setPendingConfirm] = useState<ConfirmRequest | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [deskError, setDeskError] = useState<DeskError | null>(null);
   const [streamingEntryId, setStreamingEntryId] = useState<string | null>(null);
-  const [selectedTurnIndex, setSelectedTurnIndex] = useState<number>(2);
+  const [selectedTurnIndex, setSelectedTurnIndex] = useState<number>(1);
   const [trustScope, setTrustScope] = useState<TrustScope>('workspace');
   const [lastUndoReport, setLastUndoReport] = useState<UndoReport | null>(null);
 
@@ -98,12 +108,28 @@ export function App({ clientOverride }: AppProps) {
     toastTimerRef.current = setTimeout(() => setToastMessage(null), 3800);
   }, []);
 
+  const refreshSessionsAndRules = useCallback(async () => {
+    try {
+      const [sessList, ruleList] = await Promise.all([client.listSessions(), client.listRules()]);
+      setSessions(sessList);
+      setRules(ruleList);
+      setActiveSessionId((prev) => {
+        if (prev && sessList.some((s) => s.id === prev)) return prev;
+        return sessList[0]?.id ?? '';
+      });
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '无法读取本地会话列表'));
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, [client]);
+
   const activeSession = useMemo(
     () =>
       sessions.find((s) => s.id === activeSessionId) ??
       sessions[0] ?? {
-        id: 'loading',
-        title: '星舟 StarVessel',
+        id: '',
+        title: '星舟明窗书桌',
         workspace: null,
         model: 'deepseek-reasoner',
         trustMode: 'ask' as TrustMode,
@@ -112,6 +138,8 @@ export function App({ clientOverride }: AppProps) {
       },
     [sessions, activeSessionId],
   );
+
+  const hasSessions = sessions.length > 0 && Boolean(activeSession.id);
 
   const isRunning =
     streamingEntryId !== null ||
@@ -130,23 +158,21 @@ export function App({ clientOverride }: AppProps) {
 
   // Initial load of sessions and rules
   useEffect(() => {
-    let alive = true;
-    void Promise.all([client.listSessions(), client.listRules()]).then(([sessList, ruleList]) => {
-      if (!alive) return;
-      setSessions(sessList);
-      setRules(ruleList);
-      if (sessList.length > 0) {
-        setActiveSessionId((prev) => prev || sessList[0].id);
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [client]);
+    void refreshSessionsAndRules();
+  }, [refreshSessionsAndRules]);
 
-  // Open session entries & subscribe to ServerEvent stream
+  // Open session entries & subscribe to live ServerEvent stream
   useEffect(() => {
-    if (!activeSessionId) return;
+    if (!activeSessionId) {
+      setEntries([]);
+      setPendingConfirm(null);
+      setConfirmError(null);
+      setStreamingEntryId(null);
+      setContext(EMPTY_CONTEXT);
+      setBeat(IDLE_BEAT);
+      return;
+    }
+
     let alive = true;
     let unsubscribe: (() => void) | null = null;
 
@@ -155,11 +181,33 @@ export function App({ clientOverride }: AppProps) {
       switch (ev.kind) {
         case 'loop_beat':
           setBeat(ev.beat);
+          if (ev.beat.turnIndex > 0) {
+            setSelectedTurnIndex(ev.beat.turnIndex);
+          }
+          if (
+            ev.beat.state === 'done' ||
+            ev.beat.state === 'paused' ||
+            ev.beat.state === 'idle'
+          ) {
+            setStreamingEntryId(null);
+          }
+          if (ev.beat.state === 'done') {
+            if (isAbnormalDoneBeat(ev.beat)) {
+              setDeskError(classifyClientError(ev.beat.rationale, '本轮运行未正常完成'));
+            }
+            void client
+              .listSessions()
+              .then((list) => {
+                if (alive) setSessions(list);
+              })
+              .catch(() => {});
+          }
           break;
         case 'context_snapshot':
           setContext(ev.snapshot);
           break;
         case 'confirm_needed':
+          setConfirmError(null);
           setPendingConfirm(ev.req);
           break;
         case 'peer_track':
@@ -186,20 +234,17 @@ export function App({ clientOverride }: AppProps) {
           break;
         case 'delta': {
           const d = ev.delta;
-          if (d.kind === 'entry_added') {
-            setEntries((prev) => [...prev, d.entry]);
-            if (d.entry.type === 'assistant') {
-              setStreamingEntryId(d.entry.id);
-              if (d.entry.turn_index) setSelectedTurnIndex(d.entry.turn_index);
+          setEntries((prev) => {
+            const reduced = applyStreamDelta(prev, d);
+            if (reduced.turnIndex !== undefined) {
+              setSelectedTurnIndex(reduced.turnIndex);
             }
-          } else if (d.kind === 'text_delta') {
-            setStreamingEntryId(d.entryId);
-            setEntries((prev) =>
-              prev.map((e) =>
-                e.id === d.entryId ? { ...e, text: (e.text ?? '') + d.chunk } : e,
-              ),
-            );
-          } else if (d.kind === 'stream_done') {
+            if (reduced.activeStreamId !== undefined) {
+              setStreamingEntryId(reduced.activeStreamId);
+            }
+            return reduced.entries;
+          });
+          if (d.kind === 'stream_done') {
             setStreamingEntryId((cur) => (cur === d.entryId ? null : cur));
           }
           break;
@@ -212,27 +257,40 @@ export function App({ clientOverride }: AppProps) {
       }
     };
 
-    void client.openSession(activeSessionId).then(async (list) => {
-      if (!alive) return;
-      setEntries(list);
-      setStreamingEntryId(null);
-      setLastUndoReport(null);
-      if (fixture) {
-        setContext(fixture.fixture.getInitialContext(activeSessionId));
-        setBeat(fixture.fixture.getInitialBeat(activeSessionId));
-        setPendingConfirm(fixture.fixture.getInitialPendingConfirm(activeSessionId));
-      } else {
-        setBeat(IDLE_BEAT);
-        setPendingConfirm(null);
-      }
-      const lastEntryId = list.length > 0 ? list[list.length - 1].id : null;
-      const unsub = await client.subscribe(activeSessionId, lastEntryId, handleEvent);
-      if (!alive) {
-        unsub();
-        return;
-      }
-      unsubscribe = unsub;
-    });
+    void client
+      .openSession(activeSessionId)
+      .then(async (list) => {
+        if (!alive) return;
+        setEntries(list);
+        setStreamingEntryId(null);
+        setLastUndoReport(null);
+        setConfirmError(null);
+        setDeskError(null);
+        if (fixture) {
+          const initialBeat = fixture.fixture.getInitialBeat(activeSessionId);
+          setContext(fixture.fixture.getInitialContext(activeSessionId));
+          setBeat(initialBeat);
+          setSelectedTurnIndex(initialBeat.turnIndex || 1);
+          setPendingConfirm(fixture.fixture.getInitialPendingConfirm(activeSessionId));
+        } else {
+          setContext(EMPTY_CONTEXT);
+          setBeat(IDLE_BEAT);
+          setSelectedTurnIndex(1);
+          setPendingConfirm(null);
+        }
+        const lastEntryId = list.length > 0 ? list[list.length - 1].id : null;
+        const unsub = await client.subscribe(activeSessionId, lastEntryId, handleEvent);
+        if (!alive) {
+          unsub();
+          return;
+        }
+        unsubscribe = unsub;
+      })
+      .catch((err: unknown) => {
+        if (alive) {
+          setDeskError(classifyClientError(err, '打开会话失败'));
+        }
+      });
 
     return () => {
       alive = false;
@@ -244,11 +302,20 @@ export function App({ clientOverride }: AppProps) {
     const trimmed = draft.trim();
     if (!trimmed || !activeSessionId) return;
     setDraft('');
+    setDeskError(null);
     if (isRunning) {
-      void client.steer(activeSessionId, trimmed);
-      notify('已发送即时插话（Steer），当前动作完成后生效');
+      void client
+        .steer(activeSessionId, trimmed)
+        .then(() => notify('已发送即时插话（Steer），当前动作完成后生效'))
+        .catch((err: unknown) => {
+          setDraft(trimmed);
+          setDeskError(classifyClientError(err, '发送插话失败'));
+        });
     } else {
-      void client.sendMessage(activeSessionId, trimmed);
+      void client.sendMessage(activeSessionId, trimmed).catch((err: unknown) => {
+        setDraft(trimmed);
+        setDeskError(classifyClientError(err, '发送消息失败'));
+      });
     }
   }, [activeSessionId, client, draft, isRunning, notify]);
 
@@ -256,17 +323,27 @@ export function App({ clientOverride }: AppProps) {
     const trimmed = draft.trim();
     if (!trimmed || !activeSessionId) return;
     setDraft('');
-    void client.followUp(activeSessionId, trimmed);
-    notify('已加入排队续做（FollowUp）');
+    setDeskError(null);
+    void client
+      .followUp(activeSessionId, trimmed)
+      .then(() => notify('已加入排队续做（FollowUp）'))
+      .catch((err: unknown) => {
+        setDraft(trimmed);
+        setDeskError(classifyClientError(err, '排队续做失败'));
+      });
   }, [activeSessionId, client, draft, notify]);
 
   const handleForkFromEntry = useCallback(
     async (entryId: string) => {
       if (!activeSessionId) return;
-      await client.forkSession(activeSessionId, entryId);
-      setLensOpen(true);
-      setLensTab('branches');
-      notify('对话已分叉，磁盘文件保持原样');
+      try {
+        await client.forkSession(activeSessionId, entryId);
+        setLensOpen(true);
+        setLensTab('branches');
+        notify('对话已分叉，磁盘文件保持原样');
+      } catch (err: unknown) {
+        setDeskError(classifyClientError(err, '分叉会话失败'));
+      }
     },
     [activeSessionId, client, notify],
   );
@@ -317,7 +394,9 @@ export function App({ clientOverride }: AppProps) {
         const now = e.timeStamp;
         if (now - lastEscRef.current < 500) {
           fixture?.fixture.stopStreamStress();
-          void client.cancelRun(activeSessionId);
+          void client
+            .cancelRun(activeSessionId)
+            .catch((err: unknown) => setDeskError(classifyClientError(err, '急停失败')));
           setStreamingEntryId(null);
           notify('已触发优雅急停（Esc Esc）');
           lastEscRef.current = 0;
@@ -331,87 +410,123 @@ export function App({ clientOverride }: AppProps) {
   }, [activeSessionId, client, fixture, handleForkCurrent, isRunning, notify]);
 
   const handleCreateSession = async (withFolder: boolean) => {
-    let workspace: string | null = null;
-    if (withFolder) {
-      workspace = await client.host.pickFolder();
-      if (!workspace) return;
+    try {
+      let workspace: string | null = null;
+      if (withFolder) {
+        workspace = await client.host.pickFolder();
+        if (!workspace) return;
+      }
+      const created = await client.createSession(workspace);
+      setDeskError(null);
+      setSessions((prev) => [created, ...prev]);
+      setActiveSessionId(created.id);
+      notify(workspace ? `已创建工作区会话：${workspace}` : '已创建纯对话会话（零本地写入权限）');
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '创建会话失败'));
     }
-    const created = await client.createSession(workspace);
-    setSessions((prev) => [created, ...prev]);
-    setActiveSessionId(created.id);
-    notify(workspace ? `已创建工作区会话：${workspace}` : '已创建纯对话会话（零本地写入权限）');
   };
 
   const handleDeleteSession = async (sessionId: string) => {
-    await client.deleteSession(sessionId);
-    setSessions((prev) => {
-      const next = prev.filter((s) => s.id !== sessionId);
-      if (sessionId === activeSessionId && next.length > 0) {
-        setActiveSessionId(next[0].id);
-      }
-      return next;
-    });
-    notify('已删除会话记录');
+    try {
+      await client.deleteSession(sessionId);
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.id !== sessionId);
+        if (sessionId === activeSessionId) {
+          setActiveSessionId(next[0]?.id ?? '');
+        }
+        return next;
+      });
+      notify('已删除会话记录');
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '删除会话失败'));
+    }
   };
 
   const handleChangeTrustMode = async (mode: TrustMode, scope: TrustScope) => {
     if (!activeSessionId) return;
-    await client.setTrustMode(activeSessionId, mode, scope);
-    setSessions((prev) =>
-      prev.map((s) => (s.id === activeSessionId ? { ...s, trustMode: mode } : s)),
-    );
-    const label = mode === 'ask' ? '每次问我 (Ask)' : mode === 'workspace' ? '本目录放行' : '信任模式';
-    const scopeLabel = scope === 'workspace' ? '按工作区持久化' : '仅本会话生效';
-    notify(`信任模式已切换至「${label}」（${scopeLabel}）`);
-  };
-
-  const handleResolveConfirm = async (id: string, decision: ConfirmDecision) => {
-    await client.resolveConfirm(id, decision);
-    setPendingConfirm(null);
-    if (decision.kind === 'approve' && decision.upgradeTrustMode) {
+    try {
+      await client.setTrustMode(activeSessionId, mode, scope);
       setSessions((prev) =>
-        prev.map((s) =>
-          s.id === activeSessionId ? { ...s, trustMode: decision.upgradeTrustMode! } : s,
-        ),
+        prev.map((s) => (s.id === activeSessionId ? { ...s, trustMode: mode } : s)),
       );
+      const label = mode === 'ask' ? '每次问我 (Ask)' : mode === 'workspace' ? '本目录放行' : '信任模式';
+      const scopeLabel = scope === 'workspace' ? '按工作区持久化' : '仅本会话生效';
+      notify(`信任模式已切换至「${label}」（${scopeLabel}）`);
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '切换信任模式失败'));
     }
-    notify(
-      decision.kind === 'approve'
-        ? '已放行执行'
-        : decision.kind === 'edit_and_approve'
-          ? '已按修改后参数重新校验并执行'
-          : '已跳过该操作并写回上下文',
-    );
   };
 
-  const handleUndoTurn = async (entryId: string) => {
+  const handleResolveConfirm = async (id: string, decision: ConfirmDecision): Promise<boolean> => {
+    try {
+      setConfirmError(null);
+      await client.resolveConfirm(id, decision);
+      setPendingConfirm(null);
+      // Keep daemon FSM authoritative for session trustMode (e.g. if hot rules rejected an upgrade)
+      void client
+        .listSessions()
+        .then(setSessions)
+        .catch(() => {});
+      notify(
+        decision.kind === 'approve'
+          ? '已放行执行'
+          : decision.kind === 'edit_and_approve'
+            ? '已按修改后参数重新校验并执行'
+            : '已跳过该操作并写回上下文',
+      );
+      return true;
+    } catch (err: unknown) {
+      const classified = classifyClientError(err, '确认操作未能生效，请检查参数格式');
+      setConfirmError(classified.message);
+      return false;
+    }
+  };
+
+  const handleUndoTurn = async (turnEntryId: string) => {
     if (!activeSessionId) return;
-    const report = await client.undoTurn(activeSessionId, entryId);
-    setLastUndoReport(report);
-    setEntries((prev) =>
-      prev.map((e) =>
-        e.id === entryId && e.changes
-          ? {
-              ...e,
-              changes: e.changes.map((c) =>
-                c.source === 'starvessel' ? { ...c, reverted: true } : c,
-              ),
-            }
-          : e,
-      ),
-    );
-    notify(
-      `已一键撤回 ${report.restoredFiles.length} 个 StarVessel 编辑文件；${report.skippedExternal.length} 项外部改动保持原样`,
-    );
+    try {
+      const report = await client.undoTurn(activeSessionId, turnEntryId);
+      setLastUndoReport(report);
+      setEntries((prev) => {
+        const startIdx = prev.findIndex((e) => e.id === turnEntryId);
+        if (startIdx < 0) return prev;
+        let endIdx = prev.length;
+        for (let i = startIdx + 1; i < prev.length; i += 1) {
+          if (prev[i].type === 'user') {
+            endIdx = i;
+            break;
+          }
+        }
+        return prev.map((e, idx) =>
+          idx >= startIdx && idx < endIdx && e.changes
+            ? {
+                ...e,
+                changes: e.changes.map((c) =>
+                  c.source === 'starvessel' ? { ...c, reverted: true } : c,
+                ),
+              }
+            : e,
+        );
+      });
+      notify(
+        `已一键撤回 ${report.restoredFiles.length} 个 StarVessel 编辑文件；${report.skippedExternal.length} 项外部改动保持原样`,
+      );
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '撤回操作失败'));
+    }
   };
 
   const handleSaveRule = async (rule: Rule) => {
-    await client.saveRule(rule);
-    setRules((prev) => {
-      const exists = prev.some((r) => r.id === rule.id);
-      return exists ? prev.map((r) => (r.id === rule.id ? rule : r)) : [...prev, rule];
-    });
-    notify(`规则已保存：${rule.name}`);
+    try {
+      await client.saveRule(rule);
+      setRules((prev) => {
+        const exists = prev.some((r) => r.id === rule.id);
+        return exists ? prev.map((r) => (r.id === rule.id ? rule : r)) : [...prev, rule];
+      });
+      notify(`规则已保存：${rule.name}`);
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '保存规则失败'));
+    }
   };
 
   const handleSaveSteerAsRule = async (text: string) => {
@@ -437,26 +552,29 @@ export function App({ clientOverride }: AppProps) {
 
   const handleUpdateNotes = async (notes: string[]) => {
     if (!activeSessionId) return;
-    await client.setNotes(activeSessionId, notes);
-    setEntries((prev) => {
-      const hasNotes = prev.some((e) => e.type === 'notes');
-      if (hasNotes) {
-        return prev.map((e) => (e.type === 'notes' ? { ...e, items: notes } : e));
-      }
-      const newNotesEntry: SessionEntry = {
-        id: `e_notes_${Date.now().toString(16)}`,
-        parent: prev[0]?.id ?? null,
-        ts: Math.floor(Date.now() / 1000),
-        type: 'notes',
-        items: notes,
-      };
-      return prev.length > 0 ? [prev[0], newNotesEntry, ...prev.slice(1)] : [newNotesEntry];
-    });
-    notify('常驻备忘已更新（同步写入「我的常驻与规则」桶）');
+    try {
+      await client.setNotes(activeSessionId, notes);
+      setEntries((prev) => {
+        const newNotesEntry: SessionEntry = {
+          id: `e_notes_${Date.now().toString(16)}`,
+          parent: prev[prev.length - 1]?.id ?? null,
+          ts: Math.floor(Date.now() / 1000),
+          type: 'notes',
+          items: notes,
+        };
+        return [...prev, newNotesEntry];
+      });
+      notify('常驻备忘已更新（同步写入「我的常驻与规则」桶）');
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, '更新备忘失败'));
+    }
   };
 
   const handlePeerAction = (track: PeerTrackUpdate, action: 'confirm' | 'stop') => {
     if (action === 'stop') {
+      if (activeSessionId) {
+        void client.cancelRun(activeSessionId).catch(() => {});
+      }
       setEntries((prev) =>
         prev.map((e) =>
           e.peer_track?.trackId === track.trackId
@@ -474,16 +592,28 @@ export function App({ clientOverride }: AppProps) {
       );
       notify(`已向 ${track.peerName} 发送优雅中断信号`);
     } else {
-      setPendingConfirm({
-        id: `cfm_peer_${track.trackId}`,
-        sessionId: activeSessionId,
-        toolName: `${track.peerName}:exec`,
-        title: `外部协同确认 · ${track.peerName} 请求运行命令`,
-        commandOrPath: 'npm test -- payment',
-        argsJson: JSON.stringify({ peer: track.peerName, cmd: 'npm test -- payment', cwd: track.handoffDir }, null, 2),
-        trustMode: activeSession.trustMode,
-        reason: '所有外部 Peer 回调均透出至主工作台统一确认，绝不背后静默放行。',
-      });
+      if (pendingConfirm) {
+        const card =
+          document.querySelector<HTMLElement>('[data-testid="confirm-card-full"]') ??
+          document.querySelector<HTMLElement>('[data-testid="ime-confirm-bar-40px"]');
+        card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const approveBtn = document.querySelector<HTMLButtonElement>('[data-testid="confirm-approve-btn"]');
+        approveBtn?.focus();
+        return;
+      }
+      if (fixture) {
+        setConfirmError(null);
+        setPendingConfirm({
+          id: `cfm_peer_${track.trackId}`,
+          sessionId: activeSessionId,
+          toolName: `${track.peerName}:exec`,
+          title: `外部协同确认 · ${track.peerName} 请求运行命令`,
+          commandOrPath: 'npm test -- payment',
+          argsJson: JSON.stringify({ command: 'npm test -- payment', cwd: track.handoffDir }, null, 2),
+          trustMode: activeSession.trustMode,
+          reason: '所有外部 Peer 回调均透出至主工作台统一确认，绝不背后静默放行。',
+        });
+      }
     }
   };
 
@@ -533,8 +663,10 @@ export function App({ clientOverride }: AppProps) {
             onOpenCommandPalette={() => setCommandOpen(true)}
             onRevealWorkspace={() => {
               if (activeSession.workspace) {
-                void client.host.revealPath(activeSession.workspace);
-                notify(`已在文件管理器定位 ${activeSession.workspace}`);
+                void client.host
+                  .revealPath(activeSession.workspace)
+                  .then(() => notify(`已在文件管理器定位 ${activeSession.workspace}`))
+                  .catch((err: unknown) => setDeskError(classifyClientError(err, '定位目录失败')));
               }
             }}
             onPickWorkspace={() => void handleCreateSession(true)}
@@ -554,7 +686,7 @@ export function App({ clientOverride }: AppProps) {
               }}
               onStopStress={() => {
                 fixture?.fixture.stopStreamStress();
-                if (activeSessionId) void client.cancelRun(activeSessionId);
+                if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
                 setStreamingEntryId(null);
               }}
               isComposing={ime.isComposing}
@@ -576,30 +708,44 @@ export function App({ clientOverride }: AppProps) {
             />
           )}
 
-          <TurnStream
-            entries={entries}
-            streamingEntryId={streamingEntryId}
-            selectedTurnIndex={selectedTurnIndex}
-            lastUndoReport={lastUndoReport}
-            onDismissUndoReport={() => setLastUndoReport(null)}
-            onSelectTurn={setSelectedTurnIndex}
-            onForkFromEntry={(id) => void handleForkFromEntry(id)}
-            onUndoTurn={(id) => void handleUndoTurn(id)}
-            onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
-            onOpenDiff={setDiffChange}
-            onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
-            onPeerAction={handlePeerAction}
-            client={client}
-            onNotify={notify}
-          />
+          {!sessionsLoading && !hasSessions ? (
+            <EmptyDeskState
+              client={client}
+              onCreateWorkspaceSession={() => void handleCreateSession(true)}
+              onCreateChatSession={() => void handleCreateSession(false)}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          ) : (
+            <TurnStream
+              entries={entries}
+              sessionJsonlPath={activeSession.jsonlPath}
+              streamingEntryId={streamingEntryId}
+              selectedTurnIndex={selectedTurnIndex}
+              lastUndoReport={lastUndoReport}
+              onDismissUndoReport={() => setLastUndoReport(null)}
+              onSelectTurn={setSelectedTurnIndex}
+              onForkFromEntry={(id) => void handleForkFromEntry(id)}
+              onUndoTurn={(id) => void handleUndoTurn(id)}
+              onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
+              onOpenDiff={setDiffChange}
+              onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
+              onPeerAction={handlePeerAction}
+              client={client}
+              onNotify={notify}
+              onError={(err, fallback) => setDeskError(classifyClientError(err, fallback))}
+            />
+          )}
 
           <Composer
             draft={draft}
             onDraftChange={setDraft}
             isRunning={isRunning}
+            disabled={!hasSessions}
             workspace={activeSession.workspace}
             trustMode={activeSession.trustMode}
             pendingConfirm={pendingConfirm}
+            confirmError={confirmError}
+            deskError={deskError}
             isComposing={ime.isComposing}
             compositionBuffer={ime.compositionBuffer}
             lastTelemetry={ime.telemetry[0]}
@@ -611,10 +757,13 @@ export function App({ clientOverride }: AppProps) {
             onFollowUp={handleFollowUp}
             onCancelRun={() => {
               fixture?.fixture.stopStreamStress();
-              if (activeSessionId) void client.cancelRun(activeSessionId);
+              if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
               setStreamingEntryId(null);
             }}
-            onResolveConfirm={(id, dec) => void handleResolveConfirm(id, dec)}
+            onResolveConfirm={handleResolveConfirm}
+            onDismissError={() => setDeskError(null)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onRetryRefresh={() => void refreshSessionsAndRules()}
             onPickWorkspace={() => void handleCreateSession(true)}
           />
         </main>
@@ -631,8 +780,10 @@ export function App({ clientOverride }: AppProps) {
             onChangeTab={setLensTab}
             onClose={() => setLensOpen(false)}
             onRevealJsonl={() => {
-              void client.host.revealPath(activeSession.jsonlPath);
-              notify(`已定位本地会话文件：${activeSession.jsonlPath}`);
+              void client.host
+                .revealPath(activeSession.jsonlPath)
+                .then(() => notify(`已定位本地会话文件：${activeSession.jsonlPath}`))
+                .catch((err: unknown) => setDeskError(classifyClientError(err, '定位会话文件失败')));
             }}
             onForkCurrent={handleForkCurrent}
             onJumpToEntry={handleJumpToEntry}

@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronRight,
   Cog,
+  FileText,
   GitBranch,
   MessageSquare,
   Pin,
@@ -11,13 +13,21 @@ import {
   RotateCcw,
   Square,
   Terminal,
+  Wrench,
   X,
 } from 'lucide-react';
 import type { CoreClient, FileChangeItem, PeerTrackUpdate, SessionEntry, UndoReport } from '../core/client';
+import {
+  computeTurnNumbers,
+  findEnclosingUserTurnId,
+  getLatestNotes,
+  resolveBlobPath,
+} from '../core/stream-reducer';
 import { MarkdownBlocks } from './MarkdownBlocks';
 
 export interface TurnStreamProps {
   entries: SessionEntry[];
+  sessionJsonlPath: string;
   streamingEntryId: string | null;
   selectedTurnIndex: number;
   lastUndoReport: UndoReport | null;
@@ -31,6 +41,7 @@ export interface TurnStreamProps {
   onPeerAction: (track: PeerTrackUpdate, action: 'confirm' | 'stop') => void;
   client: CoreClient;
   onNotify: (msg: string) => void;
+  onError?: (err: unknown, fallback: string) => void;
 }
 
 function formatElapsed(secs: number): string {
@@ -281,6 +292,7 @@ function ChangeCards({
 
 export function TurnStream({
   entries,
+  sessionJsonlPath,
   streamingEntryId,
   selectedTurnIndex,
   lastUndoReport,
@@ -294,6 +306,7 @@ export function TurnStream({
   onPeerAction,
   client,
   onNotify,
+  onError,
 }: TurnStreamProps) {
   const [addingNote, setAddingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
@@ -301,9 +314,17 @@ export function TurnStream({
   const [editingNoteText, setEditingNoteText] = useState('');
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
 
-  const notesEntry = entries.find((e) => e.type === 'notes');
-  const notes = notesEntry?.items ?? [];
-  const visibleEntries = entries.filter((e) => e.type !== 'session_meta' && e.type !== 'notes');
+  const notes = useMemo(() => getLatestNotes(entries), [entries]);
+  const turnNumbers = useMemo(() => computeTurnNumbers(entries), [entries]);
+  const visibleEntries = useMemo(
+    () =>
+      entries.filter((e) => {
+        if (e.type === 'session_meta' || e.type === 'notes') return false;
+        if (e.type === 'meta') return Boolean(e.hook_applied && e.hook_applied.length > 0);
+        return true;
+      }),
+    [entries],
+  );
 
   const handleAddNote = () => {
     const trimmed = noteDraft.trim();
@@ -506,10 +527,10 @@ export function TurnStream({
         {/* Zero-bubble editorial turn stream with 28px monospace rail & ink marker */}
         <ol className="m-0 p-0 list-none space-y-6">
           {visibleEntries.map((entry) => {
-            const turnNum = entry.turn_index
-              ? String(entry.turn_index).padStart(2, '0')
-              : '··';
-            const isSelected = entry.turn_index !== undefined && entry.turn_index === selectedTurnIndex;
+            const resolvedTurn = turnNumbers.get(entry.id) ?? entry.turn_index;
+            const turnNum = resolvedTurn ? String(resolvedTurn).padStart(2, '0') : '··';
+            const isSelected = resolvedTurn !== undefined && resolvedTurn === selectedTurnIndex;
+            const undoTargetTurnId = findEnclosingUserTurnId(entries, entry.id);
 
             if (entry.type === 'user') {
               return (
@@ -517,7 +538,7 @@ export function TurnStream({
                   key={entry.id}
                   data-entry-id={entry.id}
                   className="sv-turn-row group"
-                  onClick={() => entry.turn_index && onSelectTurn(entry.turn_index)}
+                  onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                 >
                   <button
                     type="button"
@@ -610,16 +631,164 @@ export function TurnStream({
               );
             }
 
+            if (entry.type === 'tool_result') {
+              const failed = entry.ok === false || entry.interrupted || entry.uncertain;
+              return (
+                <li
+                  key={entry.id}
+                  data-entry-id={entry.id}
+                  data-testid="tool-result-row"
+                  className="sv-turn-row"
+                  onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
+                >
+                  <span
+                    className="sv-mono text-xs pt-1"
+                    style={{ color: failed ? 'var(--sv-amber-ink)' : 'var(--sv-ok)' }}
+                    aria-hidden="true"
+                  >
+                    {failed ? '!' : '✓'}
+                  </span>
+                  <div className="min-w-0 space-y-2">
+                    <div
+                      className="px-3 py-2 rounded-[4px] border text-xs space-y-1"
+                      style={{
+                        backgroundColor: 'var(--sv-surface)',
+                        borderColor: failed ? 'var(--sv-amber-border)' : 'var(--sv-border)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          {failed ? (
+                            <AlertTriangle size={12} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                          ) : (
+                            <Wrench size={12} aria-hidden="true" style={{ color: 'var(--sv-ink-muted)' }} />
+                          )}
+                          <span className="sv-mono" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                            {entry.tool_name ?? '工具调用'}
+                          </span>
+                          {entry.interrupted && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-[4px] text-[11px]"
+                              style={{ backgroundColor: 'var(--sv-amber-wash)', color: 'var(--sv-amber-ink)' }}
+                            >
+                              中断恢复占位
+                            </span>
+                          )}
+                          {entry.uncertain && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-[4px] text-[11px]"
+                              style={{ backgroundColor: 'var(--sv-amber-wash)', color: 'var(--sv-amber-ink)' }}
+                            >
+                              结果不确定
+                            </span>
+                          )}
+                          {entry.summary && (
+                            <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                              {entry.summary}
+                            </span>
+                          )}
+                        </span>
+                        <span className="inline-flex items-center gap-2 shrink-0">
+                          {entry.duration_ms !== undefined && (
+                            <span className="sv-mono sv-tabular text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+                              {entry.duration_ms}ms
+                            </span>
+                          )}
+                          {entry.blob && (
+                            <button
+                              type="button"
+                              className="sv-btn sv-btn-ghost text-[11px]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const target = resolveBlobPath(sessionJsonlPath, entry.blob!);
+                                void client.host
+                                  .revealPath(target)
+                                  .then(() => onNotify(`已定位溢出输出文件：${target}`))
+                                  .catch((err: unknown) =>
+                                    onError
+                                      ? onError(err, '无法定位溢出输出文件')
+                                      : onNotify('无法定位溢出输出文件'),
+                                  );
+                              }}
+                            >
+                              <FileText size={11} aria-hidden="true" />
+                              查看完整输出
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                      {entry.output && entry.output !== entry.summary && (
+                        <pre
+                          className="m-0 pt-1 text-[11px] overflow-x-auto max-h-36 whitespace-pre-wrap"
+                          style={{ color: 'var(--sv-ink-muted)' }}
+                        >
+                          {entry.output}
+                        </pre>
+                      )}
+                    </div>
+
+                    {entry.changes && entry.changes.length > 0 && (
+                      <ChangeCards
+                        changes={entry.changes}
+                        entryId={undoTargetTurnId}
+                        onOpenDiff={onOpenDiff}
+                        onUndoTurn={onUndoTurn}
+                        onNotify={onNotify}
+                      />
+                    )}
+                  </div>
+                </li>
+              );
+            }
+
+            if (entry.type === 'meta' && entry.hook_applied && entry.hook_applied.length > 0) {
+              return (
+                <li key={entry.id} data-entry-id={entry.id} className="sv-turn-row">
+                  <span className="sv-mono text-xs pt-0.5" style={{ color: 'var(--sv-ink-subtle)' }} aria-hidden="true">
+                    ·
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {entry.hook_applied.map((hook) => (
+                      <span
+                        key={`${entry.id}-${hook.ruleId}`}
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] text-xs"
+                        style={{
+                          backgroundColor: hook.kind === 'run' ? 'var(--sv-ok-wash)' : 'var(--sv-surface)',
+                          border: '1px solid var(--sv-border)',
+                          color: hook.kind === 'run' ? 'var(--sv-ok)' : 'var(--sv-ink-muted)',
+                        }}
+                      >
+                        {hook.kind === 'run' ? (
+                          <Cog size={12} aria-hidden="true" />
+                        ) : (
+                          <MessageSquare size={12} aria-hidden="true" />
+                        )}
+                        <span style={{ fontWeight: 600 }}>
+                          {hook.kind === 'run' ? '规则已执行' : '规则提醒'}
+                        </span>
+                        <span className="sv-mono sv-tabular text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                          {hook.summary}
+                          {hook.kind === 'run' && hook.exitCode !== undefined
+                            ? ` (exit ${hook.exitCode}${hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''})`
+                            : ''}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </li>
+              );
+            }
+
             // Assistant entry
-            const thoughtOpen = Boolean(expandedThoughts[entry.id]);
             const isStreamingThis = streamingEntryId === entry.id;
+            const thoughtOpen = expandedThoughts[entry.id] ?? (isStreamingThis && !entry.text);
 
             return (
               <li
                 key={entry.id}
                 data-entry-id={entry.id}
                 className="sv-turn-row"
-                onClick={() => entry.turn_index && onSelectTurn(entry.turn_index)}
+                onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
               >
                 <div className="pt-1 flex justify-start">
                   <span
@@ -716,11 +885,31 @@ export function TurnStream({
                     />
                   )}
 
+                  {/* Proposed tool calls summary pills (live sv-daemon assistant entries) */}
+                  {entry.tool_calls && entry.tool_calls.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {entry.tool_calls.map((tc) => (
+                        <span
+                          key={tc.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] sv-mono text-[11px]"
+                          style={{
+                            backgroundColor: 'var(--sv-surface)',
+                            border: '1px solid var(--sv-border)',
+                            color: 'var(--sv-ink-muted)',
+                          }}
+                        >
+                          <Wrench size={11} aria-hidden="true" />
+                          <span>{tc.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Honest file change cards */}
                   {entry.changes && entry.changes.length > 0 && (
                     <ChangeCards
                       changes={entry.changes}
-                      entryId={entry.id}
+                      entryId={undoTargetTurnId}
                       onOpenDiff={onOpenDiff}
                       onUndoTurn={onUndoTurn}
                       onNotify={onNotify}

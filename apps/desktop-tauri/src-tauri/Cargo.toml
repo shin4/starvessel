@@ -25,4 +25,5 @@ keyring = { version = "3.6", default-features = false, features = ["apple-native
 thiserror = "2"
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"

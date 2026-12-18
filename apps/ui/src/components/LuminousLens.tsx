@@ -19,6 +19,7 @@ import type {
   SessionEntry,
   SessionSummary,
 } from '../core/client';
+import { computeTurnNumbers, formatTokenDelta } from '../core/stream-reducer';
 
 export type LensTab = 'context' | 'branches' | 'rules';
 
@@ -83,32 +84,26 @@ function formatK(tokens: number): string {
 
 interface BranchNode {
   entry: SessionEntry;
+  turnNumber: number;
   depth: number;
   isForkChild: boolean;
-  childCount: number;
 }
 
 function buildBranchTree(entries: SessionEntry[]): BranchNode[] {
-  const childrenMap = new Map<string, SessionEntry[]>();
-  for (const e of entries) {
-    if (e.parent) {
-      const arr = childrenMap.get(e.parent) ?? [];
-      arr.push(e);
-      childrenMap.set(e.parent, arr);
-    }
-  }
-
-  const userEntries = entries.filter((e) => e.type === 'user');
+  const turnNumbers = computeTurnNumbers(entries);
+  const relevant = entries.filter(
+    (e) => e.type === 'user' || (e.type === 'notes' && Boolean(e.branch_label)),
+  );
   const seenParents = new Set<string>();
-  return userEntries.map((entry, idx) => {
-    const siblings = entry.parent ? (childrenMap.get(entry.parent) ?? []) : [];
-    const isForkChild = Boolean(entry.branch_label) || (entry.parent !== null && seenParents.has(entry.parent));
+  return relevant.map((entry) => {
+    const isForkChild =
+      Boolean(entry.branch_label) || (entry.parent !== null && seenParents.has(entry.parent));
     if (entry.parent) seenParents.add(entry.parent);
     return {
       entry,
+      turnNumber: turnNumbers.get(entry.id) ?? entry.turn_index ?? 0,
       depth: isForkChild ? 1 : 0,
       isForkChild,
-      childCount: siblings.length > 1 && idx > 0 ? siblings.length : 0,
     };
   });
 }
@@ -290,43 +285,63 @@ export function LuminousLens({
                 })}
               </div>
 
-              <div
-                className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-[4px]"
-                style={{
-                  backgroundColor: 'var(--sv-ok-wash)',
-                  color: 'var(--sv-ok)',
-                }}
-              >
-                <Zap size={12} aria-hidden="true" />
-                <span className="sv-tabular" style={{ fontWeight: 600 }}>
-                  已复用上轮缓存 {cachePct}%
-                </span>
-                <span style={{ color: 'var(--sv-ink-muted)' }}>（更快更省）</span>
-              </div>
+              {context.totalTokens > 0 ? (
+                <div
+                  className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-[4px]"
+                  style={{
+                    backgroundColor: 'var(--sv-ok-wash)',
+                    color: 'var(--sv-ok)',
+                  }}
+                >
+                  <Zap size={12} aria-hidden="true" />
+                  <span className="sv-tabular" style={{ fontWeight: 600 }}>
+                    已复用上轮缓存 {cachePct}%
+                  </span>
+                  <span style={{ color: 'var(--sv-ink-muted)' }}>（更快更省）</span>
+                </div>
+              ) : (
+                <div
+                  className="text-xs px-2 py-1 rounded-[4px]"
+                  style={{
+                    backgroundColor: 'var(--sv-surface)',
+                    color: 'var(--sv-ink-subtle)',
+                  }}
+                >
+                  等待首轮发送后装配 4 桶上下文与缓存统计
+                </div>
+              )}
             </section>
 
             {/* Turn deltas */}
-            <section className="space-y-1.5" aria-label="本轮新增上下文">
-              <h2 className="m-0 text-xs" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>
-                这一轮新增了什么
-              </h2>
-              <ul className="m-0 p-0 list-none space-y-1">
-                {context.turnDeltas.map((d, i) => (
-                  <li
-                    key={i}
-                    className="flex items-baseline gap-2 text-xs px-2.5 py-1.5 rounded-[4px]"
-                    style={{ backgroundColor: 'var(--sv-card)', border: '1px solid var(--sv-border)' }}
-                  >
-                    <span className="sv-mono sv-tabular shrink-0" style={{ color: 'var(--sv-amber-ink)', fontWeight: 600 }}>
-                      +{formatK(d.tokensDelta)}
-                    </span>
-                    <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                      {d.label}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            {context.turnDeltas.length > 0 && (
+              <section className="space-y-1.5" aria-label="本轮新增上下文">
+                <h2 className="m-0 text-xs" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>
+                  这一轮新增了什么
+                </h2>
+                <ul className="m-0 p-0 list-none space-y-1">
+                  {context.turnDeltas.map((d, i) => (
+                    <li
+                      key={i}
+                      className="flex items-baseline gap-2 text-xs px-2.5 py-1.5 rounded-[4px]"
+                      style={{ backgroundColor: 'var(--sv-card)', border: '1px solid var(--sv-border)' }}
+                    >
+                      <span
+                        className="sv-mono sv-tabular shrink-0"
+                        style={{
+                          color: d.tokensDelta < 0 ? 'var(--sv-ok)' : 'var(--sv-amber-ink)',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {formatTokenDelta(d.tokensDelta)}
+                      </span>
+                      <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                        {d.label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {/* 4 plain-language context buckets */}
             <section className="space-y-1.5" aria-label="模型现在看见的 4 块内容">
@@ -425,8 +440,8 @@ export function LuminousLens({
             </div>
 
             <ol className="m-0 p-0 list-none space-y-1.5" aria-label="因果分叉树节点">
-              {branchNodes.map(({ entry, depth, isForkChild }) => {
-                const isSelected = entry.turn_index === selectedTurnIndex;
+              {branchNodes.map(({ entry, turnNumber, depth, isForkChild }) => {
+                const isSelected = turnNumber > 0 && turnNumber === selectedTurnIndex;
                 return (
                   <li key={entry.id} style={{ paddingInlineStart: depth > 0 ? '14px' : '0px' }}>
                     <button
@@ -450,7 +465,9 @@ export function LuminousLens({
                             fontWeight: 600,
                           }}
                         >
-                          {isForkChild ? '⑂ ' : ''}第 {String(entry.turn_index ?? 0).padStart(2, '0')} 轮 · {entry.id}
+                          {isForkChild ? '⑂ ' : ''}
+                          {turnNumber > 0 ? `第 ${String(turnNumber).padStart(2, '0')} 轮 · ` : '分叉点 · '}
+                          {entry.id}
                         </span>
                         {entry.branch_label && (
                           <span
@@ -462,7 +479,7 @@ export function LuminousLens({
                         )}
                       </div>
                       <div className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                        {entry.text}
+                        {entry.text ?? entry.branch_label ?? '会话分叉节点'}
                       </div>
                       {entry.parent && (
                         <div className="sv-mono text-[10px]" style={{ color: 'var(--sv-ink-subtle)' }}>

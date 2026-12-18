@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { CornerDownLeft, Pencil, ShieldAlert, Square, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, CornerDownLeft, KeyRound, Pencil, RefreshCw, ShieldAlert, Square, X } from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
+import type { DeskError } from '../core/stream-reducer';
 import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
 import type { CompositionEvent, KeyboardEvent } from 'react';
 
@@ -8,9 +9,12 @@ export interface ComposerProps {
   draft: string;
   onDraftChange: (value: string) => void;
   isRunning: boolean;
+  disabled?: boolean;
   workspace: string | null;
   trustMode: TrustMode;
   pendingConfirm: ConfirmRequest | null;
+  confirmError?: string | null;
+  deskError?: DeskError | null;
   isComposing: boolean;
   compositionBuffer: string;
   lastTelemetry?: ImeTelemetryEvent;
@@ -21,7 +25,10 @@ export interface ComposerProps {
   onSubmit: () => void;
   onFollowUp: () => void;
   onCancelRun: () => void;
-  onResolveConfirm: (id: string, decision: ConfirmDecision) => void;
+  onResolveConfirm: (id: string, decision: ConfirmDecision) => Promise<boolean>;
+  onDismissError?: () => void;
+  onOpenSettings?: () => void;
+  onRetryRefresh?: () => void;
   onPickWorkspace: () => void;
 }
 
@@ -35,9 +42,12 @@ export function Composer({
   draft,
   onDraftChange,
   isRunning,
+  disabled = false,
   workspace,
   trustMode,
   pendingConfirm,
+  confirmError = null,
+  deskError = null,
   isComposing,
   compositionBuffer,
   onCompositionStart,
@@ -48,6 +58,9 @@ export function Composer({
   onFollowUp,
   onCancelRun,
   onResolveConfirm,
+  onDismissError,
+  onOpenSettings,
+  onRetryRefresh,
   onPickWorkspace,
 }: ComposerProps) {
   const [editingArgs, setEditingArgs] = useState(false);
@@ -55,35 +68,52 @@ export function Composer({
   const [skipping, setSkipping] = useState(false);
   const [skipReason, setSkipReason] = useState('');
 
+  // Reset inline confirm forms when active confirmation request changes
+  useEffect(() => {
+    setEditingArgs(false);
+    setSkipping(false);
+    setSkipReason('');
+  }, [pendingConfirm?.id]);
+
+  // Match `crates/sv-daemon/src/executor.rs:453`: rule & peer confirms disallow EditAndApprove
+  const canEditArgs =
+    pendingConfirm !== null &&
+    pendingConfirm.toolName !== 'rule' &&
+    !pendingConfirm.toolName.includes(':');
+
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit();
+    if (!disabled) onSubmit();
   };
 
   const openArgsEditor = () => {
-    if (!pendingConfirm) return;
+    if (!pendingConfirm || !canEditArgs) return;
     setEditedArgsJson(pendingConfirm.argsJson);
     setEditingArgs(true);
     setSkipping(false);
   };
 
-  const submitEditedArgs = () => {
+  const submitEditedArgs = async () => {
     if (!pendingConfirm) return;
-    onResolveConfirm(pendingConfirm.id, {
+    const ok = await onResolveConfirm(pendingConfirm.id, {
       kind: 'edit_and_approve',
       editedArgsJson: editedArgsJson || pendingConfirm.argsJson,
     });
-    setEditingArgs(false);
+    if (ok) {
+      setEditingArgs(false);
+    }
   };
 
-  const submitSkip = () => {
+  const submitSkip = async () => {
     if (!pendingConfirm) return;
-    onResolveConfirm(pendingConfirm.id, {
+    const ok = await onResolveConfirm(pendingConfirm.id, {
       kind: 'skip',
       reason: skipReason.trim() || '先跳过这一步',
     });
-    setSkipping(false);
-    setSkipReason('');
+    if (ok) {
+      setSkipping(false);
+      setSkipReason('');
+    }
   };
 
   return (
@@ -95,6 +125,77 @@ export function Composer({
       }}
     >
       <div className="max-w-[780px] mx-auto space-y-2.5">
+        {/* Actionable Chinese Error Banner (HostMismatch, missing API key, daemon offline, etc.) */}
+        {deskError && (
+          <div
+            data-testid="desk-error-banner"
+            role="alert"
+            className="px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center justify-between gap-2"
+            style={{
+              backgroundColor: 'var(--sv-danger-wash)',
+              borderColor: 'var(--sv-danger)',
+              color: 'var(--sv-ink)',
+            }}
+          >
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <AlertCircle
+                size={14}
+                aria-hidden="true"
+                className="shrink-0 mt-0.5"
+                style={{ color: 'var(--sv-danger)' }}
+              />
+              <div className="min-w-0 space-y-0.5">
+                <div style={{ color: 'var(--sv-danger)', fontWeight: 600 }}>{deskError.message}</div>
+                {deskError.detail && deskError.detail !== deskError.message && (
+                  <div className="sv-mono text-[11px] truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                    {deskError.detail}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {(deskError.kind === 'host_mismatch' || deskError.kind === 'keychain') && onOpenSettings && (
+                <button
+                  type="button"
+                  data-testid="error-open-settings-btn"
+                  className="sv-btn sv-btn-amber text-xs"
+                  onClick={() => {
+                    onDismissError?.();
+                    onOpenSettings();
+                  }}
+                >
+                  <KeyRound size={12} aria-hidden="true" />
+                  {deskError.kind === 'host_mismatch' ? '重新授权 Host' : '前往配置密钥'}
+                </button>
+              )}
+              {deskError.kind === 'offline' && onRetryRefresh && (
+                <button
+                  type="button"
+                  className="sv-btn text-xs"
+                  onClick={() => {
+                    onDismissError?.();
+                    onRetryRefresh();
+                  }}
+                >
+                  <RefreshCw size={12} aria-hidden="true" />
+                  重试连接
+                </button>
+              )}
+              {onDismissError && (
+                <button
+                  type="button"
+                  className="sv-btn sv-btn-ghost"
+                  aria-label="关闭错误提示"
+                  onClick={onDismissError}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Pending Confirmation: downgrades to 40px warm amber bar during IME composition WITHOUT stealing focus */}
         {pendingConfirm && isComposing && (
           <div
@@ -176,6 +277,21 @@ export function Composer({
               {pendingConfirm.reason}
             </p>
 
+            {confirmError && (
+              <p
+                data-testid="confirm-error-alert"
+                role="alert"
+                className="m-0 px-2.5 py-1.5 rounded-[4px] text-xs"
+                style={{
+                  backgroundColor: 'var(--sv-danger-wash)',
+                  border: '1px solid var(--sv-danger)',
+                  color: 'var(--sv-danger)',
+                }}
+              >
+                {confirmError}
+              </p>
+            )}
+
             {editingArgs && (
               <div className="space-y-1.5">
                 <label
@@ -187,6 +303,7 @@ export function Composer({
                 </label>
                 <textarea
                   id="sv-edit-args"
+                  data-testid="confirm-edit-args-textarea"
                   rows={3}
                   value={editedArgsJson}
                   onChange={(e) => setEditedArgsJson(e.target.value)}
@@ -201,7 +318,12 @@ export function Composer({
                   <button type="button" className="sv-btn" onClick={() => setEditingArgs(false)}>
                     取消修改
                   </button>
-                  <button type="button" className="sv-btn sv-btn-amber" onClick={submitEditedArgs}>
+                  <button
+                    type="button"
+                    data-testid="confirm-edit-submit-btn"
+                    className="sv-btn sv-btn-amber"
+                    onClick={() => void submitEditedArgs()}
+                  >
                     重验并执行
                   </button>
                 </div>
@@ -222,7 +344,7 @@ export function Composer({
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-                      submitSkip();
+                      void submitSkip();
                     }
                   }}
                   placeholder="说明原因（将写回上下文让模型调整方案）"
@@ -233,7 +355,7 @@ export function Composer({
                     color: 'var(--sv-ink)',
                   }}
                 />
-                <button type="button" className="sv-btn" onClick={submitSkip}>
+                <button type="button" className="sv-btn" onClick={() => void submitSkip()}>
                   确认跳过
                 </button>
                 <button
@@ -250,10 +372,17 @@ export function Composer({
             {!editingArgs && !skipping && (
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" className="sv-btn" onClick={openArgsEditor}>
-                    <Pencil size={13} aria-hidden="true" />
-                    改一下再执行
-                  </button>
+                  {canEditArgs && (
+                    <button
+                      type="button"
+                      data-testid="confirm-edit-args-btn"
+                      className="sv-btn"
+                      onClick={openArgsEditor}
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                      改一下再执行
+                    </button>
+                  )}
                   <button type="button" className="sv-btn" onClick={() => setSkipping(true)}>
                     跳过并说明原因
                   </button>
@@ -262,7 +391,7 @@ export function Composer({
                       type="button"
                       className="sv-btn"
                       onClick={() =>
-                        onResolveConfirm(pendingConfirm.id, {
+                        void onResolveConfirm(pendingConfirm.id, {
                           kind: 'approve',
                           upgradeTrustMode: 'workspace',
                         })
@@ -274,8 +403,9 @@ export function Composer({
                 </div>
                 <button
                   type="button"
+                  data-testid="confirm-approve-btn"
                   className="sv-btn sv-btn-amber"
-                  onClick={() => onResolveConfirm(pendingConfirm.id, { kind: 'approve' })}
+                  onClick={() => void onResolveConfirm(pendingConfirm.id, { kind: 'approve' })}
                 >
                   执行
                   <CornerDownLeft size={13} aria-hidden="true" />
@@ -360,7 +490,7 @@ export function Composer({
               <button
                 type="button"
                 className="sv-btn text-xs"
-                disabled={!draft.trim()}
+                disabled={disabled || !draft.trim()}
                 onClick={onFollowUp}
               >
                 排队续做
@@ -369,7 +499,7 @@ export function Composer({
                 type="submit"
                 data-testid="composer-submit"
                 className="sv-btn sv-btn-amber text-xs"
-                disabled={!draft.trim()}
+                disabled={disabled || !draft.trim()}
               >
                 {isRunning ? '插话纠偏' : '发送'}
                 <CornerDownLeft size={12} aria-hidden="true" />

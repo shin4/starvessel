@@ -19,10 +19,16 @@ import type {
   UndoReport,
 } from './bindings';
 
+export interface FixtureClientOptions {
+  emptyInitial?: boolean;
+}
+
 export interface FixtureClientExtras {
   startStreamStress(sessionId: string, tokensPerSec?: number, totalTokens?: number): void;
   stopStreamStress(): void;
   triggerDemoConfirm(sessionId: string, highImpact?: boolean): void;
+  triggerLiveDaemonStream(sessionId: string): void;
+  triggerHostMismatchError(sessionId: string): void;
   getInitialContext(sessionId: string): ContextSnapshot;
   getInitialBeat(sessionId: string): LoopBeat;
   getInitialPendingConfirm(sessionId: string): ConfirmRequest | null;
@@ -343,7 +349,7 @@ const INITIAL_CONFIRM: ConfirmRequest = {
   toolName: 'exec',
   title: '先问你一声 · 本目录放行 (exec 无沙箱)',
   commandOrPath: 'cargo test --lib auth',
-  argsJson: JSON.stringify({ cmd: 'cargo test --lib auth', cwd: '.' }, null, 2),
+  argsJson: JSON.stringify({ command: 'cargo test --lib auth' }, null, 2),
   trustMode: 'workspace',
   reason: '本地命令以当前用户权限运行（零 OS 沙箱），已配置进程树清理与高危命令提醒。',
   isHighImpact: false,
@@ -450,19 +456,25 @@ function randomHex8(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function createFixtureClient(): FixtureCoreClient {
-  let sessions: SessionSummary[] = structuredClone(INITIAL_SESSIONS);
-  const entriesBySession: Record<string, SessionEntry[]> = structuredClone(INITIAL_ENTRIES);
+export function createFixtureClient(options: FixtureClientOptions = {}): FixtureCoreClient {
+  let sessions: SessionSummary[] = options.emptyInitial ? [] : structuredClone(INITIAL_SESSIONS);
+  const entriesBySession: Record<string, SessionEntry[]> = options.emptyInitial
+    ? {}
+    : structuredClone(INITIAL_ENTRIES);
   let rules: Rule[] = structuredClone(INITIAL_RULES);
   const peers: PeerInfo[] = structuredClone(INITIAL_PEERS);
   const listeners = new Map<string, Set<(ev: ServerEvent) => void>>();
-  const keychainStore = new Map<string, { hint: string; allowedHost: string }>([
-    ['deepseek', { hint: 'sk-···9f2a (api.deepseek.com)', allowedHost: 'api.deepseek.com' }],
-    ['anthropic', { hint: 'sk-ant-···4c1e (api.anthropic.com)', allowedHost: 'api.anthropic.com' }],
-  ]);
+  const keychainStore = new Map<string, { hint: string; allowedHost: string }>(
+    options.emptyInitial
+      ? []
+      : [
+          ['deepseek', { hint: 'sk-···9f2a (api.deepseek.com)', allowedHost: 'api.deepseek.com' }],
+          ['anthropic', { hint: 'sk-ant-···4c1e (api.anthropic.com)', allowedHost: 'api.anthropic.com' }],
+        ],
+  );
 
   let stressTimer: ReturnType<typeof setInterval> | null = null;
-  let pendingConfirm: ConfirmRequest | null = structuredClone(INITIAL_CONFIRM);
+  let pendingConfirm: ConfirmRequest | null = options.emptyInitial ? null : structuredClone(INITIAL_CONFIRM);
 
   const emit = (sessionId: string, ev: ServerEvent) => {
     const subs = listeners.get(sessionId);
@@ -543,7 +555,6 @@ export function createFixtureClient(): FixtureCoreClient {
             stage: 'next',
             state: 'done',
             headline: `压测完成 · 共生成 ${emittedTokens} tokens`,
-            rationale: '已结束 200 tok/s 流式压力验证，可查看上方 FPS 实测读数。',
           },
         });
         return;
@@ -665,11 +676,16 @@ export function createFixtureClient(): FixtureCoreClient {
 
     async undoTurn(sessionId, turnEntryId): Promise<UndoReport> {
       const list = entriesBySession[sessionId] ?? [];
-      const target = list.find((e) => e.id === turnEntryId);
-      if (target?.changes) {
-        target.changes = target.changes.map((c) =>
-          c.source === 'starvessel' ? { ...c, reverted: true } : c,
-        );
+      const startIdx = list.findIndex((e) => e.id === turnEntryId);
+      if (startIdx >= 0) {
+        for (let i = startIdx; i < list.length; i += 1) {
+          if (i > startIdx && list[i].type === 'user') break;
+          if (list[i].changes) {
+            list[i].changes = list[i].changes!.map((c) =>
+              c.source === 'starvessel' ? { ...c, reverted: true } : c,
+            );
+          }
+        }
       }
       return {
         restoredFiles: ['src/auth.rs'],
@@ -703,6 +719,12 @@ export function createFixtureClient(): FixtureCoreClient {
     },
 
     async sendMessage(sessionId, text) {
+      if (text.includes('__HOST_MISMATCH__')) {
+        throw new Error('模型服务主机或端口已变化，请重新授权');
+      }
+      if (text.includes('__MISSING_KEY__')) {
+        throw new Error('密钥未配置或无法访问钥匙串');
+      }
       const list = entriesBySession[sessionId] ?? [];
       const last = list[list.length - 1];
       const nextTurn = Math.max(0, ...list.map((e) => e.turn_index ?? 0)) + 1;
@@ -723,15 +745,6 @@ export function createFixtureClient(): FixtureCoreClient {
       });
 
       const assistantId = `e_${randomHex8()}`;
-      const assistantEntry: SessionEntry = {
-        id: assistantId,
-        parent: userEntry.id,
-        ts: Math.floor(Date.now() / 1000),
-        type: 'assistant',
-        turn_index: nextTurn,
-        text: '',
-      };
-      list.push(assistantEntry);
 
       emit(sessionId, {
         kind: 'loop_beat',
@@ -745,10 +758,13 @@ export function createFixtureClient(): FixtureCoreClient {
           rationale: `收到你的指令：「${text.slice(0, 28)}」`,
         },
       });
+
+      // Mirror real sv-daemon ordering: stream thought_delta & text_delta BEFORE durable entry_added
+      const thoughtChunk = `先核对当前会话上下文与约束，再回复「${text.slice(0, 18)}」。`;
       emit(sessionId, {
         kind: 'delta',
         sessionId,
-        delta: { kind: 'entry_added', entry: structuredClone(assistantEntry) },
+        delta: { kind: 'thought_delta', entryId: assistantId, chunk: thoughtChunk },
       });
 
       const reply = `已收到你的输入：「${text}」。\n\n当前处于 **Fixture 离线工作台模式**，已按 4 桶上下文策略（Sticky Prefix 命中率 \`78%\`）完成本轮模拟流式回复。如需检验高吞吐流式 Markdown 与 FPS 基线，可在左下角打开 **M0-1 验证台** 启动 \`200 tok/s\` 压测。`;
@@ -756,6 +772,21 @@ export function createFixtureClient(): FixtureCoreClient {
       const timer = setInterval(() => {
         if (idx >= reply.length) {
           clearInterval(timer);
+          const committed: SessionEntry = {
+            id: assistantId,
+            parent: userEntry.id,
+            ts: Math.floor(Date.now() / 1000),
+            type: 'assistant',
+            turn_index: nextTurn,
+            thought: { summary: thoughtChunk },
+            text: reply,
+          };
+          list.push(committed);
+          emit(sessionId, {
+            kind: 'delta',
+            sessionId,
+            delta: { kind: 'entry_added', entry: structuredClone(committed) },
+          });
           emit(sessionId, {
             kind: 'delta',
             sessionId,
@@ -770,14 +801,12 @@ export function createFixtureClient(): FixtureCoreClient {
               stage: 'next',
               state: 'done',
               headline: '本轮已完成',
-              rationale: '已落盘至本地 JSONL v1 会话树，可按 ⌘. 查看上下文变化。',
             },
           });
           return;
         }
-        const chunk = reply.slice(idx, idx + 10);
-        idx += 10;
-        assistantEntry.text = (assistantEntry.text ?? '') + chunk;
+        const chunk = reply.slice(idx, idx + 14);
+        idx += 14;
         emit(sessionId, {
           kind: 'delta',
           sessionId,
@@ -851,13 +880,41 @@ export function createFixtureClient(): FixtureCoreClient {
           stage: 'next',
           state: 'done',
           headline: '已优雅停止当前回合',
-          rationale: '已通过进程组终止子进程并保存当前已生成文本。',
+          rationale: '已取消',
         },
       });
     },
 
     async resolveConfirm(id, decision: ConfirmDecision) {
-      const sessionId = pendingConfirm?.sessionId ?? 'sess_7f3a9c';
+      const current = pendingConfirm;
+      const sessionId = current?.sessionId ?? 'sess_7f3a9c';
+
+      // Mirror real sv-daemon `executor.rs:452-466` validation on EditAndApprove
+      if (decision.kind === 'edit_and_approve') {
+        if (current && (current.toolName === 'rule' || current.toolName.includes(':'))) {
+          throw new Error('配置或参数无效：外部协同或规则确认不支持改参');
+        }
+        let parsed: Record<string, unknown>;
+        try {
+          const val: unknown = JSON.parse(decision.editedArgsJson);
+          if (!val || typeof val !== 'object' || Array.isArray(val)) {
+            throw new Error('not object');
+          }
+          parsed = val as Record<string, unknown>;
+        } catch {
+          throw new Error('配置或参数无效：请输入合法的 JSON 对象');
+        }
+        const tool = current?.toolName ?? 'exec';
+        const targetField = tool === 'exec' ? parsed.command : parsed.path;
+        if (tool !== 'grep' && tool !== 'find' && (typeof targetField !== 'string' || !targetField.trim())) {
+          throw new Error(
+            tool === 'exec'
+              ? '配置或参数无效：exec 参数必须包含非空 "command" 字符串'
+              : '配置或参数无效：文件工具参数必须包含非空 "path" 字符串',
+          );
+        }
+      }
+
       pendingConfirm = null;
       if (decision.kind === 'approve' || decision.kind === 'edit_and_approve') {
         if (decision.kind === 'approve' && decision.upgradeTrustMode) {
@@ -865,6 +922,27 @@ export function createFixtureClient(): FixtureCoreClient {
             s.id === sessionId ? { ...s, trustMode: decision.upgradeTrustMode! } : s,
           );
         }
+        const list = entriesBySession[sessionId] ?? [];
+        const toolEntry: SessionEntry = {
+          id: `e_${randomHex8()}`,
+          parent: list[list.length - 1]?.id ?? null,
+          ts: Math.floor(Date.now() / 1000),
+          type: 'tool_result',
+          turn_index: 2,
+          tool_name: current?.toolName ?? 'exec',
+          ok: true,
+          summary:
+            decision.kind === 'edit_and_approve'
+              ? '已按改参后命令完成校验并执行通过（8 passed, 0 failed）'
+              : 'cargo test --lib auth 运行通过（8 passed, 0 failed）',
+          duration_ms: 910,
+        };
+        list.push(toolEntry);
+        emit(sessionId, {
+          kind: 'delta',
+          sessionId,
+          delta: { kind: 'entry_added', entry: structuredClone(toolEntry) },
+        });
         emit(sessionId, {
           kind: 'loop_beat',
           sessionId,
@@ -874,10 +952,6 @@ export function createFixtureClient(): FixtureCoreClient {
             stage: 'next',
             state: 'done',
             headline: `已放行并执行完成 (${id})`,
-            rationale:
-              decision.kind === 'edit_and_approve'
-                ? '已对改参后的命令重算 PathFacts 并通过二次核验，单测 8/8 通过。'
-                : 'cargo test --lib auth 运行通过（8 passed, 0 failed · 0.9s）。',
           },
         });
       } else {
@@ -890,7 +964,7 @@ export function createFixtureClient(): FixtureCoreClient {
             stage: 'next',
             state: 'done',
             headline: decision.kind === 'skip' ? `已跳过：${decision.reason || '用户取消'}` : '已停止当前操作',
-            rationale: '未执行该操作，等待你的下一步指令。',
+            rationale: decision.kind === 'cancel' ? '已取消' : undefined,
           },
         });
       }
@@ -996,6 +1070,49 @@ export function createFixtureClient(): FixtureCoreClient {
       startStreamStress,
       stopStreamStress,
       triggerDemoConfirm,
+      triggerLiveDaemonStream: (sessionId) => {
+        const entryId = `e_${randomHex8()}`;
+        emit(sessionId, {
+          kind: 'loop_beat',
+          sessionId,
+          beat: {
+            turnIndex: 4,
+            stepIndex: 1,
+            stage: 'reason',
+            state: 'reasoning',
+            headline: '实时活流推送中',
+          },
+        });
+        emit(sessionId, {
+          kind: 'delta',
+          sessionId,
+          delta: { kind: 'thought_delta', entryId, chunk: '正在核对实时流式思考片段…' },
+        });
+        emit(sessionId, {
+          kind: 'delta',
+          sessionId,
+          delta: { kind: 'text_delta', entryId, chunk: '实时活流正文片段，' },
+        });
+        emit(sessionId, {
+          kind: 'delta',
+          sessionId,
+          delta: { kind: 'text_delta', entryId, chunk: '随后落盘提交且不重复。' },
+        });
+      },
+      triggerHostMismatchError: (sessionId) => {
+        emit(sessionId, {
+          kind: 'loop_beat',
+          sessionId,
+          beat: {
+            turnIndex: 4,
+            stepIndex: 0,
+            stage: 'next',
+            state: 'done',
+            headline: '运行失败',
+            rationale: '模型服务主机或端口已变化，请重新授权',
+          },
+        });
+      },
       getInitialContext: () => structuredClone(INITIAL_CONTEXT),
       getInitialBeat: (sessionId) =>
         sessionId === 'sess_7f3a9c'
