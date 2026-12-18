@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StarVessel v2 交互式架构图 · 施工终版</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Only structural motion & semantic variable styling — zero hardcoded colors or :root overrides */
+    * { box-sizing: border-box; }
+
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+    }
+
+    .sv-surface {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+    }
+
+    .sv-subsurface {
+      background-color: var(--content);
+      border: 1px solid var(--card-border);
+    }
+
+    .sv-band {
+      fill: color-mix(in srgb, var(--content) 72%, var(--card));
+      stroke: var(--card-border);
+      stroke-width: 1;
+      transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), stroke 200ms ease;
+    }
+
+    .sv-node-group {
+      cursor: pointer;
+      outline: none;
+      transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sv-node-rect {
+      fill: var(--card);
+      stroke: var(--border);
+      stroke-width: 1.25;
+      transition: stroke 160ms ease, stroke-width 160ms ease, fill 160ms ease, filter 180ms ease;
+    }
+
+    .sv-node-group:hover .sv-node-rect,
+    .sv-node-group:focus-visible .sv-node-rect {
+      stroke: var(--primary);
+      stroke-width: 1.75;
+    }
+
+    .sv-node-group.is-selected .sv-node-rect {
+      fill: color-mix(in srgb, var(--primary) 9%, var(--card));
+      stroke: var(--primary);
+      stroke-width: 2.25;
+    }
+
+    .sv-node-group.is-neighbor .sv-node-rect {
+      stroke: color-mix(in srgb, var(--primary) 55%, var(--border));
+      stroke-width: 1.5;
+    }
+
+    .sv-node-group.is-dimmed {
+      opacity: 0.28;
+    }
+
+    .sv-node-group.is-zero-touch .sv-node-rect {
+      fill: color-mix(in srgb, var(--success) 8%, var(--card));
+      stroke: var(--success);
+      stroke-width: 1.75;
+    }
+
+    .sv-node-group.is-swap-target .sv-node-rect {
+      fill: color-mix(in srgb, var(--warning) 12%, var(--card));
+      stroke: var(--warning);
+      stroke-width: 2.5;
+    }
+
+    .sv-edge-group {
+      cursor: pointer;
+      outline: none;
+      transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sv-edge-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 22;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sv-edge-path {
+      fill: none;
+      stroke: color-mix(in srgb, var(--muted-foreground) 48%, transparent);
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke 160ms ease, stroke-width 160ms ease, opacity 160ms ease;
+    }
+
+    .sv-edge-path.is-dashed {
+      stroke-dasharray: 5 4;
+    }
+
+    .sv-edge-group:hover .sv-edge-path,
+    .sv-edge-group:focus-visible .sv-edge-path {
+      stroke: var(--primary);
+      stroke-width: 2.25;
+    }
+
+    .sv-edge-group.is-related .sv-edge-path {
+      stroke: color-mix(in srgb, var(--primary) 72%, var(--foreground));
+      stroke-width: 2;
+    }
+
+    .sv-edge-group.is-selected .sv-edge-path,
+    .sv-edge-group.is-flow-active .sv-edge-path {
+      stroke: var(--primary);
+      stroke-width: 2.6;
+    }
+
+    .sv-edge-flow {
+      fill: none;
+      stroke: var(--primary);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 7 9;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+
+    .sv-edge-group.is-selected .sv-edge-flow,
+    .sv-edge-group.is-flow-active .sv-edge-flow {
+      opacity: 1;
+      animation: sv-dash-flow 1.1s linear infinite;
+    }
+
+    .sv-edge-group.is-flow-reverse .sv-edge-flow {
+      animation: sv-dash-flow-rev 1.1s linear infinite;
+    }
+
+    .sv-edge-group.is-dimmed {
+      opacity: 0.18;
+    }
+
+    /* Midpoint indicator dot (calm default) & pill (revealed on hover/select/toggle) */
+    .sv-edge-dot {
+      fill: var(--card);
+      stroke: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+      stroke-width: 1.5;
+      transition: opacity 150ms ease, r 150ms ease, stroke 150ms ease;
+    }
+
+    .sv-edge-pill {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms ease;
+    }
+
+    .sv-edge-group:hover .sv-edge-dot,
+    .sv-edge-group:focus-visible .sv-edge-dot,
+    .sv-edge-group.is-selected .sv-edge-dot,
+    .sv-edge-group.is-related .sv-edge-dot,
+    .sv-edge-group.is-flow-active .sv-edge-dot,
+    .show-all-labels .sv-edge-dot {
+      opacity: 0;
+    }
+
+    .sv-edge-group:hover .sv-edge-pill,
+    .sv-edge-group:focus-visible .sv-edge-pill,
+    .sv-edge-group.is-selected .sv-edge-pill,
+    .sv-edge-group.is-related .sv-edge-pill,
+    .sv-edge-group.is-flow-active .sv-edge-pill,
+    .show-all-labels .sv-edge-pill {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sv-edge-pill-bg {
+      fill: var(--card);
+      stroke: var(--border);
+      stroke-width: 1;
+      transition: fill 150ms ease, stroke 150ms ease;
+    }
+
+    .sv-edge-group:hover .sv-edge-pill-bg,
+    .sv-edge-group:focus-visible .sv-edge-pill-bg {
+      stroke: var(--primary);
+    }
+
+    .sv-edge-group.is-selected .sv-edge-pill-bg,
+    .sv-edge-group.is-flow-active .sv-edge-pill-bg {
+      fill: var(--primary);
+      stroke: var(--primary);
+    }
+
+    .sv-edge-pill-text {
+      fill: var(--foreground);
+      font-size: 12px;
+      font-weight: 500;
+      transition: fill 150ms ease;
+    }
+
+    .sv-edge-group.is-selected .sv-edge-pill-text,
+    .sv-edge-group.is-flow-active .sv-edge-pill-text {
+      fill: var(--primary-foreground);
+    }
+
+    .sv-zero-badge {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+
+    .sv-node-group.is-zero-touch .sv-zero-badge,
+    .sv-node-group.is-swap-target .sv-zero-badge {
+      opacity: 1;
+    }
+
+    @keyframes sv-dash-flow {
+      from { stroke-dashoffset: 32; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes sv-dash-flow-rev {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 32; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sv-edge-flow { animation: none !important; }
+      * { transition-duration: 0.01ms !important; }
+    }
+
+    .sv-tab-btn {
+      background-color: transparent;
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .sv-tab-btn:hover {
+      background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+      color: var(--foreground);
+    }
+
+    .sv-tab-btn.is-active {
+      background-color: color-mix(in srgb, var(--primary) 13%, var(--card));
+      color: var(--primary);
+      border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    }
+
+    .sv-chip-btn {
+      background-color: var(--content);
+      color: var(--foreground);
+      border: 1px solid var(--card-border);
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .sv-chip-btn:hover {
+      border-color: var(--primary);
+      background-color: color-mix(in srgb, var(--primary) 8%, var(--card));
+    }
+
+    .sv-code {
+      background-color: var(--content);
+      color: var(--code-foreground);
+      border: 1px solid var(--card-border);
+    }
+
+    .sv-pill-primary {
+      background-color: color-mix(in srgb, var(--primary) 13%, var(--card));
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+    }
+
+    .sv-pill-success {
+      background-color: color-mix(in srgb, var(--success) 13%, var(--card));
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 28%, transparent);
+    }
+
+    .sv-pill-warning {
+      background-color: color-mix(in srgb, var(--warning) 14%, var(--card));
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+    }
+
+    .sv-pill-muted {
+      background-color: var(--content);
+      color: var(--muted-foreground);
+      border: 1px solid var(--card-border);
+    }
+
+    /* Subtle scrollbar without hardcoded colors */
+    .sv-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[var(--primary)] selection:text-[var(--primary-foreground)]">
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-3 sm:py-4 flex flex-col gap-3">
+
+    <!-- Compact Top Header + Single-Row Scenario Strip -->
+    <header class="sv-surface rounded-xl px-4 py-3 flex flex-col gap-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- Minimal StarVessel Orbital SVG Mark -->
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" class="shrink-0">
+            <circle cx="12" cy="12" r="5.5" fill="none" stroke="var(--foreground)" stroke-width="1.6" />
+            <ellipse cx="12" cy="12" rx="10.2" ry="3.8" transform="rotate(-18 12 12)" fill="none" stroke="var(--primary)" stroke-width="1.5" />
+            <circle cx="19.6" cy="9.4" r="1.7" fill="var(--warning)" />
+          </svg>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">~8–9k LOC Rust · 5 Crates · 目标 ~15–25 MB · 12–14 周</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs">
+          <button id="toggle-labels-btn" type="button" class="sv-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer" aria-pressed="false">
+            <span id="toggle-labels-dot" class="w-2 h-2 rounded-full inline-block" style="background: var(--muted-foreground);"></span>
+            <span>显示全部连线名</span>
+          </button>
+          <button id="reset-btn" type="button" class="sv-chip-btn px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer">
+            重置视图 (Esc)
+          </button>
+        </div>
+      </div>
+
+      <!-- Scenario Flow Walkthrough Pills (single scrollable row) -->
+      <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 sv-scroll" role="tablist" aria-label="交互场景演示">
+        <span class="text-xs text-[var(--muted-foreground)] mr-1 shrink-0">场景追踪：</span>
+        <button type="button" data-scenario="overview" class="sv-tab-btn is-active px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="true">全景概览</button>
+        <button type="button" data-scenario="steer" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">⚡ 运行中插话纠偏</button>
+        <button type="button" data-scenario="undo" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">🔧 改文件与一键撤回</button>
+        <button type="button" data-scenario="delegate" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">🤖 委派 @Codex / @ACP</button>
+        <button type="button" data-scenario="escape" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">🛟 切换 Electron 逃生舱</button>
+      </div>
+    </header>
+
+    <!-- Active Scenario Step Bar (hidden in calm overview) -->
+    <section id="scenario-bar" class="hidden sv-surface rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3" aria-live="polite">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <span id="scenario-step-badge" class="sv-pill-primary text-xs font-mono tabular-nums px-2 py-0.5 rounded-md shrink-0">1 / 7</span>
+        <div class="min-w-0">
+          <div id="scenario-step-title" class="text-xs sm:text-sm font-semibold text-[var(--foreground)]"></div>
+          <div id="scenario-step-desc" class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-relaxed"></div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="scenario-prev" type="button" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer">← 上一步</button>
+        <button id="scenario-play" type="button" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer">自动播放</button>
+        <button id="scenario-next" type="button" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer">下一步 →</button>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace: Airy SVG Diagram (~65%) + Detail Inspector (~35%) -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+
+      <!-- Left: Interactive Architecture Canvas -->
+      <section class="lg:col-span-8 sv-surface rounded-xl p-2 sm:p-3 flex flex-col gap-2 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1.5 text-xs text-[var(--muted-foreground)]">
+          <span>默认只保留 10 个核心模块与干净连线 · <strong class="font-medium text-[var(--foreground)]">点击任意节点或连线</strong>深入观察</span>
+          <span class="font-mono tabular-nums hidden sm:inline">v2.0 面向开发者与技术用户 · 纯路线 A</span>
+        </div>
+
+        <div id="diagram-scroll" class="w-full overflow-x-auto sv-scroll rounded-lg">
+          <svg id="arch-svg" viewBox="0 0 1040 688" class="w-full min-w-[820px] h-auto block select-none" role="img" aria-label="StarVessel v2 分层交互架构图">
+            <defs>
+              <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5 z" fill="var(--muted-foreground)" opacity="0.65" />
+              </marker>
+              <marker id="arr-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5 z" fill="var(--primary)" />
+              </marker>
+            </defs>
+
+            <!-- 4 Clean Layered Bands (centered headers at x=520 — 0 crossings with all 11 edges) -->
+            <g id="layer-bands">
+              <!-- Band 1 -->
+              <rect class="sv-band" x="18" y="14" width="1004" height="124" rx="14" />
+              <text x="520" y="36" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">第一层 · 桌面呈现与可互换壳层</text>
+
+              <!-- Band 2 -->
+              <rect class="sv-band" x="18" y="160" width="1004" height="130" rx="14" />
+              <text x="520" y="182" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">第二层 · Rust 调度中枢与纯同步内核</text>
+
+              <!-- Band 3 -->
+              <rect class="sv-band" x="18" y="362" width="1004" height="128" rx="14" />
+              <text x="520" y="384" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">第三层 · 模型适配、本地能力与明文存储</text>
+
+              <!-- Band 4 -->
+              <rect class="sv-band" x="18" y="544" width="1004" height="126" rx="14" />
+              <text x="520" y="566" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">第四层 · 反 DSH 扩展与 Direction-B 协同</text>
+            </g>
+
+            <!-- Interactive Edges Layer (100% planar, zero crossings, 22px hit targets) -->
+            <g id="layer-edges"></g>
+
+            <!-- Interactive Nodes Layer (10 clean 2-line modules) -->
+            <g id="layer-nodes"></g>
+          </svg>
+        </div>
+
+        <!-- Subtle Bottom Legend -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1.5 pt-1 border-t border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span class="inline-flex items-center gap-1.5">
+              <svg width="24" height="10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" stroke="var(--muted-foreground)" stroke-width="1.6" /></svg>
+              <span>运行时数据/调用连线</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <svg width="24" height="10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" stroke="var(--muted-foreground)" stroke-width="1.6" stroke-dasharray="4 3" /></svg>
+              <span>契约生成 / 渐进扩展挂接</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="3.5" fill="var(--card)" stroke="var(--muted-foreground)" stroke-width="1.5" /></svg>
+              <span>连线交互点（悬停显名 · 点击深入）</span>
+            </span>
+          </div>
+          <span class="font-mono tabular-nums">10 节点 · 11 连线</span>
+        </div>
+      </section>
+
+      <!-- Right: Detail Inspector Drawer (desktop side panel; mobile opens cleanly as modal sheet when an item is chosen) -->
+      <aside id="inspector-panel" class="lg:col-span-4 sv-surface rounded-xl p-4 flex flex-col gap-3 min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto sv-scroll">
+        <div id="inspector-content" class="flex flex-col gap-3"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Sheet Backdrop & Container (< 1024px when a node or edge is selected) -->
+  <div id="mobile-sheet-wrap" class="fixed inset-0 z-50 hidden lg:hidden flex-col justify-end" style="background: color-mix(in srgb, var(--background) 68%, transparent); backdrop-filter: blur(2px);">
+    <div class="sv-surface rounded-t-2xl max-h-[82vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--card-border)]">
+        <span id="mobile-sheet-title" class="text-sm font-semibold text-[var(--foreground)]">模块详情</span>
+        <button id="mobile-sheet-close" type="button" class="sv-chip-btn px-3 py-1 rounded-lg text-xs font-medium cursor-pointer">← 返回架构图</button>
+      </div>
+      <div id="mobile-sheet-body" class="p-4 overflow-y-auto sv-scroll flex flex-col gap-3"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. Canonical Architecture Data (Synced with v2 Final Blueprint, 3B + 10A + external review #1–#13 + Magpie)
+      // ============================================================
+      const NODES = {
+        ui: {
+          id: 'ui',
+          name: '明窗书桌 UI',
+          sub: 'React 19 · ~6k LOC',
+          band: '第一层 · 桌面呈现',
+          accentVar: 'var(--chart-1)',
+          loc: '~5.5k–6.5k LOC TS',
+          milestone: 'v2.0 面向开发者与技术用户',
+          x: 96, y: 52, w: 264, h: 68,
+          role: '面向开发者与技术用户的通透工作台：日常安静无噪音，按 ⌘. 10 秒看懂 Agent 在 Harness 里的循环与上下文流向，按 Enter 运行中直接插话纠偏。',
+          highlights: [
+            { title: 'Day 1 → Week 1 → Month 1 成长曲线', desc: '首日顺畅改代码/跑脚本/插话；好奇时开明窗透视与分叉；熟悉后一键把插话存为明文规则，或用 @Codex/@ACP 协同。v2.1 借 MCP 扩展通用办公。' },
+            { title: '诚实的改动分层与规则微标', desc: '改动清晰分为「StarVessel 一键撤回」与「外部改动（exec/Codex，看列表 / git diff）」；分叉明示「磁盘文件保持原样」；严格区分「💬 规则提醒」与「⚙️ 规则已执行」。' },
+            { title: 'WebView 安全与中文 IME 护栏', desc: '严格 CSP 禁静默外链图（点击加载占位符）、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace；拼音/五笔组字期确认卡自动降级为 40px 轻条。' },
+            { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 ui/ 出现任何 @tauri-apps/* 或 electron import，仅依赖 ~150 LOC CoreClient 与 bindings.ts。' }
+          ],
+          snippetTitle: '4 拍明窗透视（以重构 auth.rs 为例）',
+          snippet:
+`① 准备上下文 → 模型看见了什么？（4 桶占比 + 缓存复用 + 变化明细）
+② 模型思考   → 为什么先拆 Token 校验再跑测试？（精炼意图）
+③ 规则与工具 → edit auth.rs · ⚙️ 已执行 cargo check (0 · 1.2s)
+④ 结果与下一步 → StarVessel 可撤回 1 文件 | 外部改动 0 | ⑂ 分叉`,
+          rationale: '不做黑盒最强、不做大而全、也不盲从极简教条；用清晰克制的「明窗书桌」让大家真正看懂 Agent 在 Harness 中的流向，并在日常使用中与 AI 一起成长。'
+        },
+
+        shell: {
+          id: 'shell',
+          name: '可互换桌面壳',
+          sub: 'Tauri v2 / Electron · ~700 LOC',
+          band: '第一层 · 宿主壳层',
+          accentVar: 'var(--chart-1)',
+          loc: '~700 LOC 胶水',
+          milestone: 'M0 双端门禁拍板',
+          x: 610, y: 52, w: 292, h: 68,
+          role: '极薄系统宿主：通过私有父子 --stdio 匿名管道独占特权控制，并落实 WebView CSP、sv-asset:// 限域与 30ms 流合并。',
+          highlights: [
+            { title: '父宿主 --stdio 独占特权通道', desc: '直接拉起 sv daemon --stdio 建立私有匿名管道，独占确认、改信任、写规则、钥匙串与委派权限；外部脚本拿不到句柄。' },
+            { title: 'Day-1 WebView 安全基线（Guardrail #6）', desc: '严格 CSP 阻断远程图与外链；sv-asset:// 仅限当前授权工作区与会话 .blobs/（canonical 校验）；openExternal 仅放行 http/https，本地文件一律 revealPath。' },
+            { title: 'M0 一次性门禁 + 双轨 Windows 打包', desc: 'M0-1 真机验 macOS 签名/Keychain 身份与 WKWebView（Playwright WebKit 不替代真机）；Win11 常规包目标 ~15–25 MB，另提供 ~140–170 MB 全离线 WebView2 包；未过门禁即切 ~700 LOC Electron，M1–M3 不双维护。' }
+          ],
+          snippetTitle: '4 文件极薄壳层（Tauri v2 ↔ Electron 逃生舱）',
+          snippet:
+`src-tauri/ (~700 LOC Rust)     electron/ (~700 LOC TS)
+├── daemon.rs  (私有 --stdio)  ├── daemon.ts  (spawn sv --stdio)
+├── bridge.rs  (Channel 30ms)  ├── main/preload.ts (ipcMain 30ms)
+├── asset.rs   (限域 sv-asset) ├── protocol.ts (限域 sv-asset)
+└── lib.rs     (CSP/窗口/对话) └── window.ts  (CSP/BrowserWindow)`,
+          rationale: '把桌面框架压薄到 4 个文件并设 M0 实测门禁：顺利则享 ~15–25 MB 轻盈包体，遇 WebView 硬伤则零返工切 Electron。'
+        },
+
+        types: {
+          id: 'types',
+          name: '共享契约 sv-types',
+          sub: 'ts-rs 单源生成 · ~500 LOC',
+          band: '第二层 · Crate #1 (纯同步)',
+          accentVar: 'var(--chart-2)',
+          loc: '~500 LOC Rust',
+          milestone: 'v2.0 · 目标单测 <0.5s',
+          x: 40, y: 202, w: 228, h: 68,
+          role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
+          highlights: [
+            { title: '全链路零漂移原语', desc: '涵盖 SessionEntry ("v":1)、PathFacts、ThoughtBlock、LoopBeat、ContextSnapshot、StreamDelta、HelloHandshake、Rule、ConfirmRequest、PeerEvent。' },
+            { title: '脱钩不稳定的 tauri-specta', desc: '直接用稳定 serde + ts-rs (#[derive(TS)])，不绑定 Tauri，Electron 逃生舱与 CLI 共享同一份静态定义。' },
+            { title: '零成本演进接缝', desc: '独立契约 crate 与版本化 Schema 为未来扩展留好接口，同时保持 <0.5s 编译反馈。' }
+          ],
+          snippetTitle: '核心跨端类型契约片段',
+          snippet:
+`#[derive(Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PathFacts {
+  pub canonical: String,
+  pub inside_workspace: bool,
+  pub exists: bool,
+  pub is_symlink: bool,
+}`,
+          rationale: '把前后端与 CLI 的协议收束为单一 Rust 真源，从编译期彻底消除字段漂移与手写 DTO 的维护税。'
+        },
+
+        core: {
+          id: 'core',
+          name: '同步心脏 sv-core',
+          sub: '5 阶段 Loop · 4 桶上下文 · 5 槽规则',
+          band: '第二层 · Crate #2 (纯同步 Sans-I/O)',
+          accentVar: 'var(--primary)',
+          loc: '~2,200 LOC Rust（CI 锁边界）',
+          milestone: 'v2.0 · 目标单测 <1.5s',
+          x: 358, y: 202, w: 292, h: 68,
+          role: '100% 纯同步 Sans-I/O 状态机心脏：CI 门禁禁止 tokio/reqwest/libc/windows-sys，以确定性纯函数驱动循环、上下文与规则。',
+          highlights: [
+            { title: 'loop_fsm (~1,000 LOC)：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next；支持 Enter Steer、⌘Enter FollowUp、Length 截断熔断、卡死检测与单次溢出精简。' },
+            { title: 'rules (~400 LOC)：PathFacts 防软链 + 信任分级', desc: '消费预解析的 PathFacts 防符号链接越界；落实项目 .starvessel/ 封顶与写入必问；用户 Allow 永不覆盖内置高危提醒；无目录会话仅纯对话。' },
+            { title: 'tree (~350 LOC)：唯一纯同步 JSONL 解析器', desc: '统一负责 JSONL v1 解码、孤儿重挂与未配对 tool_call 合成 interrupted/uncertain 占位（防续聊 HTTP 400），消除重复解析逻辑。' }
+          ],
+          customWidget: 'core-mapping',
+          snippetTitle: 'Sans-I/O 纯函数转移与 CI 依赖门禁',
+          snippet:
+`// CI 门禁: cargo tree -p sv-core 严禁 tokio/reqwest/libc/windows-sys
+pub fn step(
+  state: LoopState,
+  input: LoopInput,   // 含 PathFacts、规则快照与模型/工具回报
+) -> (LoopState, Vec<Effect>, Vec<LoopEvent>)`,
+          rationale: '把最复杂的循环状态机与安全策略锁进纯同步零 I/O 沙盒：改逻辑 <1.5s 全量单测，任何边界都能确定性复现。'
+        },
+
+        daemon: {
+          id: 'daemon',
+          name: '调度中枢 sv-daemon',
+          sub: 'EffectExecutor · IPC · keyring',
+          band: '第二层 · Crate #5 (单二进制 sv)',
+          accentVar: 'var(--primary)',
+          loc: 'EffectExecutor ~600 + 壳 ~500',
+          milestone: 'v2.0 · 端口化可测',
+          x: 746, y: 202, w: 254, h: 68,
+          role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
+          highlights: [
+            { title: '端口化 EffectExecutor (~600 LOC)', desc: '对 LlmPort 与 RuntimePort 参数化，支持 tokio::time::pause() 确定性测试流取消、Steer 竞态、30ms 帧合并与重连回放。' },
+            { title: '双通道 IPC（移除 interprocess 依赖）', desc: '父宿主私有 --stdio 独占特权；外部通道改用原生 tokio::net::UnixListener (~20 LOC) 与 Windows ServerOptions + ~45 LOC SDDL，仅限只读/steer/cancel。' },
+            { title: '钥匙串诚实边界 + base_url 主机绑定', desc: '密钥绑定目标 Host，换 base_url 必重确认；诚实说明 macOS Keychain 绑代码签名身份，Windows CredReadW 属同用户会话隔离（防配置/WebView 泄露，不防恶意同用户 exec）。' },
+            { title: 'hello 握手、重连回放与 30s 空闲退出', desc: '首帧校验 proto_version/build_id；内存保留在途流环形缓冲与挂起确认卡供重连补齐；父管道断开且空闲 30s 自动释放锁退出。' }
+          ],
+          snippetTitle: '单一二进制入口与双通道职责',
+          snippet:
+`sv daemon --stdio   # 父桌面壳独占：特权指令 + hello 握手
+sv daemon           # 外部 UDS / Win SDDL Pipe：仅只读 / steer / cancel
+sv run "修 auth.rs"  # 前台 TTY 交互确认模式
+sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
+          rationale: '用父子匿名管道天然隔开调用者权限，并靠 Port 抽象让异步并发编排同样具备毫秒级确定性单测能力。'
+        },
+
+        runtime: {
+          id: 'runtime',
+          name: '本地运行时 sv-runtime',
+          sub: '6 核工具 · 纯路线 A · 进程清理',
+          band: '第三层 · Crate #4 (受控异步平面)',
+          accentVar: 'var(--chart-3)',
+          loc: '~2,500 LOC Rust',
+          milestone: 'v2.0（已锁 3B：零 OS 沙箱）',
+          x: 162, y: 404, w: 258, h: 68,
+          role: '负责 6 核内置工具、PathFacts 解析、纯路线 A 进程清理、诚实前后扫描 Undo、JSONL 文件 I/O 与出站 AgentPeer。',
+          highlights: [
+            { title: '已锁定 3B：双端零 OS 沙箱 + 诚实边界', desc: '内置 6 工具（read/write/edit/grep/find/exec）中文件工具经 PathFacts 严格限于工作区（打开前二次校验）；exec 未启用 OS 沙箱，以当前用户权限运行。' },
+            { title: '跨平台进程清场、高危提醒与 Shell 探测', desc: 'macOS setpgid/killpg、Windows Job Object 清场；Unix+Windows 高危提醒（含 Remove-Item/rd/del/reg delete/icacls/schtasks）；Win 探测 pwsh→powershell→cmd；强制清洗 STARVESSEL_* 与当前 BYOK 密钥（额外通配清洗默认关，不破 git/gh/aws）。' },
+            { title: '诚实的 Undo 与前后轻扫描 (~240 LOC)', desc: 'write/edit 写前备份（≤20 MB）到 .undo/ 记 {size, content_hash}，>20 MB 明确提示；exec/Peer 回合前后用 ignore 扫 (rel_path, size, mtime_ns) 如实列出外部改动，ACP/Codex 回调时机会式备份；v2.1 加影子 GIT_DIR。' },
+            { title: '出站 AgentPeer + 文件存储薄封装', desc: 'v2.0 首发 acp-client + codex-client；存储层仅管文件锁、原子写与 .corrupt 留底，解析统一归属 sv-core::tree。' }
+          ],
+          snippetTitle: '纯路线 A（3B）诚实执行边界',
+          snippet:
+`内置文件工具 : read/write/edit/grep/find → PathFacts 严格限工作区
+本地 exec   : 无 OS 沙箱 · 进程树清场 · Unix/Win 高危提醒 · 清洗 BYOK 密钥
+撤回覆盖    : write/edit → .undo/ 一键撤回 (similar 单文件 Diff)
+外部改动    : exec / Peer → ignore 前后扫描如实列出 (引导 git diff)`,
+          rationale: '完全恪守 3B 与 10A：零脆弱沙箱胶水、零假 Ctrl+Z 幻觉，把真实边界透明交给开发者掌控。'
+        },
+
+        storage: {
+          id: 'storage',
+          name: '全明文存储',
+          sub: 'JSONL v1 · .undo/ · 中文搜索',
+          band: '第三层 · ~/.starvessel/',
+          accentVar: 'var(--chart-5)',
+          loc: '~330 LOC 存储与护栏',
+          milestone: 'v2.0 · 零数据库迁移',
+          x: 504, y: 404, w: 242, h: 68,
+          role: '全人类可读的纯文本目录：版本化 JSONL v1 会话树、相对路径、断电留底自愈与 1–2 字中文精准检索。',
+          highlights: [
+            { title: '健壮 JSONL v1 规范（#5 全吸收）', desc: '首行 "v":1、随机 8-hex ID（e_7f3a9c12）、工作区相对路径、context_summary 移出因果 parent 链（内嵌于 assistant 或独立 meta 行）。' },
+            { title: '断电自愈与零静默丢字节', desc: '裁剪半截尾行前先保留原始残片至 .corrupt；损坏中间行跳过并自动孤儿重挂（reparented_from）；未配对 tool_call 加载时补齐 interrupted/uncertain 占位防 HTTP 400。' },
+            { title: '安全原子写 + 并行中文搜索', desc: 'daemon.lock 单写者锁 + Windows 10/30/80ms 退避原子写；>32 KiB 溢出 .blobs/；并行 grep-searcher + 可见文本字段过滤，1–2 字中文目标 <15–80ms；头尾校验 index.json 目标 <5ms 加载 2,000 会话。' }
+          ],
+          snippetTitle: '~/.starvessel/sessions/<id>.jsonl (v1 规范)',
+          snippet:
+`{"v":1,"id":"e_1a2b3c4d","parent":null,"type":"session_meta","workspace":"/repo/app"}
+{"id":"e_5e6f7a8b","parent":"e_1a2b3c4d","type":"user","text":"检查 src/login.tsx 重渲染"}
+{"id":"e_9c0d1e2f","parent":"e_5e6f7a8b","type":"assistant","text":"先读源码...","usage":{"cached":420}}
+{"id":"e_3a4b5c6d","parent":"e_9c0d1e2f","type":"tool_result","summary":"读 184 行","path":"src/login.tsx"}
+{"id":"e_7f8a9b0c","parent":"e_3a4b5c6d","type":"steer","text":"顺便查 useEffect 依赖"}`,
+          rationale: '纯文本即文档即真相：开发者随手打开 .jsonl 即可看懂 Agent 记忆结构，且天然抗合并冲突、抗断电、零迁移债。'
+        },
+
+        llm: {
+          id: 'llm',
+          name: '模型适配 sv-llm',
+          sub: '4 协议驱动 · providers.toml',
+          band: '第三层 · Crate #3 (异步 SSE)',
+          accentVar: 'var(--chart-3)',
+          loc: '~1,500 LOC Rust',
+          milestone: 'v2.0 · 100% BYOK',
+          x: 774, y: 404, w: 230, h: 68,
+          role: '零重型厂商 SDK：以 4 套薄参数化 SSE 驱动 + providers.toml 驯服国产/国际模型，吸收 Magpie 实战经验根治跨厂商 400。',
+          highlights: [
+            { title: 'ThoughtBlock 跨厂商加密思考隔离', desc: '结构化存储 ThoughtBlock { summary, opaque: OpaqueThought { wire, kind, payload } }；仅同 wire 原样回传，中途换厂商安全丢弃，彻底根绝跨厂商 HTTP 400。' },
+            { title: 'Claude 缓存模式 + 静默思考看门狗', desc: '支持 cache_mode ("auto_hybrid"|"explicit"|"off")、cache_ttl ("5m"|"1h") 与 extra_body/extra_headers 覆写；区分建连超时与深度思考期静默 SSE 空闲超时。' },
+            { title: '28+ 兼容开关 + 无缝对接 Magpie 上游', desc: '覆盖 DeepSeek reasoning_content、智谱 zai_tool_stream、Kimi/Qwen/Ollama；若用户已装 yetone/magpie，只需 1 行 base_url = "http://127.0.0.1:3425" 即可复用其订阅池（改 Host 触发绑定确认）。' }
+          ],
+          snippetTitle: '~/.starvessel/providers.toml（含缓存与上游网关）',
+          snippet:
+`[providers.anthropic]
+wire = "anthropic_messages"
+cache_mode = "auto_hybrid"   # auto_hybrid | explicit | off
+cache_ttl = "5m"             # 5m | 1h
+
+[providers.local-magpie]     # 可选无缝复用本地网关订阅池
+wire = "openai_chat"
+base_url = "http://127.0.0.1:3425/v1"`,
+          rationale: '因为 StarVessel 自有 sv-core，只需单向客户端编码，体量比双向网关轻 10 倍，又能通过标准配置与专业网关互补共生。'
+        },
+
+        ext: {
+          id: 'ext',
+          name: '反 DSH 三层扩展',
+          sub: 'Tier-1 TOML / MCP / WASM',
+          band: '第四层 · 清晰无残留插拔',
+          accentVar: 'var(--chart-4)',
+          loc: '独立明文文件',
+          milestone: 'v2.0 → v2.2 渐进',
+          x: 68, y: 586, w: 282, h: 68,
+          role: '内核不可变 + 信任分级 + 确定性 run 规则：所有扩展均挂在 5 个可见循环槽位，卸载零残渣，永久不内嵌脚本虚拟机。',
+          highlights: [
+            { title: '项目级 .starvessel/ 信任封顶（#1 必改）', desc: '项目内规则仅限 hint/ask/skip，硬禁 allow、自动 run 与 providers.toml 覆写；首次加载或哈希变化弹确认并记入 trusted-projects.toml；写配置目录永远询问。' },
+            { title: '确定性 Tier-1 kind = "run"（#6 兑现承诺）', desc: '严格限定静态 argv 数组（零 shell 拼接/模板插值）、30s 超时、max_triggers_per_run = 2；非零退出 stderr 回喂模型，UI 区分「💬 规则提醒」与「⚙️ 规则已执行」。' },
+            { title: '三层梯队与反 DSH 实证对比', desc: 'Tier-1 TOML/SKILL.md (v2.0) → Tier-2 MCP (v2.1) → 可选 Tier-3 WASM/WIT (v2.2)；相比 DSH（2026-12 快照 321 包 / 349k LOC / 无特权内核，CVE-2026-82533 CVSS 9.4–9.6），每个扩展可见可拔、零残渣。' }
+          ],
+          snippetTitle: '~/.starvessel/rules/cargo-check.toml（确定性执行）',
+          snippet:
+`id = "rust-cargo-check"
+name = "Rust 修改后自动检查"
+slot = "before_stop"
+enabled = true
+
+[when]
+modified_glob = "**/*.rs"
+max_triggers_per_run = 2
+
+[action]
+kind = "run"                  # 严格静态 argv，非零退出回喂 stderr
+argv = ["cargo", "check"]     # 默认 30s 超时，无 shell 拼接`,
+          rationale: '用静态 argv 的确定性 run 真正落地「确定性 Hook vs Prompt 祈祷」，同时用项目级信任封顶堵死恶意仓库自我提权。'
+        },
+
+        peers: {
+          id: 'peers',
+          name: 'Direction-B 外部协同',
+          sub: 'acp-client · codex-client',
+          band: '第四层 · 出站多 Agent 生态',
+          accentVar: 'var(--chart-6)',
+          loc: '~750 LOC 驱动 (v2.0)',
+          milestone: 'v2.0 首发 2 驱动',
+          x: 444, y: 586, w: 300, h: 68,
+          role: '0% Fork Orca Electron，由 StarVessel 主工作台直接说开放 JSON-RPC 协议，将本机 Codex 与 ACP 引擎纳为透明协作者。',
+          highlights: [
+            { title: 'v2.0 首发 2 个干净出站驱动', desc: '① acp-client (~400 LOC)：打通 DSH / OpenCode / Gemini CLI / Goose / MiniMax Code ② codex-client (~350 LOC)：直连 Codex app-server 支持实时 turn/steer。' },
+            { title: '诚实改动扫描与机会式备份（#4）', desc: '子轨前后经 ignore 扫描如实呈现外部改动清单；ACP/Codex 确认回调给出写路径时顺手备份 .undo/；v2.1 演进按 Peer 隔离的 Git worktree。' },
+            { title: '零 PTY 黑魔法 + 诚实分账', desc: '仅对接开放结构化协议（绝不模拟终端抓屏）；急停先发取消等 2s 再清场进程树；PeerUsage 如实区分 Exact / ExternalSubscription / Unknown。' }
+          ],
+          snippetTitle: 'Direction-B 协同与诚实边界',
+          snippet:
+`v2.0 出站: acp-client (~400) + codex-client (~350)  [零 PTY 抓屏]
+v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
+隔离清场 : 清洗 BYOK 密钥 · 确认回调透出主线 · 急停 2s 后进程树清场
+改动归属 : 前后 ignore 扫描列出外部改动 · 用量诚实分账绝不伪装 $0`,
+          rationale: '与 10A 开发者定位严丝合缝：不背 1.24 GB Electron 巨壳，750 行开放协议驱动即可无缝联动外部顶级编码引擎。'
+        }
+      };
+
+      // ============================================================
+      // 2. 11 Planar Non-Crossing Connecting Edges (Strict Sans-I/O!)
+      // ============================================================
+      const EDGES = {
+        e_ui_shell: {
+          id: 'e_ui_shell',
+          from: 'ui',
+          to: 'shell',
+          label: 'CoreClient (~150 LOC)',
+          shortLabel: 'CoreClient',
+          protocol: '前端唯一抽象接口 + 无明文密钥 + 严格 WebView CSP',
+          bidir: true,
+          dashed: false,
+          path: 'M 360 86 L 610 86',
+          labelPos: { x: 485, y: 86 },
+          pillW: 96,
+          summary: 'React UI 与桌面壳之间的唯一隔离边界；经 CI 静态门禁保证 ui/ 零壳层依赖，切换 Electron 逃生舱前端 0 行改动。',
+          outbound: [
+            '会话与撤回：listSessions / forkSession / undoTurn / searchSessions',
+            '循环干预：sendMessage / steer (Enter) / followUp (⌘Enter) / setNotes / resolveConfirm',
+            '规则与协同：saveRule / delegatePeer / setTrustMode（按工作区持久化，支持单会话覆写）',
+            '限域原生原语：pickFolder / revealPath / openExternal (仅 http/https) / assetUrl / keychain.status|set(host)|delete'
+          ],
+          inbound: [
+            '6 类强类型流事件：loop_beat、context_snapshot、hook_applied、confirm_needed、peer_track、delta (30ms 合并)',
+            '脱敏凭据状态：{ configured: boolean, hint?: "sk-•••8f2a" }（无明文）'
+          ],
+          guardrails: [
+            '凭据红线：绝不暴露 keychain.get()，明文 API Key 永不进入 WebView JS。',
+            'WebView 安全：严格 CSP 阻断远程图与脚本；sv-asset:// 仅限当前工作区与会话 .blobs/；Markdown 禁用原始 HTML。'
+          ]
+        },
+
+        e_shell_daemon: {
+          id: 'e_shell_daemon',
+          from: 'shell',
+          to: 'daemon',
+          label: '双通道 IPC：父 --stdio 特权 + 外部受限通道',
+          shortLabel: '特权管道 / IPC',
+          protocol: '父子 --stdio (特权) · macOS UDS 0600 / Win SDDL Pipe (只读/steer/cancel)',
+          bidir: true,
+          dashed: false,
+          path: 'M 824 120 C 824 164, 873 158, 873 202',
+          labelPos: { x: 849, y: 161 },
+          pillW: 120,
+          summary: '以操作系统父子匿名管道天然隔离调用者权限，并移除 interprocess 依赖改用原生 Tokio 传输与完整重连回放。',
+          outbound: [
+            '特权通道（仅父桌面壳 --stdio）：resolveConfirm、setTrustMode、saveRule、keychain.set/delete、delegatePeer',
+            '外部通道（UDS / Windows 原生 SDDL Pipe）：仅允许只读订阅 + steer / cancel（防止 exec 子进程提权）',
+            '首帧 hello { proto_version, build_id } 握手校验版本'
+          ],
+          inbound: [
+            '~30ms 合并推送的 StreamDelta 与结构化事件',
+            '重连三段补齐：JSONL 增量 → 内存环形在途流缓冲 → 挂起 ConfirmRequest'
+          ],
+          guardrails: [
+            '零 127.0.0.1 TCP 端口，移除 interprocess crate；Win 强制 first_pipe_instance + reject_remote_clients + SDDL DACL。',
+            '父 --stdio 断开且无活跃任务 30s 后优雅空闲退出，释放 daemon.lock，杜绝僵尸守护进程。'
+          ]
+        },
+
+        e_types_ui: {
+          id: 'e_types_ui',
+          from: 'types',
+          to: 'ui',
+          label: 'ts-rs → bindings.ts',
+          shortLabel: 'bindings.ts',
+          protocol: '编译期代码生成（零运行时开销）',
+          bidir: false,
+          dashed: true,
+          path: 'M 154 202 C 154 158, 192 164, 192 120',
+          labelPos: { x: 173, y: 161 },
+          pillW: 96,
+          summary: '从 Rust sv-types 单一真源自动导出前端 TypeScript 类型定义，保证前后端结构与新增强制字段永不漂移。',
+          outbound: [
+            '自动导出 SessionEntry ("v":1) / PathFacts / ThoughtBlock / LoopBeat / ContextSnapshot / StreamDelta / ConfirmRequest'
+          ],
+          inbound: [
+            '前端 TypeScript 编译期即时捕获所有契约演进，零手写重复接口'
+          ],
+          guardrails: [
+            '脱钩尚处 rc 的 tauri-specta，改用稳定 ts-rs，确保 Electron 逃生舱与 CLI 共享同一套契约。'
+          ]
+        },
+
+        e_types_core: {
+          id: 'e_types_core',
+          from: 'types',
+          to: 'core',
+          label: '共享纯类型契约',
+          shortLabel: '类型依赖',
+          protocol: 'Cargo Workspace 静态编译依赖',
+          bidir: false,
+          dashed: true,
+          path: 'M 268 236 L 358 236',
+          labelPos: { x: 313, y: 236 },
+          pillW: 76,
+          summary: '为纯同步核心 sv-core 提供与外部通信完全一致的强类型结构，保持零异步与零系统调用。',
+          outbound: [
+            'LoopState / Effect / LoopEvent / PathFacts / TrustMode / Rule / SessionEntry 共享结构'
+          ],
+          inbound: [
+            '零序列化损耗的 Rust 内存结构体共享'
+          ],
+          guardrails: [
+            'CI 门禁校验 cargo tree -p sv-core 与 sv-types 绝不引入 tokio / reqwest / libc / windows-sys。'
+          ]
+        },
+
+        e_daemon_core: {
+          id: 'e_daemon_core',
+          from: 'daemon',
+          to: 'core',
+          label: 'Sans-I/O step()',
+          shortLabel: 'step() 同步',
+          protocol: '进程内纯同步函数调用（零 Tokio / 零外部 I/O）',
+          bidir: true,
+          dashed: false,
+          path: 'M 746 236 L 650 236',
+          labelPos: { x: 698, y: 236 },
+          pillW: 84,
+          summary: '核心架构分水岭：sv-daemon 注入预采集的 PathFacts 与事件，sv-core 纯同步推演状态机并返回声明式 Effect。',
+          outbound: [
+            'LoopInput：用户输入、Steer/FollowUp、模型响应、工具结果、预采集 PathFacts、用户确认或改参决议'
+          ],
+          inbound: [
+            'Vec<Effect>：StreamModel、RunTool、RunRuleCommand (static argv)、RunPeer、PersistEntry、AskConfirm',
+            'Vec<LoopEvent>：LoopBeat、ContextSnapshot、HookApplied（区分提醒/已执行）'
+          ],
+          guardrails: [
+            '严格 Sans-I/O：sv-core 绝不触碰网络、磁盘或子进程；所有副作用经 EffectExecutor (LlmPort/RuntimePort) 调度。',
+            '符号链接防绕过：PathFacts 在进入 rules 前解析 canonical，实际打开文件前由 runtime 二次核验。'
+          ]
+        },
+
+        e_daemon_llm: {
+          id: 'e_daemon_llm',
+          from: 'daemon',
+          to: 'llm',
+          label: 'LlmPort · SSE + Host 绑定 keyring',
+          shortLabel: 'SSE + keyring',
+          protocol: 'LlmPort Trait · HTTPS SSE 流式推理 + 静默思考看门狗',
+          bidir: true,
+          dashed: false,
+          path: 'M 889 270 L 889 404',
+          labelPos: { x: 889, y: 337 },
+          pillW: 108,
+          summary: 'EffectExecutor 通过 LlmPort 调用 sv-llm，核对密钥绑定的 base_url Host 后直接注入凭据，驱动 4 套薄 SSE 协议。',
+          outbound: [
+            'KV-Cache 锁定前缀 + 尾部 SystemDelta + 同 wire 才回传的 ThoughtBlock',
+            '核验 base_url Host 一致后由 keyring 直读注入的密钥（切换主机名须显式确认）',
+            'Claude cache_mode/cache_ttl、extra_body/extra_headers 与 providers.toml 28+ 开关'
+          ],
+          inbound: [
+            '规范化流式文本、ThoughtBlock、工具调用增量、精确 Token/缓存统计与 StopReason::Length 截断信号',
+            '区分建连超时与思考期静默空闲超时，避免误杀长推理'
+          ],
+          guardrails: [
+            '100% 本地 BYOK（亦可用 1 行 base_url 可选对接本地 Magpie 网关 127.0.0.1:3425），零中转服务端。',
+            'LlmPort Trait 使 EffectExecutor 在 tokio::time::pause() 下 100% 确定性测试流取消与超时。'
+          ]
+        },
+
+        e_daemon_runtime: {
+          id: 'e_daemon_runtime',
+          from: 'daemon',
+          to: 'runtime',
+          label: 'RuntimePort · 动作与 PathFacts',
+          shortLabel: 'Effect 派发',
+          protocol: 'RuntimePort Trait · 进程内异步 Tokio 调度通道',
+          bidir: true,
+          dashed: false,
+          path: 'M 792 270 L 792 328 Q 792 344 776 344 L 386 344 Q 370 344 370 360 L 370 404',
+          labelPos: { x: 584, y: 344 },
+          pillW: 96,
+          summary: 'EffectExecutor 通过 RuntimePort 统一派发工具、静态 argv 规则命令、存储操作、PathFacts 预采与外部协同。',
+          outbound: [
+            'PathFacts 预解析请求（在 sv-core 判定 Workspace 策略前完成 canonical 与 symlink 检查）',
+            'Effect::RunTool（只读并发、写操作有序）与 Tier-1 确定性 RunRuleCommand（30s 超时）',
+            'Effect::PersistEntry / UndoTurn / SearchSessions / RunPeer / CancelPeer'
+          ],
+          inbound: [
+            'UTF-8 安全流式输出、执行摘要、.undo/ Diff 与 exec/Peer 前后扫描外部改动清单',
+            '外部协同 PeerEvent 与确认回调'
+          ],
+          guardrails: [
+            '只有通过 sv-core::rules 核验或经父 --stdio 特权确认的写/执行动作才会被派发；急停 2s 后进程组/Job Object 彻底清场。'
+          ]
+        },
+
+        e_runtime_storage: {
+          id: 'e_runtime_storage',
+          from: 'runtime',
+          to: 'storage',
+          label: 'JSONL v1 / .undo / 检索',
+          shortLabel: '明文存储',
+          protocol: 'daemon.lock + Win 退避原子写 + .corrupt 留底 + grep-searcher',
+          bidir: true,
+          dashed: false,
+          path: 'M 420 438 L 504 438',
+          labelPos: { x: 462, y: 438 },
+          pillW: 72,
+          summary: 'sv-runtime 负责文件锁、原子写、.undo/ 备份与并行中文初筛，JSONL 语法解析与树修复统一归属 sv-core::tree。',
+          outbound: [
+            '单写者锁下追加 JSONL v1（随机 8-hex ID + 相对路径）',
+            'write/edit 写前备份原文件（≤20 MB）至 .undo/ 并记 {size, content_hash}；>32 KiB 溢出 .blobs/',
+            '断电半截尾行先保存至 .corrupt 再安全裁剪；Windows 10/30/80ms 退避原子写更新 index.json'
+          ],
+          inbound: [
+            '目标 <5ms 头尾扫描加载 2,000 会话目录',
+            '并行 grep-searcher + 可见文本字段过滤，1–2 字中文目标 <15–80ms 精准召回',
+            'exec / Peer 回合前后用 ignore 扫描 (rel_path, size, mtime_ns) 识别外部改动'
+          ],
+          guardrails: [
+            '一键撤回前核对 mtime_ns + size + content_hash：若用户在外部编辑器改过则先温和提示，绝不静默覆盖。'
+          ]
+        },
+
+        e_ext_core: {
+          id: 'e_ext_core',
+          from: 'ext',
+          to: 'core',
+          label: 'Tier-1 五规范挂点（冻结矩阵）',
+          shortLabel: '5 槽挂点',
+          protocol: '信任分级加载 + 下一轮边界 Arc<ExtensionSnapshot> 原子热重载',
+          bidir: false,
+          dashed: true,
+          path: 'M 104 586 L 104 324 Q 104 308 120 308 L 434 308 Q 450 308 450 292 L 450 270',
+          labelPos: { x: 240, y: 308 },
+          pillW: 84,
+          summary: '全局 ~/.starvessel/ 与受限项目级 .starvessel/ 规则按冻结 5 槽矩阵挂入 sv-core，永不修改内核代码。',
+          outbound: [
+            '5 槽合法动作：before_prompt (add_context) · before_tool (allow/ask/skip/edit_args) · after_tool (add_hint/run) · on_stuck (continue_with_hint/pause) · before_stop (continue_with_hint/run/pause)',
+            '清晰优先级：Skip > Ask > EditArgs > Allow（Allow 仅限全局且永不压过内置高危提醒）'
+          ],
+          inbound: [
+            '命中后产出 HookApplied，UI 明确区分「💬 规则提醒」与「⚙️ 规则已执行」微标'
+          ],
+          guardrails: [
+            '项目级 .starvessel/ 封顶为 hint/ask/skip，首次加载或哈希变更须确认并记入 trusted-projects.toml；写入配置目录永远询问。',
+            '确定性 kind = "run" 限静态 argv、30s 超时、max_triggers_per_run = 2，零工作流 DSL 膨胀。'
+          ]
+        },
+
+        e_runtime_ext: {
+          id: 'e_runtime_ext',
+          from: 'runtime',
+          to: 'ext',
+          label: 'MCP [v2.1] · WASM [v2.2]',
+          shortLabel: 'MCP / WASM',
+          protocol: 'Tier-2 MCP (stdio / Streamable HTTP) · 可选 Tier-3 WASM/WIT',
+          bidir: true,
+          dashed: true,
+          path: 'M 254 472 L 254 586',
+          labelPos: { x: 254, y: 529 },
+          pillW: 102,
+          summary: '超出纯声明式规则的高阶能力统一由 sv-runtime 受控承载：v2.1 接入标准 MCP（含办公能力包），v2.2 按需启用 WASM。',
+          outbound: [
+            'v2.1 Tier-2：标准 MCP 工具（含 web_fetch / DOCX / PDF 等扩展能力）、Elicitation 表单与长任务',
+            'v2.2 Tier-3（可选 Feature sv-plugin-wasm）：冻结 .wit 5 槽接口调用'
+          ],
+          inbound: [
+            '外部工具结构化输出或 Pass / Ask / Skip 建议（外部插件绝不越过用户 Ask 模式）'
+          ],
+          guardrails: [
+            '崩溃隔离：单个 MCP 子进程或 WASM 组件异常仅柔和提示并跳过，绝不拖垮主工作台。',
+            '永久拒绝在内核内嵌 JS/Lua/Rhai/Starlark 虚拟机。'
+          ]
+        },
+
+        e_runtime_peers: {
+          id: 'e_runtime_peers',
+          from: 'runtime',
+          to: 'peers',
+          label: 'ACP / Codex stdio RPC',
+          shortLabel: 'ACP / Codex',
+          protocol: 'Direction-B JSON-RPC 2.0 over stdio（v2.0 首发 2 驱动）',
+          bidir: true,
+          dashed: false,
+          path: 'M 362 472 L 362 512 Q 362 528 378 528 L 656 528 Q 672 528 672 544 L 672 586',
+          labelPos: { x: 516, y: 528 },
+          pillW: 102,
+          summary: '通过 ~150 LOC 的统一 AgentPeer 抽象直连本机外部 Agent 引擎，0% Fork Orca Electron、零 PTY 黑魔法。',
+          outbound: [
+            'acp-client：ACP v1 握手与任务派发（打通 DSH / OpenCode / Gemini CLI / Goose / MiniMax Code）',
+            'codex-client：Codex app-server thread/start、turn/start、实时 turn/steer 插话与 turn/interrupt',
+            '透明 HandoffSpec 交接摘要与目标目录（子进程已清洗 StarVessel BYOK 密钥）'
+          ],
+          inbound: [
+            '流式子轨进度与权限/提问回调（带写路径回调时机会式备份至 .undo/，并汇总至主工作台确认）',
+            '回合前后 ignore 扫描的外部改动清单 + 诚实分账用量 PeerUsage（Exact | ExternalSubscription | Unknown）'
+          ],
+          guardrails: [
+            '急停可靠清场：先发协议取消等待 2s，再用路线 A 进程组 / Job Object 回收整棵子进程树。',
+            '若对端中途异常退出返回 DispatchResult::Uncertain，如实展示最后输出交由用户决定，绝不静默重发。'
+          ]
+        }
+      };
+
+      // ============================================================
+      // 3. 5 Interactive Scenario Flow Walkthroughs (10A Dev Tasks + #1–#13 Upgrades)
+      // ============================================================
+      const SCENARIOS = {
+        overview: {
+          id: 'overview',
+          name: '全景概览',
+          steps: []
+        },
+        steer: {
+          id: 'steer',
+          name: '⚡ 运行中插话纠偏',
+          steps: [
+            {
+              title: '1. 运行中按 Enter 即时插话（零打断）',
+              desc: '重构 src/auth.rs 期间输入框始终可写。用户敲下「先别改公共 Trait 签名，只修 token 过期边界」并按 Enter，经 CoreClient.steer() 注入下一拍，不杀进行中的任务。',
+              nodes: ['ui', 'shell'],
+              edges: ['e_ui_shell'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_ui_shell'
+            },
+            {
+              title: '2. 经父宿主 --stdio 特权管道送达守护进程（带 hello/重连保障）',
+              desc: '桌面壳经私有父子 --stdio 管道（已完成 hello 握手）转发至 sv-daemon；若外部 CLI 附着 UDS/SDDL Named Pipe，也仅允许只读与 steer/cancel，零提权风险。',
+              nodes: ['shell', 'daemon'],
+              edges: ['e_shell_daemon'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_shell_daemon'
+            },
+            {
+              title: '3. 单写者锁落盘 JSONL v1（随机 8-hex ID + 相对路径）',
+              desc: 'sv-daemon 经 RuntimePort 在 daemon.lock 保护下将 {"id":"e_7f8a9b0c","type":"steer"} 追加进会话树；断电重连时也会保留未配对恢复能力与 .corrupt 留底。',
+              nodes: ['daemon', 'runtime', 'storage'],
+              edges: ['e_daemon_runtime', 'e_runtime_storage'],
+              reverseEdges: [],
+              focusType: 'node',
+              focusId: 'storage'
+            },
+            {
+              title: '4. 纯同步 sv-core 消费插话并重装 4 桶上下文',
+              desc: '当前原子动作结束后，EffectExecutor 调用纯同步 step() 吃进插话队列，重装 4 桶 ContextView（固定头部前缀保留 KV-Cache，变化明细单列本条插话）。',
+              nodes: ['daemon', 'core'],
+              edges: ['e_daemon_core'],
+              reverseEdges: [],
+              focusType: 'node',
+              focusId: 'core'
+            },
+            {
+              title: '5. Host 校验后直读 keyring 驱动 sv-llm（安全思考块 + 看门狗）',
+              desc: 'sv-daemon 核对密钥绑定的 base_url Host 后注入 LlmPort；sv-llm 仅对同 wire 回传 ThoughtBlock 加密块（换厂商不报 400），并启用静默思考 SSE 看门狗。',
+              nodes: ['daemon', 'llm'],
+              edges: ['e_daemon_llm'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_daemon_llm'
+            },
+            {
+              title: '6. 响应喂回 sv-core 匹配 5 槽规则（含确定性 cargo check）',
+              desc: '模型修改完 auth.rs 准备收尾时，sv-core 命中全局 before_stop 规则（kind = "run", argv = ["cargo", "check"]），触发确定性编译验证并把报错直接回喂模型自修。',
+              nodes: ['daemon', 'core', 'ext'],
+              edges: ['e_daemon_core', 'e_ext_core'],
+              reverseEdges: ['e_daemon_core'],
+              focusType: 'edge',
+              focusId: 'e_ext_core'
+            },
+            {
+              title: '7. 30ms 帧合并回推 UI（重连不丢流、组字不抢焦）',
+              desc: 'sv-daemon 将高频增量合并为 StreamDelta 回推（同时写入内存环形缓冲供重连补齐），UI 展示「⚙️ 规则已执行：cargo check (0)」，若正在拼音组字则确认卡自动降级为 40px 轻条。',
+              nodes: ['daemon', 'shell', 'ui'],
+              edges: ['e_shell_daemon', 'e_ui_shell'],
+              reverseEdges: ['e_shell_daemon', 'e_ui_shell'],
+              focusType: 'node',
+              focusId: 'ui'
+            }
+          ]
+        },
+        undo: {
+          id: 'undo',
+          name: '🔧 改文件与一键撤回',
+          steps: [
+            {
+              title: '1. PathFacts 预解析防符号链接越界 → sv-core 策略判定',
+              desc: 'sv-runtime 先采集 PathFacts { canonical, inside_workspace, exists, is_symlink } 喂入纯同步 sv-core::rules；写入 .starvessel/ 永远询问，用户 Allow 永不压过高危提醒。',
+              nodes: ['runtime', 'daemon', 'core'],
+              edges: ['e_daemon_runtime', 'e_daemon_core'],
+              reverseEdges: ['e_daemon_runtime'],
+              focusType: 'node',
+              focusId: 'core'
+            },
+            {
+              title: '2. 确认卡支持「改一下再执行」，放行后派发写工具',
+              desc: 'Ask 模式或规则暂停时通过父 --stdio 确认；若用户改了目标路径，新路径会重采 PathFacts 再过策略，随后 EffectExecutor 串行派发 write/edit 至 sv-runtime。',
+              nodes: ['daemon', 'runtime'],
+              edges: ['e_daemon_runtime'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_daemon_runtime'
+            },
+            {
+              title: '3. 写前 .undo/ 备份（含 size+hash）+ 前后 ignore 扫描',
+              desc: 'sv-runtime 二次校验路径，将 ≤20 MB 原文件备份到 .undo/<turn_id>/ 并记 {size, content_hash}（>20 MB 明确提示不备份），经 Windows 退避原子写落盘；若含 exec 则前后用 ignore 扫描外部改动。',
+              nodes: ['runtime', 'storage'],
+              edges: ['e_runtime_storage'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_runtime_storage'
+            },
+            {
+              title: '4. 诚实分层呈现：一键撤回 vs 外部改动',
+              desc: 'UI 清晰分两行展示「可一键撤回（StarVessel 编辑，附 similar 单文件 Diff）」与「外部改动（exec/Codex，查看列表 / git diff）」，点击撤回先核对 mtime_ns+size+hash 绝不冲掉用户手改。',
+              nodes: ['runtime', 'daemon', 'shell', 'ui'],
+              edges: ['e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
+              reverseEdges: ['e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
+              focusType: 'node',
+              focusId: 'runtime'
+            }
+          ]
+        },
+        delegate: {
+          id: 'delegate',
+          name: '🤖 委派 @Codex / @ACP',
+          steps: [
+            {
+              title: '1. 主流程发起 @Codex / @ACP 委派，先看透明交接卡',
+              desc: '无需离开 StarVessel 也不 Fork 1.24 GB Orca Electron。用户输入「@Codex 按刚才方案重构 src/payment/ 并跑通单测」，先清晰确认 HandoffSpec 摘要与目录。',
+              nodes: ['ui', 'shell', 'daemon'],
+              edges: ['e_ui_shell', 'e_shell_daemon'],
+              reverseEdges: [],
+              focusType: 'node',
+              focusId: 'ui'
+            },
+            {
+              title: '2. sv-core 产出 Effect::RunPeer',
+              desc: '纯同步内核把委派记入主会话树并产出 Effect::RunPeer，主流程优雅挂起等待协同子轨回流。',
+              nodes: ['daemon', 'core'],
+              edges: ['e_daemon_core'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_daemon_core'
+            },
+            {
+              title: '3. sv-runtime 清洗 BYOK 密钥 + 扫描基线 + 监管拉起',
+              desc: 'sv-runtime 调用 ~150 LOC AgentPeer，拉起前严格清洗 STARVESSEL_* 与当前 BYOK 密钥、记录工作区 ignore 扫描基线，并套上进程组 / Job Object 监管。',
+              nodes: ['daemon', 'runtime'],
+              edges: ['e_daemon_runtime'],
+              reverseEdges: [],
+              focusType: 'node',
+              focusId: 'runtime'
+            },
+            {
+              title: '4. 经 acp-client 或 codex-client 通过开放 stdio 协同',
+              desc: 'codex-client 直连 Codex app-server 支持实时 turn/steer；acp-client 打通 DSH / OpenCode / Gemini CLI / Goose / MiniMax Code；收到写文件确认回调时顺手做机会式 .undo/ 备份。',
+              nodes: ['runtime', 'peers'],
+              edges: ['e_runtime_peers'],
+              reverseEdges: [],
+              focusType: 'edge',
+              focusId: 'e_runtime_peers'
+            },
+            {
+              title: '5. 折叠子轨汇总、诚实改动清单与分账用量',
+              desc: '主界面 3 行折叠子轨实时呈现进度，对端确认汇总到主线；结束时如实列出外部改动清单（引导 git diff），用量诚实标出 Exact / ExternalSubscription / Unknown；急停 2s 取消后进程树清场。',
+              nodes: ['peers', 'runtime', 'daemon', 'shell', 'ui'],
+              edges: ['e_runtime_peers', 'e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
+              reverseEdges: ['e_runtime_peers', 'e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
+              focusType: 'node',
+              focusId: 'peers'
+            }
+          ]
+        },
+        escape: {
+          id: 'escape',
+          name: '🛟 切换 Electron 逃生舱',
+          steps: [
+            {
+              title: '触发条件：M0 双端 5 项门禁实测（一次性拍板）',
+              desc: '第 1–2 周在 macOS 14+ arm64 与 Windows 11 x64 真机跑完 M0-1（真 WKWebView IME、macOS 签名/Keychain 身份、离线 WebView2）至 M0-5（4 项安全回归）；Playwright WebKit 不替代真机。若 M0-1 遇 WebView 硬伤即触发逃生舱。',
+              nodes: ['shell'],
+              edges: ['e_ui_shell', 'e_shell_daemon'],
+              reverseEdges: [],
+              zeroTouchAllOthers: true,
+              focusType: 'node',
+              focusId: 'shell'
+            },
+            {
+              title: '仅换 4 个薄壳文件 (~700 LOC)，其余 9 模块 0 行改动',
+              desc: '将 src-tauri/ 替换为 electron/ 的 4 个等职责 TS 文件。得益于 CoreClient (~150 LOC) + CI 禁止 ui/ import @tauri-apps/* + 私有 --stdio 通道，React UI 与全部 5 个 Rust Crate 0 行返工；M0 拍板后 M1–M3 绝不双维护两套壳。',
+              nodes: ['shell'],
+              edges: ['e_ui_shell', 'e_shell_daemon'],
+              reverseEdges: [],
+              zeroTouchAllOthers: true,
+              focusType: 'node',
+              focusId: 'shell'
+            }
+          ]
+        }
+      };
+
+      // ============================================================
+      // 4. Application State
+      // ============================================================
+      const state = {
+        selectedType: null,     // null | 'node' | 'edge'
+        selectedId: null,
+        scenario: 'overview',
+        stepIndex: 0,
+        showAllLabels: false,
+        playTimer: null
+      };
+
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const svgEl = document.getElementById('arch-svg');
+      const edgesLayer = document.getElementById('layer-edges');
+      const nodesLayer = document.getElementById('layer-nodes');
+      const inspectorEl = document.getElementById('inspector-content');
+      const mobileWrap = document.getElementById('mobile-sheet-wrap');
+      const mobileTitle = document.getElementById('mobile-sheet-title');
+      const mobileBody = document.getElementById('mobile-sheet-body');
+      const mobileClose = document.getElementById('mobile-sheet-close');
+      const scenarioBar = document.getElementById('scenario-bar');
+      const scenarioStepBadge = document.getElementById('scenario-step-badge');
+      const scenarioStepTitle = document.getElementById('scenario-step-title');
+      const scenarioStepDesc = document.getElementById('scenario-step-desc');
+      const scenarioPrevBtn = document.getElementById('scenario-prev');
+      const scenarioNextBtn = document.getElementById('scenario-next');
+      const scenarioPlayBtn = document.getElementById('scenario-play');
+      const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
+      const toggleLabelsDot = document.getElementById('toggle-labels-dot');
+      const resetBtn = document.getElementById('reset-btn');
+
+      function el(tag, attrs = {}, parent = null) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, String(v));
+        }
+        if (parent) parent.appendChild(node);
+        return node;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getIncidentEdges(nodeId) {
+        return Object.values(EDGES).filter(e => e.from === nodeId || e.to === nodeId);
+      }
+
+      // ============================================================
+      // 5. Build SVG Graph Once (Pure Semantic Variables, Min 12px SVG Text)
+      // ============================================================
+      function buildGraph() {
+        // Render Edges
+        for (const edge of Object.values(EDGES)) {
+          const g = el('g', {
+            class: 'sv-edge-group',
+            'data-edge-id': edge.id,
+            tabindex: '0',
+            role: 'button',
+            'aria-label': `连线：${NODES[edge.from].name} 到 ${NODES[edge.to].name}，${edge.label}`
+          }, edgesLayer);
+
+          // Wide transparent clickable hit target (22px!)
+          el('path', { class: 'sv-edge-hit', d: edge.path }, g);
+
+          // Base visible path
+          const pathAttrs = {
+            class: `sv-edge-path${edge.dashed ? ' is-dashed' : ''}`,
+            d: edge.path,
+            'marker-end': 'url(#arr-muted)'
+          };
+          if (edge.bidir) pathAttrs['marker-start'] = 'url(#arr-muted)';
+          el('path', pathAttrs, g);
+
+          // Animated flow overlay path (visible when selected or active in scenario)
+          el('path', { class: 'sv-edge-flow', d: edge.path }, g);
+
+          // Calm midpoint indicator dot
+          el('circle', {
+            class: 'sv-edge-dot',
+            cx: edge.labelPos.x,
+            cy: edge.labelPos.y,
+            r: 4.5
+          }, g);
+
+          // Interactive midpoint pill (shown on hover, selection, scenario, or toggle)
+          const pillG = el('g', { class: 'sv-edge-pill' }, g);
+          const pw = edge.pillW;
+          const ph = 22;
+          el('rect', {
+            class: 'sv-edge-pill-bg',
+            x: edge.labelPos.x - pw / 2,
+            y: edge.labelPos.y - ph / 2,
+            width: pw,
+            height: ph,
+            rx: 11
+          }, pillG);
+
+          const pillTxt = el('text', {
+            class: 'sv-edge-pill-text',
+            x: edge.labelPos.x,
+            y: edge.labelPos.y + 4,
+            'text-anchor': 'middle',
+            'font-size': '12'
+          }, pillG);
+          pillTxt.textContent = edge.shortLabel;
+
+          g.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            stopAutoPlay();
+            selectItem('edge', edge.id, true);
+          });
+
+          g.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              stopAutoPlay();
+              selectItem('edge', edge.id, true);
+            }
+          });
+        }
+
+        // Render Nodes (Strict 2-line default simplicity + subtle accent dot)
+        for (const node of Object.values(NODES)) {
+          const g = el('g', {
+            class: 'sv-node-group',
+            'data-node-id': node.id,
+            tabindex: '0',
+            role: 'button',
+            'aria-label': `功能模块：${node.name}，${node.sub}`
+          }, nodesLayer);
+
+          el('rect', {
+            class: 'sv-node-rect',
+            x: node.x,
+            y: node.y,
+            width: node.w,
+            height: node.h,
+            rx: 12
+          }, g);
+
+          // Subtle accent dot
+          el('circle', {
+            cx: node.x + 18,
+            cy: node.y + 26,
+            r: 4.5,
+            fill: node.accentVar
+          }, g);
+
+          // Line 1: Module Name (14px bold)
+          const titleEl = el('text', {
+            x: node.x + 30,
+            y: node.y + 30,
+            'font-size': '14',
+            'font-weight': '600',
+            fill: 'var(--foreground)'
+          }, g);
+          titleEl.textContent = node.name;
+
+          // Line 2: Crisp Plain Subtitle (12px min!)
+          const subEl = el('text', {
+            x: node.x + 18,
+            y: node.y + 52,
+            'font-size': '12',
+            fill: 'var(--muted-foreground)'
+          }, g);
+          subEl.textContent = node.sub;
+
+          // Dynamic Escape-Hatch Badge (high-contrast card fill + semantic border/text across light & dark themes)
+          const isShell = node.id === 'shell';
+          const badgeG = el('g', { class: 'sv-zero-badge' }, g);
+          const bw = isShell ? 152 : 96;
+          const bx = node.x + node.w - bw - 8;
+          const by = node.y - 12;
+          const badgeTone = isShell ? 'var(--warning)' : 'var(--success)';
+          el('rect', {
+            x: bx,
+            y: by,
+            width: bw,
+            height: 22,
+            rx: 11,
+            fill: 'var(--card)',
+            stroke: badgeTone,
+            'stroke-width': '1.6'
+          }, badgeG);
+          const bTxt = el('text', {
+            x: bx + bw / 2,
+            y: by + 15,
+            'text-anchor': 'middle',
+            'font-size': '12',
+            'font-weight': '600',
+            fill: badgeTone
+          }, badgeG);
+          bTxt.textContent = isShell ? '仅换此 1 处 (~700)' : '0 行改动 ✓';
+
+          g.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            stopAutoPlay();
+            selectItem('node', node.id, true);
+          });
+
+          g.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              stopAutoPlay();
+              selectItem('node', node.id, true);
+            }
+          });
+        }
+
+        // Click empty SVG canvas resets to overview
+        svgEl.addEventListener('click', () => {
+          resetAll();
+        });
+      }
+
+      // ============================================================
+      // 6. Visual Highlighting Engine
+      // ============================================================
+      function updateGraphVisuals() {
+        svgEl.classList.toggle('show-all-labels', state.showAllLabels);
+
+        const nodeEls = nodesLayer.querySelectorAll('.sv-node-group');
+        const edgeEls = edgesLayer.querySelectorAll('.sv-edge-group');
+
+        // Clear all dynamic classes first
+        nodeEls.forEach(n => n.classList.remove('is-selected', 'is-neighbor', 'is-dimmed', 'is-zero-touch', 'is-swap-target'));
+        edgeEls.forEach(e => {
+          e.classList.remove('is-selected', 'is-related', 'is-flow-active', 'is-flow-reverse', 'is-dimmed');
+          const p = e.querySelector('.sv-edge-path');
+          const edgeData = EDGES[e.dataset.edgeId];
+          p.setAttribute('marker-end', 'url(#arr-muted)');
+          if (edgeData.bidir) p.setAttribute('marker-start', 'url(#arr-muted)');
+        });
+
+        // Case A: Scenario Walkthrough Active
+        if (state.scenario !== 'overview') {
+          const sc = SCENARIOS[state.scenario];
+          const step = sc.steps[state.stepIndex];
+          const activeNodes = new Set(step.nodes);
+          const activeEdges = new Set(step.edges);
+          const revEdges = new Set(step.reverseEdges || []);
+
+          if (step.zeroTouchAllOthers) {
+            nodeEls.forEach(n => {
+              const nid = n.dataset.nodeId;
+              if (nid === 'shell') {
+                n.classList.add('is-swap-target');
+              } else {
+                n.classList.add('is-zero-touch');
+              }
+            });
+            edgeEls.forEach(e => {
+              const eid = e.dataset.edgeId;
+              if (activeEdges.has(eid)) {
+                e.classList.add('is-flow-active');
+                setEdgeActiveMarkers(e, true);
+              } else {
+                e.classList.add('is-dimmed');
+              }
+            });
+            return;
+          }
+
+          nodeEls.forEach(n => {
+            const nid = n.dataset.nodeId;
+            if (activeNodes.has(nid)) {
+              n.classList.add(state.selectedType === 'node' && state.selectedId === nid ? 'is-selected' : 'is-neighbor');
+              if (activeNodes.size === 1) n.classList.add('is-selected');
+            } else {
+              n.classList.add('is-dimmed');
+            }
+          });
+
+          edgeEls.forEach(e => {
+            const eid = e.dataset.edgeId;
+            if (activeEdges.has(eid)) {
+              e.classList.add('is-flow-active');
+              if (revEdges.has(eid)) e.classList.add('is-flow-reverse');
+              setEdgeActiveMarkers(e, true);
+            } else {
+              e.classList.add('is-dimmed');
+            }
+          });
+          return;
+        }
+
+        // Case B: Node Selected
+        if (state.selectedType === 'node' && state.selectedId) {
+          const incident = getIncidentEdges(state.selectedId);
+          const incidentIds = new Set(incident.map(e => e.id));
+          const neighborIds = new Set();
+          incident.forEach(e => {
+            neighborIds.add(e.from);
+            neighborIds.add(e.to);
+          });
+
+          nodeEls.forEach(n => {
+            const nid = n.dataset.nodeId;
+            if (nid === state.selectedId) n.classList.add('is-selected');
+            else if (neighborIds.has(nid)) n.classList.add('is-neighbor');
+            else n.classList.add('is-dimmed');
+          });
+
+          edgeEls.forEach(e => {
+            const eid = e.dataset.edgeId;
+            if (incidentIds.has(eid)) {
+              e.classList.add('is-related');
+              setEdgeActiveMarkers(e, true);
+            } else {
+              e.classList.add('is-dimmed');
+            }
+          });
+          return;
+        }
+
+        // Case C: Edge Selected
+        if (state.selectedType === 'edge' && state.selectedId) {
+          const edge = EDGES[state.selectedId];
+          const endpoints = new Set([edge.from, edge.to]);
+
+          nodeEls.forEach(n => {
+            const nid = n.dataset.nodeId;
+            if (endpoints.has(nid)) n.classList.add('is-neighbor');
+            else n.classList.add('is-dimmed');
+          });
+
+          edgeEls.forEach(e => {
+            if (e.dataset.edgeId === state.selectedId) {
+              e.classList.add('is-selected');
+              setEdgeActiveMarkers(e, true);
+            } else {
+              e.classList.add('is-dimmed');
+            }
+          });
+        }
+      }
+
+      function setEdgeActiveMarkers(edgeGroupEl, active) {
+        const p = edgeGroupEl.querySelector('.sv-edge-path');
+        const edgeData = EDGES[edgeGroupEl.dataset.edgeId];
+        const m = active ? 'url(#arr-active)' : 'url(#arr-muted)';
+        p.setAttribute('marker-end', m);
+        if (edgeData.bidir) p.setAttribute('marker-start', m);
+      }
+
+      // ============================================================
+      // 7. Inspector Content Renderers (Calm Welcome / Node / Edge)
+      // ============================================================
+      function renderWelcomeHtml() {
+        return `
+          <div class="flex flex-col gap-3">
+            <div>
+              <div class="text-xs font-medium text-[var(--primary)]">全景导览 · 默认静谧态</div>
+              <h2 class="text-base font-semibold text-[var(--foreground)] mt-1">明窗书桌 · 看懂 Agent 流向的分层架构</h2>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed mt-1.5">
+                不做黑盒最强、不做大而全、也不盲从极简教条——点击左侧任意<strong class="font-medium text-[var(--foreground)]">功能模块节点</strong>或<strong class="font-medium text-[var(--foreground)]">交互连线</strong>，直接看清 Agent 在 Harness 中的完整流向、数据边界与设计取舍。
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div class="sv-subsurface rounded-lg p-2.5">
+                <div class="text-xs text-[var(--muted-foreground)]">Rust 核心目标体量</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">~8–9k LOC</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">5 Crates · sv-core 零 I/O</div>
+              </div>
+              <div class="sv-subsurface rounded-lg p-2.5">
+                <div class="text-xs text-[var(--muted-foreground)]">基础包体（目标值）</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">~15–25 MB</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Win 离线版另包 ~140–170 MB</div>
+              </div>
+              <div class="sv-subsurface rounded-lg p-2.5">
+                <div class="text-xs text-[var(--muted-foreground)]">v2.0 定位与节奏</div>
+                <div class="text-sm font-semibold text-[var(--foreground)] mt-0.5">开发者与技术用户</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">12–14 周 · macOS 14+ / Win11</div>
+              </div>
+              <div class="sv-subsurface rounded-lg p-2.5">
+                <div class="text-xs text-[var(--muted-foreground)]">部署与多 Agent</div>
+                <div class="text-sm font-semibold text-[var(--foreground)] mt-0.5">100% 本地 BYOK</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Direction B · ACP + Codex</div>
+              </div>
+            </div>
+
+            <div class="sv-subsurface rounded-lg p-3 flex flex-col gap-2">
+              <div class="text-xs font-semibold text-[var(--foreground)]">推荐先点这 4 处看懂关键升级</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-jump-type="node" data-jump-id="core" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs cursor-pointer">① 同步心脏 sv-core</button>
+                <button type="button" data-jump-type="edge" data-jump-id="e_shell_daemon" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs cursor-pointer">② 双通道 IPC 隔离</button>
+                <button type="button" data-jump-type="node" data-jump-id="ext" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs cursor-pointer">③ 反 DSH 与确定性 run</button>
+                <button type="button" data-jump-type="node" data-jump-id="llm" class="sv-chip-btn px-2.5 py-1 rounded-lg text-xs cursor-pointer">④ ThoughtBlock / Magpie</button>
+              </div>
+            </div>
+
+            <details class="sv-subsurface rounded-lg p-3 text-xs">
+              <summary class="font-medium text-[var(--foreground)] cursor-pointer select-none">架构边界、Non-Goal 与渐进路线</summary>
+              <ul class="mt-2 space-y-1.5 text-[var(--muted-foreground)] leading-relaxed">
+                <li><strong class="text-[var(--foreground)]">v2.0（已锁 3B + 10A）</strong>：开发者与技术用户主力；5 Crate 内核 + 纯路线 A（零 OS 沙箱 + 诚实边界）+ 父 <code class="font-mono">--stdio</code> 特权隔离 + JSONL v1 + Tier-1 规则（含静态 <code class="font-mono">run</code>）+ <code class="font-mono">acp-client</code>/<code class="font-mono">codex-client</code>；M0 含 <code class="font-mono">M0-1..M0-5</code> 双端实测门禁。</li>
+                <li><strong class="text-[var(--foreground)]">v2.1 成长跃升</strong>：Tier-2 完整 MCP（自然扩展办公能力包与 <code class="font-mono">web_fetch</code>）+ 5 槽可视化看板 + 影子 <code class="font-mono">GIT_DIR</code> 与 <code class="font-mono">gix</code> 多文件 Diff 划词纠偏 + 入站 <code class="font-mono">sv acp</code> + Win arm64 正式认证。</li>
+                <li><strong class="text-[var(--foreground)]">v2.2 生态延展</strong>：可选 WASM/WIT 插件槽 + 自定义 Artifact 渲染器。</li>
+                <li><strong class="text-[var(--foreground)]">明确 Non-Goal（永久不做）</strong>：v2.x 不做云端执行、不做云同步、不做 v1 PostgreSQL 迁移（仅留 4 条零成本接缝）；不做 Orca Electron Fork、不做 PTY 抓屏、不内嵌 JS/Lua/Rhai/Starlark VM。</li>
+              </ul>
+            </details>
+
+            <div class="text-xs text-[var(--muted-foreground)] flex flex-wrap gap-x-3 gap-y-1 pt-1 border-t border-[var(--card-border)]">
+              <span>提示：支持 <code class="font-mono text-[var(--foreground)]">Tab/Enter</code> 键盘选点</span>
+              <span><code class="font-mono text-[var(--foreground)]">←/→</code> 切换场景步骤</span>
+              <span><code class="font-mono text-[var(--foreground)]">Esc</code> 回全景</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderCoreMappingWidget() {
+        return `
+          <div class="sv-subsurface rounded-lg p-3 flex flex-col gap-2.5">
+            <div class="text-xs font-semibold text-[var(--foreground)]">5 阶段 ↔ 4 拍 UI ↔ 冻结 5 槽合法动作矩阵</div>
+            <div class="space-y-1.5 text-xs">
+              <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">1. Assemble</span> <span class="text-[var(--muted-foreground)]">→ ① 准备上下文</span></span>
+                  <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">before_prompt</span>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-mono">动作：add_context</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)]">
+                <span><span class="font-mono font-semibold text-[var(--primary)]">2. Reason</span> <span class="text-[var(--muted-foreground)]">→ ② 模型思考</span></span>
+                <span class="text-[var(--muted-foreground)] shrink-0">干净推理（ThoughtBlock）</span>
+              </div>
+              <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">3. Check</span> <span class="text-[var(--muted-foreground)]">→ ③ 规则与确认</span></span>
+                  <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">before_tool</span>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-mono">动作：allow(全局) / ask / skip / edit_args</div>
+              </div>
+              <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ ③ 工具与协同</span></span>
+                  <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">after_tool</span>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-mono">动作：add_hint / run (静态 argv)</div>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">5. Next</span> <span class="text-[var(--muted-foreground)]">→ ④ 结果与下一步</span></span>
+                  <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">on_stuck · before_stop</span>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-mono">动作：on_stuck (hint/pause) · before_stop (hint/run/pause)</div>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-[var(--card-border)]">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-medium text-[var(--foreground)]">白话 4 桶上下文投影示例</span>
+                <span class="font-mono tabular-nums text-[var(--success)]">缓存复用 71%</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full overflow-hidden flex gap-0.5" style="background: var(--card);">
+                <div style="width: 9%; background: var(--chart-1);" title="系统设定"></div>
+                <div style="width: 7%; background: var(--warning);" title="我的常驻与规则"></div>
+                <div style="width: 24%; background: var(--chart-3);" title="读过的文件与工具"></div>
+                <div style="width: 36%; background: var(--chart-2);" title="对话与执行记录"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-1 mt-1.5 text-xs text-[var(--muted-foreground)]">
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block shrink-0" style="background: var(--chart-1);"></span>系统设定（锁定前缀）</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block shrink-0" style="background: var(--warning);"></span>我的常驻与规则（永不压缩）</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block shrink-0" style="background: var(--chart-3);"></span>读过的文件与工具</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full inline-block shrink-0" style="background: var(--chart-2);"></span>对话与执行记录</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderNodeHtml(node) {
+        const incident = getIncidentEdges(node.id);
+        const edgeButtons = incident.map(e => {
+          const otherId = e.from === node.id ? e.to : e.from;
+          const dir = e.bidir ? '⇄' : (e.from === node.id ? '→' : '←');
+          return `<button type="button" data-jump-type="edge" data-jump-id="${e.id}" class="sv-chip-btn px-2.5 py-1.5 rounded-lg text-xs text-left cursor-pointer flex items-center justify-between gap-2 w-full">
+            <span class="truncate"><span class="font-mono text-[var(--primary)] mr-1">${dir}</span>${escapeHtml(NODES[otherId].name)}</span>
+            <span class="text-[var(--muted-foreground)] font-mono shrink-0">${escapeHtml(e.shortLabel)}</span>
+          </button>`;
+        }).join('');
+
+        const highlightsHtml = node.highlights.map(h => `
+          <div class="sv-subsurface rounded-lg p-2.5">
+            <div class="text-xs font-semibold text-[var(--foreground)]">${escapeHtml(h.title)}</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed mt-1">${escapeHtml(h.desc)}</p>
+          </div>
+        `).join('');
+
+        return `
+          <div class="flex flex-col gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+                  <span class="w-2.5 h-2.5 rounded-full inline-block shrink-0" style="background: ${node.accentVar};"></span>
+                  <span>${escapeHtml(node.band)}</span>
+                </div>
+                <h2 class="text-base font-semibold text-[var(--foreground)] mt-1">${escapeHtml(node.name)}</h2>
+              </div>
+              <button type="button" data-reset-view="1" class="sv-chip-btn px-2 py-1 rounded-md text-xs shrink-0 cursor-pointer">全景</button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <span class="sv-pill-primary font-mono tabular-nums px-2 py-0.5 rounded-md">${escapeHtml(node.loc)}</span>
+              <span class="sv-pill-muted px-2 py-0.5 rounded-md">${escapeHtml(node.milestone)}</span>
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-[var(--foreground)] mb-1">它做什么？</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(node.role)}</p>
+            </div>
+
+            ${node.customWidget === 'core-mapping' ? renderCoreMappingWidget() : ''}
+
+            <div class="flex flex-col gap-2">
+              <div class="text-xs font-semibold text-[var(--foreground)]">内部结构与核心机制</div>
+              ${highlightsHtml}
+            </div>
+
+            <div>
+              <div class="text-xs font-semibold text-[var(--foreground)] mb-1">${escapeHtml(node.snippetTitle)}</div>
+              <pre class="sv-code rounded-lg p-2.5 text-xs font-mono leading-relaxed overflow-x-auto sv-scroll">${escapeHtml(node.snippet)}</pre>
+            </div>
+
+            <div class="sv-subsurface rounded-lg p-2.5">
+              <div class="text-xs font-semibold text-[var(--foreground)]">为什么这样设计？</div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed mt-1">${escapeHtml(node.rationale)}</p>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <div class="text-xs font-semibold text-[var(--foreground)]">点击深入相关交互连线 (${incident.length})</div>
+              <div class="flex flex-col gap-1.5">${edgeButtons}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderEdgeHtml(edge) {
+        const fromNode = NODES[edge.from];
+        const toNode = NODES[edge.to];
+        const arrow = edge.bidir ? '⇄' : '→';
+
+        const outItems = edge.outbound.map(t => `<li class="leading-relaxed">• ${escapeHtml(t)}</li>`).join('');
+        const inItems = edge.inbound.map(t => `<li class="leading-relaxed">• ${escapeHtml(t)}</li>`).join('');
+        const guardItems = edge.guardrails.map(t => `<li class="leading-relaxed">✓ ${escapeHtml(t)}</li>`).join('');
+
+        return `
+          <div class="flex flex-col gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-[var(--primary)]">交互连线解剖</div>
+                <h2 class="text-base font-semibold text-[var(--foreground)] mt-1">${escapeHtml(edge.label)}</h2>
+                <div class="text-xs text-[var(--muted-foreground)] mt-1 flex items-center flex-wrap gap-1.5">
+                  <span class="font-medium text-[var(--foreground)]">${escapeHtml(fromNode.name)}</span>
+                  <span class="font-mono text-[var(--primary)]">${arrow}</span>
+                  <span class="font-medium text-[var(--foreground)]">${escapeHtml(toNode.name)}</span>
+                </div>
+              </div>
+              <button type="button" data-reset-view="1" class="sv-chip-btn px-2 py-1 rounded-md text-xs shrink-0 cursor-pointer">全景</button>
+            </div>
+
+            <div class="sv-pill-primary text-xs px-2.5 py-1 rounded-lg font-mono leading-relaxed">${escapeHtml(edge.protocol)}</div>
+
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(edge.summary)}</p>
+
+            <div class="sv-subsurface rounded-lg p-2.5 flex flex-col gap-1.5">
+              <div class="text-xs font-semibold text-[var(--foreground)]">${escapeHtml(fromNode.name)} → ${escapeHtml(toNode.name)}</div>
+              <ul class="text-xs text-[var(--muted-foreground)] space-y-1">${outItems}</ul>
+            </div>
+
+            <div class="sv-subsurface rounded-lg p-2.5 flex flex-col gap-1.5">
+              <div class="text-xs font-semibold text-[var(--foreground)]">${edge.bidir ? `${escapeHtml(toNode.name)} → ${escapeHtml(fromNode.name)}` : '效果与收益'}</div>
+              <ul class="text-xs text-[var(--muted-foreground)] space-y-1">${inItems}</ul>
+            </div>
+
+            <div class="sv-subsurface rounded-lg p-2.5 flex flex-col gap-1.5">
+              <div class="text-xs font-semibold text-[var(--success)]">架构边界与关键护栏</div>
+              <ul class="text-xs text-[var(--muted-foreground)] space-y-1">${guardItems}</ul>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" data-jump-type="node" data-jump-id="${fromNode.id}" class="sv-chip-btn px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer text-center truncate">
+                看起点：${escapeHtml(fromNode.name)}
+              </button>
+              <button type="button" data-jump-type="node" data-jump-id="${toNode.id}" class="sv-chip-btn px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer text-center truncate">
+                看终点：${escapeHtml(toNode.name)}
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      function bindInspectorActions(container) {
+        container.querySelectorAll('[data-jump-type]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            stopAutoPlay();
+            selectItem(btn.dataset.jumpType, btn.dataset.jumpId, true);
+          });
+        });
+        container.querySelectorAll('[data-reset-view]').forEach(btn => {
+          btn.addEventListener('click', () => resetAll());
+        });
+      }
+
+      function renderInspector(openMobileSheet = false) {
+        let html = '';
+        let sheetHeading = '全景导览';
+
+        if (state.selectedType === 'node' && NODES[state.selectedId]) {
+          html = renderNodeHtml(NODES[state.selectedId]);
+          sheetHeading = NODES[state.selectedId].name;
+        } else if (state.selectedType === 'edge' && EDGES[state.selectedId]) {
+          html = renderEdgeHtml(EDGES[state.selectedId]);
+          sheetHeading = EDGES[state.selectedId].label;
+        } else {
+          html = renderWelcomeHtml();
+        }
+
+        inspectorEl.innerHTML = html;
+        bindInspectorActions(inspectorEl);
+
+        if (openMobileSheet && window.innerWidth < 1024 && state.selectedType) {
+          mobileTitle.textContent = sheetHeading;
+          mobileBody.innerHTML = html;
+          bindInspectorActions(mobileBody);
+          mobileWrap.classList.remove('hidden');
+          mobileWrap.classList.add('flex');
+        }
+      }
+
+      function closeMobileSheet() {
+        mobileWrap.classList.add('hidden');
+        mobileWrap.classList.remove('flex');
+      }
+
+      // ============================================================
+      // 8. Selection & Scenario Controls
+      // ============================================================
+      function selectItem(type, id, openMobileSheet = false) {
+        if (state.scenario !== 'overview') {
+          state.scenario = 'overview';
+          updateScenarioUI();
+        }
+        state.selectedType = type;
+        state.selectedId = id;
+        updateGraphVisuals();
+        renderInspector(openMobileSheet);
+      }
+
+      function setScenario(scenarioId) {
+        stopAutoPlay();
+        state.scenario = scenarioId;
+        state.stepIndex = 0;
+
+        if (scenarioId === 'overview') {
+          state.selectedType = null;
+          state.selectedId = null;
+          closeMobileSheet();
+        } else {
+          const step = SCENARIOS[scenarioId].steps[0];
+          state.selectedType = step.focusType;
+          state.selectedId = step.focusId;
+        }
+
+        updateScenarioUI();
+        updateGraphVisuals();
+        renderInspector(false);
+      }
+
+      function setScenarioStep(idx) {
+        const sc = SCENARIOS[state.scenario];
+        if (!sc || !sc.steps.length) return;
+        const clamped = (idx + sc.steps.length) % sc.steps.length;
+        state.stepIndex = clamped;
+        const step = sc.steps[clamped];
+        state.selectedType = step.focusType;
+        state.selectedId = step.focusId;
+        updateScenarioUI();
+        updateGraphVisuals();
+        renderInspector(false);
+      }
+
+      function updateScenarioUI() {
+        document.querySelectorAll('[data-scenario]').forEach(btn => {
+          const active = btn.dataset.scenario === state.scenario;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+
+        const sc = SCENARIOS[state.scenario];
+        if (state.scenario === 'overview' || !sc.steps.length) {
+          scenarioBar.classList.add('hidden');
+          return;
+        }
+
+        const step = sc.steps[state.stepIndex];
+        scenarioBar.classList.remove('hidden');
+        scenarioStepBadge.textContent = `${state.stepIndex + 1} / ${sc.steps.length}`;
+        scenarioStepTitle.textContent = step.title;
+        scenarioStepDesc.textContent = step.desc;
+        scenarioPlayBtn.textContent = state.playTimer ? '暂停播放' : '自动播放';
+      }
+
+      function toggleAutoPlay() {
+        if (state.playTimer) {
+          stopAutoPlay();
+          return;
+        }
+        if (state.scenario === 'overview') return;
+        state.playTimer = window.setInterval(() => {
+          setScenarioStep(state.stepIndex + 1);
+        }, 2800);
+        updateScenarioUI();
+      }
+
+      function stopAutoPlay() {
+        if (state.playTimer) {
+          window.clearInterval(state.playTimer);
+          state.playTimer = null;
+          updateScenarioUI();
+        }
+      }
+
+      function resetAll() {
+        stopAutoPlay();
+        state.scenario = 'overview';
+        state.stepIndex = 0;
+        state.selectedType = null;
+        state.selectedId = null;
+        closeMobileSheet();
+        updateScenarioUI();
+        updateGraphVisuals();
+        renderInspector(false);
+      }
+
+      // ============================================================
+      // 9. Event Listeners & Init
+      // ============================================================
+      document.querySelectorAll('[data-scenario]').forEach(btn => {
+        btn.addEventListener('click', () => setScenario(btn.dataset.scenario));
+      });
+
+      scenarioPrevBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        setScenarioStep(state.stepIndex - 1);
+      });
+
+      scenarioNextBtn.addEventListener('click', () => {
+        stopAutoPlay();
+        setScenarioStep(state.stepIndex + 1);
+      });
+
+      scenarioPlayBtn.addEventListener('click', toggleAutoPlay);
+
+      toggleLabelsBtn.addEventListener('click', () => {
+        state.showAllLabels = !state.showAllLabels;
+        toggleLabelsBtn.setAttribute('aria-pressed', String(state.showAllLabels));
+        toggleLabelsDot.style.background = state.showAllLabels ? 'var(--primary)' : 'var(--muted-foreground)';
+        updateGraphVisuals();
+      });
+
+      resetBtn.addEventListener('click', resetAll);
+      mobileClose.addEventListener('click', closeMobileSheet);
+      mobileWrap.addEventListener('click', (ev) => {
+        if (ev.target === mobileWrap) closeMobileSheet();
+      });
+
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          resetAll();
+        } else if (state.scenario !== 'overview' && ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          stopAutoPlay();
+          setScenarioStep(state.stepIndex + 1);
+        } else if (state.scenario !== 'overview' && ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          stopAutoPlay();
+          setScenarioStep(state.stepIndex - 1);
+        }
+      });
+
+      buildGraph();
+      updateScenarioUI();
+      updateGraphVisuals();
+      renderInspector(false);
+    })();
+  </script>
+</body>
+</html>
