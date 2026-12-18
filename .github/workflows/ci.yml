@@ -44,22 +44,73 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo clippy -p sv-types --all-features --all-targets -- -D warnings
 
-      - name: Run workspace unit & integration tests
+      - name: Run full workspace Rust test suite
         run: |
           cargo test --workspace
           cargo test -p sv-types --all-features
 
-      - name: Run M0-5 security gate tests (macOS & Windows Named Pipe SDDL)
+      - name: Run M0-5 security gate tests (macOS UDS & Windows Named Pipe SDDL)
         shell: bash
-        run: |
-          cargo test --workspace m0_5 -- --nocapture
+        run: cargo test --workspace m0_5 -- --nocapture
+
+      - name: Verify Windows Job Object process-tree supervision
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cargo test -p sv-runtime --test process -- --nocapture
 
       - name: Enforce architecture & contract invariants
         shell: bash
         run: bash scripts/check-invariants.sh
 
+  desktop-tauri-check:
+    name: Tauri Desktop Shell (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build UI bundle for Tauri frontendDist
+        run: pnpm run build:ui
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Tauri Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-tauri/src-tauri -> target
+
+      - name: Check Tauri Rust formatting
+        run: cargo fmt --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --all -- --check
+
+      - name: Check & lint Tauri desktop shell
+        run: |
+          cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked --all-targets
+          cargo clippy --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+
+      - name: Run Tauri desktop shell unit tests
+        run: cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
+
   ui-check:
-    name: UI Typecheck, Build & Tests (${{ matrix.os }})
+    name: UI Typecheck, Build & Unit Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -79,13 +130,7 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        shell: bash
-        run: |
-          if [[ -f pnpm-lock.yaml ]]; then
-            pnpm install --frozen-lockfile
-          else
-            pnpm install
-          fi
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck UI
         run: pnpm run typecheck:ui
@@ -95,3 +140,38 @@ jobs:
 
       - name: Run UI unit tests
         run: pnpm run test:ui
+
+  ui-playwright:
+    name: UI Playwright E2E (Chromium + WebKit)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers (Chromium & WebKit)
+        run: pnpm --filter @starvessel/ui exec playwright install chromium webkit
+
+      - name: Run Playwright E2E regression suite
+        run: pnpm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            apps/ui/test-results/
+            apps/ui/playwright-report/
+          if-no-files-found: ignore

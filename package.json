@@ -12,6 +12,9 @@
     "typecheck:ui": "pnpm --filter @starvessel/ui typecheck",
     "test:ui": "pnpm --filter @starvessel/ui test",
     "test:e2e": "pnpm --filter @starvessel/ui test:e2e",
+    "check:desktop": "pnpm --filter @starvessel/desktop-tauri check:rust",
+    "test:desktop": "pnpm --filter @starvessel/desktop-tauri test:rust",
+    "package:macos": "bash scripts/package-macos.sh",
     "export:bindings": "bash scripts/export-bindings.sh",
     "check:invariants": "bash scripts/check-invariants.sh"
   }
