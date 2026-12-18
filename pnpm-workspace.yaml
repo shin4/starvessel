@@ -1,3 +1,8 @@
 packages:
   - "apps/ui"
   - "apps/desktop-tauri"
+
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: set this to true or false
