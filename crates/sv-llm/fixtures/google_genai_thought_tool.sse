@@ -1,0 +1,4 @@
+data: {"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":"检查文件"}]},"index":0}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"README.md"}},"thoughtSignature":"Zml4dHVyZS1nb29nbGU="}]},"index":0,"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":9,"thoughtsTokenCount":5,"cachedContentTokenCount":20,"totalTokenCount":64}}
+

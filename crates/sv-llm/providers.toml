@@ -1,0 +1,62 @@
+# Built-in profiles. User entries override individual fields by name.
+[providers.deepseek]
+wire = "openai_chat"
+base_url = "https://api.deepseek.com/v1"
+thinking_format = "deepseek"
+requires_reasoning_content_on_assistant_messages = true
+
+[providers.anthropic]
+wire = "anthropic_messages"
+base_url = "https://api.anthropic.com"
+cache_mode = "auto_hybrid"
+cache_ttl = "5m"
+
+[providers.openai]
+wire = "openai_responses"
+base_url = "https://api.openai.com/v1"
+
+[providers.google]
+wire = "google_genai"
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+
+[providers.glm]
+wire = "openai_chat"
+base_url = "https://open.bigmodel.cn/api/paas/v4"
+thinking_format = "glm"
+zai_tool_stream = true
+supports_usage_in_streaming = false
+
+[providers.kimi]
+wire = "openai_chat"
+base_url = "https://api.moonshot.cn/v1"
+thinking_format = "kimi"
+requires_reasoning_content_on_assistant_messages = true
+
+[providers.qwen]
+wire = "openai_chat"
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+thinking_format = "qwen"
+supports_enable_thinking = true
+
+[providers.minimax]
+wire = "openai_chat"
+base_url = "https://api.minimax.io/v1"
+parse_inline_think_tags = true
+
+[providers.openrouter]
+wire = "openai_chat"
+base_url = "https://openrouter.ai/api/v1"
+thinking_format = "openrouter"
+supports_parallel_tool_calls = true
+
+[providers.ollama]
+wire = "openai_chat"
+base_url = "http://127.0.0.1:11434/v1"
+supports_stream_options = false
+parse_inline_think_tags = true
+allow_empty_tool_arguments = true
+
+[providers.vllm]
+wire = "openai_chat"
+base_url = "http://127.0.0.1:8000/v1"
+parse_inline_think_tags = true

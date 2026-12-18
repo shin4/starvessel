@@ -1,0 +1,131 @@
+/**
+ * CoreClient — the SOLE boundary between React UI (`apps/ui/src`) and the desktop host.
+ *
+ * HARD CI INVARIANT:
+ * - No file under `apps/ui/src/` except `apps/ui/src/core/tauri-bridge.ts` may import `@tauri-apps/*`.
+ * - `host.keychain` NEVER exposes `get()`. Plaintext secrets must never enter WebView JS.
+ */
+import type {
+  ConfirmDecision,
+  KeychainStatus,
+  PeerInfo,
+  Rule,
+  SearchHit,
+  ServerEvent,
+  SessionEntry,
+  SessionSummary,
+  TrustMode,
+  TrustScope,
+  UndoReport,
+} from './bindings';
+
+export type {
+  Command,
+  ConfirmDecision,
+  ConfirmRequest,
+  ContextBucketItem,
+  ContextBucketKey,
+  ContextDeltaItem,
+  ContextSnapshot,
+  DaemonCommand,
+  EntryContext,
+  FileChangeItem,
+  FileChangeSource,
+  HelloHandshake,
+  HookApplied,
+  HookKind,
+  KeychainStatus,
+  LoopBeat,
+  LoopBeatKind,
+  LoopStage,
+  OpaqueThought,
+  PathFacts,
+  PeerDriver,
+  PeerEvent,
+  PeerInfo,
+  PeerTrackStatus,
+  PeerTrackUpdate,
+  PeerUsage,
+  ProviderWire,
+  Rule,
+  RuleActionKind,
+  RuleOnNonZero,
+  RuleScope,
+  RuleSlot,
+  SearchHit,
+  ServerEvent,
+  SessionEntry,
+  SessionEntryType,
+  SessionSummary,
+  StreamDelta,
+  ThoughtBlock,
+  TokenUsage,
+  ToolCallItem,
+  TrustMode,
+  TrustScope,
+  UndoReport,
+} from './bindings';
+
+export interface CoreClient {
+  readonly mode: 'tauri' | 'fixture';
+
+  listSessions(): Promise<SessionSummary[]>;
+  createSession(workspace: string | null): Promise<SessionSummary>;
+  openSession(sessionId: string): Promise<SessionEntry[]>;
+  forkSession(sessionId: string, fromEntryId: string): Promise<SessionEntry>;
+  undoTurn(sessionId: string, turnEntryId: string): Promise<UndoReport>;
+  searchSessions(query: string): Promise<SearchHit[]>;
+  deleteSession(sessionId: string): Promise<void>;
+
+  sendMessage(sessionId: string, text: string, attachments?: string[]): Promise<void>;
+  steer(sessionId: string, text: string): Promise<void>;
+  followUp(sessionId: string, text: string): Promise<void>;
+  setNotes(sessionId: string, notes: string[]): Promise<void>;
+  cancelRun(sessionId: string): Promise<void>;
+  resolveConfirm(id: string, decision: ConfirmDecision): Promise<void>;
+  setTrustMode(sessionId: string, mode: TrustMode, scope: TrustScope): Promise<void>;
+  subscribe(
+    sessionId: string,
+    afterEntryId: string | null,
+    onEvent: (ev: ServerEvent) => void,
+  ): Promise<() => void>;
+
+  listRules(): Promise<Rule[]>;
+  saveRule(rule: Rule): Promise<void>;
+  listPeers(): Promise<PeerInfo[]>;
+  delegatePeer(sessionId: string, peerId: string, task: string): Promise<void>;
+
+  host: {
+    pickFolder(): Promise<string | null>;
+    openExternal(httpOrHttpsUrl: string): Promise<void>;
+    revealPath(path: string): Promise<void>;
+    assetUrl(localPath: string): string;
+    keychain: {
+      status(provider: string): Promise<KeychainStatus>;
+      set(provider: string, apiKey: string, allowedHost: string): Promise<void>;
+      delete(provider: string): Promise<void>;
+    };
+  };
+}
+
+/** Validate external URLs strictly against http:/https: before leaving WebView. */
+export function assertSafeExternalUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`仅允许打开 http/https 外部链接，已拦截协议: ${parsed.protocol}`);
+  }
+  return parsed.toString();
+}
+
+export function isTauriRuntime(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
+  );
+}
+
+/** True when running inside macOS Tauri v2 with `titleBarStyle: "Overlay"`. */
+export function isMacDesktopOverlay(): boolean {
+  if (!isTauriRuntime() || typeof navigator === 'undefined') return false;
+  return /Mac/i.test(navigator.platform || navigator.userAgent);
+}

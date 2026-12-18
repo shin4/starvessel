@@ -1,0 +1,241 @@
+use crate::asset::{AssetScope, SharedScope};
+use serde_json::{json, Value};
+use std::{collections::HashMap, env, io, path::Path, process::Stdio, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{ChildStdin, ChildStdout, Command},
+    sync::{mpsc, oneshot, watch},
+    time::{interval, timeout},
+};
+
+type Reply = Result<Value, String>;
+type Request = (Value, oneshot::Sender<Reply>);
+const OFFLINE: &str = "星舟服务未连接";
+
+pub struct DaemonBridge {
+    requests: mpsc::Sender<Request>,
+    stop: watch::Sender<()>,
+}
+
+fn daemon_command() -> Command {
+    let name = if cfg!(windows) { "sv.exe" } else { "sv" };
+    let bin = env::var_os("SV_DAEMON_BIN")
+        .map(Into::into)
+        .unwrap_or_else(|| {
+            let sibling = env::current_exe()
+                .expect("无法定位桌面程序")
+                .with_file_name(name);
+            if cfg!(debug_assertions) && !sibling.is_file() {
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../target/debug")
+                    .join(name)
+            } else {
+                sibling
+            }
+        });
+    let mut command = Command::new(bin);
+    command.args(["daemon", "--stdio"]);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    command
+}
+
+impl DaemonBridge {
+    pub fn start(scope: SharedScope, emit: impl Fn(Value) + Send + 'static) -> Self {
+        Self::spawn(daemon_command(), scope, emit)
+    }
+
+    fn spawn(
+        mut command: Command,
+        scope: SharedScope,
+        emit: impl Fn(Value) + Send + 'static,
+    ) -> Self {
+        let (requests, mut rx) = mpsc::channel(64);
+        let (stop, mut stopping) = watch::channel(());
+        tauri::async_runtime::spawn(async move {
+            let Ok(mut child) = command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+            else {
+                eprintln!("无法启动星舟服务，请检查 SV_DAEMON_BIN");
+                return;
+            };
+            let input = child.stdin.take().unwrap();
+            let output = child.stdout.take().unwrap();
+            // Dropping the last bridge also wakes changed(). Cancel I/O before waiting for EOF.
+            tokio::select! {
+                _ = stopping.changed() => {}
+                _ = serve(input, output, &mut rx, &scope, emit) => eprintln!("{OFFLINE}"),
+            }
+            *scope.write().unwrap() = AssetScope::default();
+            if timeout(Duration::from_secs(1), child.wait()).await.is_err() {
+                let _ = child.kill().await;
+            }
+        });
+        Self { requests, stop }
+    }
+
+    pub async fn rpc(&self, command: Value) -> Reply {
+        let (tx, rx) = oneshot::channel();
+        self.requests
+            .send((command, tx))
+            .await
+            .map_err(|_| OFFLINE)?;
+        rx.await.map_err(|_| OFFLINE)?
+    }
+
+    pub async fn shutdown(&self) {
+        let _ = self.stop.send(());
+        self.requests.closed().await;
+    }
+}
+
+fn encode(id: u64, command: Value) -> io::Result<Vec<u8>> {
+    let mut frame = serde_json::to_vec(&json!({"id": id, "command": command}))?;
+    frame.push(b'\n');
+    Ok(frame)
+}
+
+async fn serve(
+    mut input: ChildStdin,
+    output: ChildStdout,
+    requests: &mut mpsc::Receiver<Request>,
+    scope: &SharedScope,
+    emit: impl Fn(Value),
+) -> io::Result<()> {
+    let mut lines = BufReader::new(output).lines();
+    let hello = json!({"kind": "hello", "proto_version": 1, "build_id": env!("CARGO_PKG_VERSION")});
+    input.write_all(&encode(0, hello)?).await?;
+    let ack = timeout(Duration::from_secs(5), lines.next_line())
+        .await??
+        .ok_or(io::ErrorKind::UnexpectedEof)?;
+    let ack: Value = serde_json::from_str(&ack)?;
+    let result = &ack["result"];
+    let version = result
+        .get("proto_version")
+        .or_else(|| result.get("protoVersion"));
+    if ack["id"] != 0 || ack["ok"] != true || version.is_some_and(|v| v != 1) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut pending = HashMap::new();
+    let mut id = 0u64;
+    let mut tick = interval(Duration::from_millis(30));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut delta = None;
+    let (mut buffer, mut sent) = (Vec::new(), 0);
+    loop {
+        tokio::select! {
+            Some((command, reply)) = requests.recv(), if buffer.is_empty() => {
+                id += 1;
+                buffer = encode(id, command)?;
+                pending.insert(id, reply);
+            }
+            // Keep draining stdout even when a large request fills the stdin pipe.
+            written = input.write(&buffer[sent..]), if !buffer.is_empty() => {
+                let count = written?;
+                if count == 0 { return Err(io::ErrorKind::WriteZero.into()); }
+                sent += count;
+                if sent == buffer.len() { buffer = Vec::new(); sent = 0; }
+            }
+            line = lines.next_line() => {
+                let Some(line) = line? else {
+                    if let Some(event) = delta { emit(event); }
+                    return Ok(());
+                };
+                let mut frame: Value = serde_json::from_str(&line)?;
+                if let Some(id) = frame["id"].as_u64() {
+                    if let Some(reply) = pending.remove(&id) {
+                        let result = if frame["ok"] == true {
+                            Ok(frame["result"].take())
+                        } else {
+                            let error = &frame["error"];
+                            Err(error.as_str().or_else(|| error["message"].as_str()).unwrap_or("请求失败").into())
+                        };
+                        let _ = reply.send(result);
+                    }
+                } else if let Some(event) = frame.get_mut("event") {
+                    dispatch(event.take(), &mut delta, &emit);
+                } else if let Some(roots) = frame.get("assetScope") {
+                    *scope.write().unwrap() = AssetScope::from_daemon(roots);
+                }
+            }
+            _ = tick.tick(), if delta.is_some() => emit(delta.take().unwrap()),
+        }
+    }
+}
+
+// Only adjacent chunks of the same stream may share one WebView event.
+fn dispatch(event: Value, queued: &mut Option<Value>, emit: &impl Fn(Value)) {
+    let part = &event["delta"];
+    let chunk = event["kind"] == "delta"
+        && matches!(part["kind"].as_str(), Some("text_delta" | "thought_delta"))
+        && part["chunk"].is_string();
+    if let Some(mut prev) = queued.take() {
+        if chunk
+            && prev["sessionId"] == event["sessionId"]
+            && prev["delta"]["entryId"] == part["entryId"]
+            && prev["delta"]["kind"] == part["kind"]
+        {
+            if let Value::String(text) = &mut prev["delta"]["chunk"] {
+                text.push_str(part["chunk"].as_str().unwrap());
+            }
+            *queued = Some(prev);
+            return;
+        }
+        emit(prev);
+    }
+    if chunk {
+        *queued = Some(event);
+    } else {
+        emit(event);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::asset::serve;
+
+    #[tokio::test]
+    async fn stdio_roundtrip() {
+        let workspace = tempfile::tempdir().unwrap();
+        std::fs::write(workspace.path().join("test.png"), b"image").unwrap();
+        let mut mock = Command::new("node");
+        mock.arg("tests/stdio.cjs")
+            .arg(workspace.path())
+            .arg(env!("CARGO_PKG_VERSION"));
+        let scope = SharedScope::default();
+        let (tx, events) = std::sync::mpsc::channel();
+        let bridge = DaemonBridge::spawn(mock, scope.clone(), move |event| tx.send(event).unwrap());
+        let status = || serve(&scope.read().unwrap(), "sv-asset://localhost/test.png").status();
+        assert_eq!(status(), 403);
+        let search = json!({"kind":"search_sessions", "query": "y\n".repeat(131072)});
+        let (sessions, hits) = timeout(Duration::from_secs(8), async {
+            tokio::join!(
+                bridge.rpc(json!({"kind":"list_sessions"})),
+                bridge.rpc(search)
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(sessions.unwrap(), json!({"assetScope":{"workspace":null}}));
+        assert_eq!(hits.unwrap_err(), "搜索不可用");
+        let mut events: Vec<_> = events.try_iter().collect();
+        assert_eq!(
+            events.pop().unwrap(),
+            json!({"kind":"loop_beat","sessionId":"s"})
+        );
+        let text: String = events
+            .iter()
+            .map(|e| e["delta"]["chunk"].as_str().unwrap())
+            .collect();
+        assert_eq!(text, "x".repeat(262144) + "星舟");
+        assert_eq!(status(), 200);
+        bridge.shutdown().await;
+        assert!(workspace.path().join("closed").exists());
+        assert_eq!(status(), 403);
+        assert!(bridge.rpc(json!({})).await.is_err());
+    }
+}

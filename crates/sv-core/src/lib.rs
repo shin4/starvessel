@@ -2,7 +2,7 @@
 //!
 //! Hard invariant: zero async runtimes, zero network, zero OS/FFI dependencies.
 
-pub use sv_types::HelloHandshake;
+pub mod rules;
+pub mod tree;
 
-/// Protocol version spoken by this kernel build.
-pub const KERNEL_PROTO_VERSION: u32 = 1;
+pub use sv_types::{HelloHandshake, PROTO_VERSION as KERNEL_PROTO_VERSION};

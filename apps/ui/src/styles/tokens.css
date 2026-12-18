@@ -1,0 +1,236 @@
+/*
+ * StarVessel v2 ("Luminous Studio Desk" / 明窗书桌) Design Tokens
+ *
+ * Desktop WebView Baseline Policy:
+ * - macOS 14+ WKWebView (Safari 17.4+) & Windows 11 WebView2 (Chromium 125+).
+ * - Follows modern-web-guidance: color-scheme + meta[name="color-scheme"] reflection
+ *   via :has(), light-dark() with @media (prefers-color-scheme) & [data-theme] fallbacks,
+ *   scrollbar-color with @supports not (scrollbar-color: auto) WebKit fallback,
+ *   400/600 weights only, tabular-nums, zero bare `monospace`, zero dark-mode shadows.
+ */
+
+:root {
+  /* Typography — STRICT: 400 and 600 weights only; mono stack NEVER ends with bare `monospace` */
+  --sv-font-sans: 'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  --sv-font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI';
+
+  --sv-weight-regular: 400;
+  --sv-weight-semibold: 600;
+
+  /* Radii: crisp 4px document/diff cards, rounded controls */
+  --sv-radius-card: 4px;
+  --sv-radius-control: 8px;
+  --sv-radius-pill: 9999px;
+
+  /* Raw Warm Paper (晨纸) palette */
+  --sv-bg-light: #FAF9F7;
+  --sv-surface-light: #F3F2EE;
+  --sv-card-light: #FFFFFF;
+  --sv-hover-light: #ECEAE4;
+  --sv-border-light: #E3E0D8;
+  --sv-border-strong-light: #B2ADA2;
+  --sv-ink-light: #1C1B19;
+  --sv-ink-muted-light: #57534E;
+  --sv-ink-subtle-light: #716B64;
+
+  /* Warm Amber — exclusively for human-agent intersections */
+  --sv-amber-light: #D97706;
+  --sv-amber-ink-light: #9A5104;
+  --sv-amber-wash-light: #FDF4E3;
+  --sv-amber-border-light: #E6B366;
+
+  /* Indigo — exclusively for Direction-B external peer badges & sub-tracks */
+  --sv-indigo-light: #635BFF;
+  --sv-indigo-ink-light: #4A42D4;
+  --sv-indigo-wash-light: #F3F2FF;
+  --sv-indigo-border-light: #C6C3FF;
+
+  /* Restrained semantic states */
+  --sv-ok-light: #157A3B;
+  --sv-ok-wash-light: #EDF8F0;
+  --sv-danger-light: #B42318;
+  --sv-danger-wash-light: #FDF1F0;
+  --sv-shadow-card-light: 0 1px 2px rgba(28, 27, 25, 0.04);
+
+  /* Scrollbar contrast >= 3:1 against track & surface */
+  --sv-scroll-thumb-light: #9E9990;
+  --sv-scroll-track-light: #F3F2EE;
+
+  /* Raw Warm Obsidian (星夜) palette — ZERO drop shadows */
+  --sv-bg-dark: #121316;
+  --sv-surface-dark: #17191E;
+  --sv-card-dark: #1C1F26;
+  --sv-hover-dark: #252933;
+  --sv-border-dark: #292D38;
+  --sv-border-strong-dark: #545B6E;
+  --sv-ink-dark: #F2EFE9;
+  --sv-ink-muted-dark: #B6B2AA;
+  --sv-ink-subtle-dark: #8E8A84;
+
+  --sv-amber-dark: #F5A524;
+  --sv-amber-ink-dark: #FBBF49;
+  --sv-amber-wash-dark: #261E12;
+  --sv-amber-border-dark: #6B4A18;
+
+  --sv-indigo-dark: #9D97FF;
+  --sv-indigo-ink-dark: #B8B3FF;
+  --sv-indigo-wash-dark: #1C1B2E;
+  --sv-indigo-border-dark: #454087;
+
+  --sv-ok-dark: #4ADE80;
+  --sv-ok-wash-dark: #14261C;
+  --sv-danger-dark: #F87171;
+  --sv-danger-wash-dark: #2A1618;
+  --sv-shadow-card-dark: none;
+
+  --sv-scroll-thumb-dark: #646B7D;
+  --sv-scroll-track-dark: #17191E;
+
+  /* Active semantic tokens — default to Warm Paper */
+  --sv-bg: var(--sv-bg-light);
+  --sv-surface: var(--sv-surface-light);
+  --sv-card: var(--sv-card-light);
+  --sv-hover: var(--sv-hover-light);
+  --sv-border: var(--sv-border-light);
+  --sv-border-strong: var(--sv-border-strong-light);
+  --sv-ink: var(--sv-ink-light);
+  --sv-ink-muted: var(--sv-ink-muted-light);
+  --sv-ink-subtle: var(--sv-ink-subtle-light);
+  --sv-amber: var(--sv-amber-light);
+  --sv-amber-ink: var(--sv-amber-ink-light);
+  --sv-amber-wash: var(--sv-amber-wash-light);
+  --sv-amber-border: var(--sv-amber-border-light);
+  --sv-indigo: var(--sv-indigo-light);
+  --sv-indigo-ink: var(--sv-indigo-ink-light);
+  --sv-indigo-wash: var(--sv-indigo-wash-light);
+  --sv-indigo-border: var(--sv-indigo-border-light);
+  --sv-ok: var(--sv-ok-light);
+  --sv-ok-wash: var(--sv-ok-wash-light);
+  --sv-danger: var(--sv-danger-light);
+  --sv-danger-wash: var(--sv-danger-wash-light);
+  --sv-shadow-card: var(--sv-shadow-card-light);
+  --sv-scroll-thumb: var(--sv-scroll-thumb-light);
+  --sv-scroll-track: var(--sv-scroll-track-light);
+
+  /* MANDATORY: keep root default `light dark` so OS preference works before/without JS */
+  color-scheme: light dark;
+  accent-color: var(--sv-amber);
+}
+
+/* Reflect explicit <meta name="color-scheme"> override back into CSS color-scheme */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --sv-shadow-card: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --sv-shadow-card: var(--sv-shadow-card-light);
+}
+
+/* Fallback for WebViews without light-dark() (e.g., Safari 17.4) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sv-bg: var(--sv-bg-dark);
+    --sv-surface: var(--sv-surface-dark);
+    --sv-card: var(--sv-card-dark);
+    --sv-hover: var(--sv-hover-dark);
+    --sv-border: var(--sv-border-dark);
+    --sv-border-strong: var(--sv-border-strong-dark);
+    --sv-ink: var(--sv-ink-dark);
+    --sv-ink-muted: var(--sv-ink-muted-dark);
+    --sv-ink-subtle: var(--sv-ink-subtle-dark);
+    --sv-amber: var(--sv-amber-dark);
+    --sv-amber-ink: var(--sv-amber-ink-dark);
+    --sv-amber-wash: var(--sv-amber-wash-dark);
+    --sv-amber-border: var(--sv-amber-border-dark);
+    --sv-indigo: var(--sv-indigo-dark);
+    --sv-indigo-ink: var(--sv-indigo-ink-dark);
+    --sv-indigo-wash: var(--sv-indigo-wash-dark);
+    --sv-indigo-border: var(--sv-indigo-border-dark);
+    --sv-ok: var(--sv-ok-dark);
+    --sv-ok-wash: var(--sv-ok-wash-dark);
+    --sv-danger: var(--sv-danger-dark);
+    --sv-danger-wash: var(--sv-danger-wash-dark);
+    --sv-shadow-card: none;
+    --sv-scroll-thumb: var(--sv-scroll-thumb-dark);
+    --sv-scroll-track: var(--sv-scroll-track-dark);
+  }
+}
+
+:root[data-theme="dark"] {
+  --sv-bg: var(--sv-bg-dark);
+  --sv-surface: var(--sv-surface-dark);
+  --sv-card: var(--sv-card-dark);
+  --sv-hover: var(--sv-hover-dark);
+  --sv-border: var(--sv-border-dark);
+  --sv-border-strong: var(--sv-border-strong-dark);
+  --sv-ink: var(--sv-ink-dark);
+  --sv-ink-muted: var(--sv-ink-muted-dark);
+  --sv-ink-subtle: var(--sv-ink-subtle-dark);
+  --sv-amber: var(--sv-amber-dark);
+  --sv-amber-ink: var(--sv-amber-ink-dark);
+  --sv-amber-wash: var(--sv-amber-wash-dark);
+  --sv-amber-border: var(--sv-amber-border-dark);
+  --sv-indigo: var(--sv-indigo-dark);
+  --sv-indigo-ink: var(--sv-indigo-ink-dark);
+  --sv-indigo-wash: var(--sv-indigo-wash-dark);
+  --sv-indigo-border: var(--sv-indigo-border-dark);
+  --sv-ok: var(--sv-ok-dark);
+  --sv-ok-wash: var(--sv-ok-wash-dark);
+  --sv-danger: var(--sv-danger-dark);
+  --sv-danger-wash: var(--sv-danger-wash-dark);
+  --sv-shadow-card: none;
+  --sv-scroll-thumb: var(--sv-scroll-thumb-dark);
+  --sv-scroll-track: var(--sv-scroll-track-dark);
+}
+
+/* Native light-dark() upgrade (Baseline widely available / Safari 17.5+ & Chromium 123+) */
+@supports (color: light-dark(white, black)) {
+  :root {
+    --sv-bg: light-dark(var(--sv-bg-light), var(--sv-bg-dark));
+    --sv-surface: light-dark(var(--sv-surface-light), var(--sv-surface-dark));
+    --sv-card: light-dark(var(--sv-card-light), var(--sv-card-dark));
+    --sv-hover: light-dark(var(--sv-hover-light), var(--sv-hover-dark));
+    --sv-border: light-dark(var(--sv-border-light), var(--sv-border-dark));
+    --sv-border-strong: light-dark(var(--sv-border-strong-light), var(--sv-border-strong-dark));
+    --sv-ink: light-dark(var(--sv-ink-light), var(--sv-ink-dark));
+    --sv-ink-muted: light-dark(var(--sv-ink-muted-light), var(--sv-ink-muted-dark));
+    --sv-ink-subtle: light-dark(var(--sv-ink-subtle-light), var(--sv-ink-subtle-dark));
+    --sv-amber: light-dark(var(--sv-amber-light), var(--sv-amber-dark));
+    --sv-amber-ink: light-dark(var(--sv-amber-ink-light), var(--sv-amber-ink-dark));
+    --sv-amber-wash: light-dark(var(--sv-amber-wash-light), var(--sv-amber-wash-dark));
+    --sv-amber-border: light-dark(var(--sv-amber-border-light), var(--sv-amber-border-dark));
+    --sv-indigo: light-dark(var(--sv-indigo-light), var(--sv-indigo-dark));
+    --sv-indigo-ink: light-dark(var(--sv-indigo-ink-light), var(--sv-indigo-ink-dark));
+    --sv-indigo-wash: light-dark(var(--sv-indigo-wash-light), var(--sv-indigo-wash-dark));
+    --sv-indigo-border: light-dark(var(--sv-indigo-border-light), var(--sv-indigo-border-dark));
+    --sv-ok: light-dark(var(--sv-ok-light), var(--sv-ok-dark));
+    --sv-ok-wash: light-dark(var(--sv-ok-wash-light), var(--sv-ok-wash-dark));
+    --sv-danger: light-dark(var(--sv-danger-light), var(--sv-danger-dark));
+    --sv-danger-wash: light-dark(var(--sv-danger-wash-light), var(--sv-danger-wash-dark));
+    --sv-scroll-thumb: light-dark(var(--sv-scroll-thumb-light), var(--sv-scroll-thumb-dark));
+    --sv-scroll-track: light-dark(var(--sv-scroll-track-light), var(--sv-scroll-track-dark));
+  }
+}
+
+/* Forced Colors Mode (Windows High Contrast) support */
+@media (forced-colors: active) {
+  :root {
+    --sv-bg: Canvas;
+    --sv-surface: Canvas;
+    --sv-card: Canvas;
+    --sv-border: CanvasText;
+    --sv-border-strong: CanvasText;
+    --sv-ink: CanvasText;
+    --sv-ink-muted: CanvasText;
+    --sv-ink-subtle: GrayText;
+    --sv-amber: Highlight;
+    --sv-amber-ink: Highlight;
+    --sv-amber-border: Highlight;
+    --sv-indigo: LinkText;
+    --sv-indigo-ink: LinkText;
+    --sv-indigo-border: LinkText;
+    --sv-shadow-card: none;
+  }
+}

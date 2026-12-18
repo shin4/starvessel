@@ -9,6 +9,8 @@ node_modules/
 dist/
 .vite/
 *.tsbuildinfo
+test-results/
+playwright-report/
 
 # Tauri
 apps/desktop-tauri/src-tauri/target/

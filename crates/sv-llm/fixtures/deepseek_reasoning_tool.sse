@@ -1,0 +1,16 @@
+data: {"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"先看"},"finish_reason":null}]}
+
+: keepalive
+
+data: {"choices":[{"index":0,"delta":{"reasoning_content":"说明"},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","id":"call_read","function":{"name":"read","arguments":"{\"path\":"}}]},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"README.md\"}"}}]},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":128,"completion_tokens":22,"prompt_cache_hit_tokens":96,"prompt_cache_miss_tokens":32}}
+
+data: [DONE]
+

@@ -1,0 +1,400 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Base document typography & paper-ink baseline */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html,
+body,
+#root {
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--sv-bg);
+  color: var(--sv-ink);
+  font-family: var(--sv-font-sans);
+  font-weight: var(--sv-weight-regular);
+  line-height: 1.55;
+  overflow: clip;
+}
+
+/* Strictly enforce 400 and 600 weights only across all semantic elements */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+strong,
+b,
+th {
+  font-weight: var(--sv-weight-semibold);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+code,
+pre,
+kbd,
+.sv-mono {
+  font-family: var(--sv-font-mono);
+  font-weight: var(--sv-weight-regular);
+}
+
+/* Normalize mixed CJK + inline code x-height (progressive enhancement) */
+.sv-prose {
+  font-size-adjust: from-font;
+}
+
+@supports not (font-size-adjust: from-font) {
+  .sv-prose code {
+    font-size: 0.92em;
+  }
+}
+
+.sv-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accessible focus indicator — :focus-visible with >= 3:1 contrast & offset */
+:where(button, a, input, textarea, select, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--sv-amber);
+  outline-offset: 2px;
+}
+
+/* Visually hidden utility (accessible to screen readers) */
+.sv-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Selection styling */
+::selection {
+  background-color: var(--sv-amber-wash);
+  color: var(--sv-ink);
+}
+
+/* Scrollbar styling — NEVER animate scrollbar-color (WebKit bug 311752) */
+.sv-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sv-scroll-thumb) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  .sv-scroll {
+    scrollbar-width: auto;
+  }
+
+  .sv-scroll::-webkit-scrollbar {
+    inline-size: 8px;
+    block-size: 8px;
+  }
+
+  .sv-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .sv-scroll::-webkit-scrollbar-thumb {
+    background: var(--sv-scroll-thumb);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* =========================================================================
+ * 2px Top Edge Status Filament — SOLE looping animation in the entire app
+ * Paused when backgrounded (data-paused="true") or under reduced motion.
+ * ========================================================================= */
+.sv-filament-track {
+  position: relative;
+  block-size: 2px;
+  inline-size: 100%;
+  background-color: transparent;
+  overflow: clip;
+  flex-shrink: 0;
+}
+
+.sv-filament-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 36%;
+  background-color: var(--sv-amber);
+  opacity: 0;
+  transform: translateX(-100%);
+  transition: opacity 160ms ease;
+}
+
+.sv-filament-track[data-state="active"] .sv-filament-bar {
+  opacity: 0.92;
+  /* Static centered bar when reduced motion is requested */
+  inline-size: 100%;
+  transform: translateX(0);
+}
+
+.sv-filament-track[data-state="paused"] .sv-filament-bar {
+  opacity: 0.95;
+  inline-size: 100%;
+  transform: translateX(0);
+  background-color: var(--sv-amber);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sv-filament-track[data-state="active"] .sv-filament-bar {
+    inline-size: 36%;
+    animation: sv-filament-glide 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .sv-filament-track[data-state="active"][data-backgrounded="true"] .sv-filament-bar {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes sv-filament-glide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+/* =========================================================================
+ * Three-column Luminous Studio Desk Layout (CSS Grid)
+ * ========================================================================= */
+.sv-desk-shell {
+  display: grid;
+  grid-template-rows: 2px minmax(0, 1fr);
+  block-size: 100dvb;
+  inline-size: 100%;
+  background-color: var(--sv-bg);
+}
+
+.sv-desk-columns {
+  display: grid;
+  grid-template-columns: var(--sv-rail-w, 240px) minmax(0, 1fr) var(--sv-lens-w, 0px);
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.sv-desk-columns[data-rail-collapsed="true"] {
+  --sv-rail-w: 52px;
+}
+
+/* On macOS Overlay titleBarStyle, keep collapsed rail wide enough for traffic lights (x=12..72px) */
+.sv-desk-columns[data-rail-collapsed="true"][data-mac-overlay="true"] {
+  --sv-rail-w: 78px;
+}
+
+.sv-desk-columns[data-lens-open="true"] {
+  --sv-lens-w: 344px;
+}
+
+/* Crisp 4px document/diff/tool cards */
+.sv-card {
+  background-color: var(--sv-card);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-card);
+  box-shadow: var(--sv-shadow-card);
+}
+
+.sv-card-amber {
+  background-color: var(--sv-amber-wash);
+  border: 1px solid var(--sv-amber-border);
+  border-radius: var(--sv-radius-card);
+}
+
+.sv-card-indigo {
+  background-color: var(--sv-indigo-wash);
+  border: 1px solid var(--sv-indigo-border);
+  border-radius: var(--sv-radius-card);
+}
+
+/* 28px monospace turn rail + content grid */
+.sv-turn-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+}
+
+/* Defer offscreen rendering for settled historical blocks (not initial fold) */
+.sv-deferred-block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 96px;
+}
+
+/* Auto-sizing native <textarea> with progressive enhancement + CSS Grid fallback */
+.sv-composer-field {
+  display: grid;
+  inline-size: 100%;
+}
+
+.sv-composer-textarea {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  max-block-size: 12rem;
+  field-sizing: content;
+  resize: none;
+  background: transparent;
+  color: var(--sv-ink);
+  font-family: var(--sv-font-sans);
+  font-size: 0.9375rem;
+  font-weight: var(--sv-weight-regular);
+  line-height: 1.55;
+  border: 0;
+  padding: 0;
+  outline: none;
+}
+
+.sv-composer-textarea::placeholder {
+  color: var(--sv-ink-subtle);
+}
+
+@supports not (field-sizing: content) {
+  .sv-composer-field::after,
+  .sv-composer-field > .sv-composer-textarea {
+    grid-area: 1 / 1 / 2 / 2;
+    font-family: var(--sv-font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    padding: 0;
+    min-block-size: 2.75rem;
+    max-block-size: 12rem;
+  }
+
+  .sv-composer-field::after {
+    content: attr(data-replicated-value) " ";
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .sv-composer-field > .sv-composer-textarea {
+    overflow-y: auto;
+  }
+}
+
+/* Native <dialog> modal baseline (from modern-web-guidance/dialog) */
+dialog.sv-dialog {
+  padding: 0;
+  border: 1px solid var(--sv-border-strong);
+  border-radius: var(--sv-radius-control);
+  background-color: var(--sv-card);
+  color: var(--sv-ink);
+  box-shadow: var(--sv-shadow-card);
+  max-inline-size: min(560px, 92vw);
+  inline-size: 100%;
+  margin-block-start: 12vh;
+  margin-inline: auto;
+}
+
+dialog.sv-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.sv-dialog::backdrop {
+  background-color: rgba(18, 19, 22, 0.36);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Interactive button baseline (min 24px touch/click target WCAG 2.5.8) */
+.sv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 28px;
+  min-inline-size: 28px;
+  padding-inline: 10px;
+  padding-block: 4px;
+  border-radius: var(--sv-radius-control);
+  border: 1px solid var(--sv-border);
+  background-color: var(--sv-card);
+  color: var(--sv-ink);
+  font-family: var(--sv-font-sans);
+  font-size: 0.8125rem;
+  font-weight: var(--sv-weight-regular);
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sv-btn:hover:not(:disabled) {
+  background-color: var(--sv-hover);
+  border-color: var(--sv-border-strong);
+}
+
+.sv-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sv-btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--sv-ink-muted);
+}
+
+.sv-btn-ghost:hover:not(:disabled) {
+  background-color: var(--sv-hover);
+  border-color: transparent;
+  color: var(--sv-ink);
+}
+
+.sv-btn-amber {
+  background-color: var(--sv-amber);
+  border-color: var(--sv-amber);
+  color: #FFFFFF;
+  font-weight: var(--sv-weight-semibold);
+}
+
+:root[data-theme="dark"] .sv-btn-amber,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .sv-btn-amber {
+  color: #121316;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .sv-btn-amber {
+    color: #121316;
+  }
+}
+
+.sv-btn-amber:hover:not(:disabled) {
+  filter: brightness(0.95);
+  background-color: var(--sv-amber);
+  border-color: var(--sv-amber);
+}

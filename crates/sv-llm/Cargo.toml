@@ -17,3 +17,6 @@ reqwest.workspace = true
 eventsource-stream.workspace = true
 futures-util.workspace = true
 bytes.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

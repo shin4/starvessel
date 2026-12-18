@@ -1,0 +1,142 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { isDisallowedUriScheme, MarkdownBlocks } from '../components/MarkdownBlocks';
+import { createFixtureClient } from '../core/fixture-client';
+
+describe('MarkdownBlocks WebView security baseline (#7)', () => {
+  it('escapes raw HTML tags with zero script execution or raw DOM injection', () => {
+    const client = createFixtureClient();
+    const { container } = render(
+      <MarkdownBlocks
+        text={'安全检查：<script>window.__pwn=1</script><img src="x" onerror="alert(1)" />'}
+        client={client}
+      />,
+    );
+
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<script>window.__pwn=1</script>');
+  });
+
+  it('renders remote images as click-to-load placeholders without auto-fetching <img>', () => {
+    const client = createFixtureClient();
+    const { container } = render(
+      <MarkdownBlocks
+        text={'架构图：![远端图](https://cdn.example.invalid/tracker.png)'}
+        client={client}
+      />,
+    );
+
+    // Must NOT auto-render an <img> tag before explicit user click
+    expect(container.querySelector('img')).toBeNull();
+    const placeholder = screen.getByTestId('remote-image-placeholder');
+    expect(placeholder).toHaveTextContent('cdn.example.invalid');
+
+    const loadBtn = screen.getByRole('button', { name: '点击加载远程图片' });
+    fireEvent.click(loadBtn);
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toBe('https://cdn.example.invalid/tracker.png');
+  });
+
+  it('routes local images through sv-asset:// and flags out-of-scope paths', () => {
+    const client = createFixtureClient();
+    render(
+      <MarkdownBlocks
+        text={'![合法](docs/jwt-flow.svg)\n\n![越界](../../.ssh/id_rsa)'}
+        client={client}
+      />,
+    );
+
+    const cards = screen.getAllByTestId('local-asset-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].getAttribute('data-asset-url')).toContain('sv-asset.localhost');
+    expect(cards[1].getAttribute('data-asset-url')).toContain('blocked-out-of-scope');
+  });
+
+  it('blocks non-http URI schemes (javascript:, smb://, ms-msdt:, vscode://, blob:, ftp:, UNC) while allowing http/https and local/Windows paths', () => {
+    expect(isDisallowedUriScheme('smb://evil.local/share')).toBe(true);
+    expect(isDisallowedUriScheme('ms-msdt:/id/PCWDiagnostic')).toBe(true);
+    expect(isDisallowedUriScheme('vscode://file/etc/passwd')).toBe(true);
+    expect(isDisallowedUriScheme('ftp://files.example.com/a')).toBe(true);
+    expect(isDisallowedUriScheme('blob:https://example.com/123')).toBe(true);
+    expect(isDisallowedUriScheme('javascript:alert(1)')).toBe(true);
+    expect(isDisallowedUriScheme('//unc-server/share/doc.txt')).toBe(true);
+    expect(isDisallowedUriScheme('\\\\unc-server\\share\\doc.txt')).toBe(true);
+
+    // Allowed: http/https, relative paths, and Windows drive paths
+    expect(isDisallowedUriScheme('https://example.com/spec')).toBe(false);
+    expect(isDisallowedUriScheme('http://127.0.0.1:3425')).toBe(false);
+    expect(isDisallowedUriScheme('src/auth.rs')).toBe(false);
+    expect(isDisallowedUriScheme('C:\\Users\\dev\\src\\auth.rs')).toBe(false);
+
+    const client = createFixtureClient();
+    const openSpy = vi.spyOn(client.host, 'openExternal').mockResolvedValue();
+    const revealSpy = vi.spyOn(client.host, 'revealPath').mockResolvedValue();
+
+    render(
+      <MarkdownBlocks
+        text={
+          '[危险JS](javascript:alert(1)) [危险SMB](smb://evil/share) [危险MSDT](ms-msdt:/id/x) ![坏图](blob:https://evil/x) [文档](https://example.com/spec) [源码](src/auth.rs)'
+        }
+        client={client}
+      />,
+    );
+
+    expect(screen.getAllByText(/已拦截链接/)).toHaveLength(3);
+    expect(screen.getByText(/已拦截不安全图片协议/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '文档' }));
+    expect(openSpy).toHaveBeenCalledWith('https://example.com/spec');
+
+    fireEvent.click(screen.getByRole('button', { name: '源码' }));
+    expect(revealSpy).toHaveBeenCalledWith('src/auth.rs');
+  });
+
+  it('memoizes settled blocks by value so streaming appends do not re-render earlier blocks or remount on settle', () => {
+    const client = createFixtureClient();
+    const renderCounts = new Map<number, number>();
+    const onBlockRender = (index: number) => {
+      renderCounts.set(index, (renderCounts.get(index) ?? 0) + 1);
+    };
+
+    const { rerender } = render(
+      <MarkdownBlocks
+        text={'第一段已落定。\n\n第二段正在流式'}
+        streaming={true}
+        client={client}
+        onBlockRender={onBlockRender}
+      />,
+    );
+
+    expect(renderCounts.get(0)).toBe(1);
+    expect(renderCounts.get(1)).toBe(1);
+
+    // Stream additional chunks into block 1
+    rerender(
+      <MarkdownBlocks
+        text={'第一段已落定。\n\n第二段正在流式输出更多字符'}
+        streaming={true}
+        client={client}
+        onBlockRender={onBlockRender}
+      />,
+    );
+
+    // Block 0 MUST NOT re-render when only block 1 changes
+    expect(renderCounts.get(0)).toBe(1);
+    expect(renderCounts.get(1)).toBe(2);
+
+    // Transition streaming true -> false must NOT re-render or remount settled blocks
+    rerender(
+      <MarkdownBlocks
+        text={'第一段已落定。\n\n第二段正在流式输出更多字符'}
+        streaming={false}
+        client={client}
+        onBlockRender={onBlockRender}
+      />,
+    );
+
+    expect(renderCounts.get(0)).toBe(1);
+    expect(renderCounts.get(1)).toBe(2);
+  });
+});
