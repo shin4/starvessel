@@ -3,7 +3,7 @@
 **别让 Agent 一直躲在黑盒里。**  
 把它拆开给你看的桌面 Harness，看懂怎么跑，边用边调。
 
-> 当前进度：架构蓝图刚定稿，准备开始做 M0 底层验证，还没发安装包。想看细节可以直接翻 [总蓝图](docs/blueprint.md)，或者用浏览器打开 [交互式架构图](docs/architecture.html)。
+> 当前进度：**macOS 14+ (`arm64`) 已完成 M0–M4 本地验证与 Developer ID 签名打包就绪**（5-Crate Rust 核心、`sv run`、Tauri v2 薄壳、「明窗书桌」UI 与签名 `.app`/`.dmg`）；**Windows 11 (`x64`)** 已通过 `x86_64-pc-windows-msvc` 交叉编译并备齐 CI 与双轨 NSIS 打包底座，原生运行、中文输入法与离线 WebView2 待 GitHub Actions `windows-latest` 及真机复核。想看细节可以直接翻 [总蓝图](docs/blueprint.md)，或者用浏览器打开 [交互式架构图](docs/architecture.html)。
 
 ---
 
@@ -67,8 +67,11 @@
 
 **路线图**
 - [x] 定位对齐、外部架构评审加固、v2.0 施工蓝图定稿
-- [ ] **M0**：macOS / Windows 双端真机过 5 项基础与安全门禁（壳层与中文输入法、主流模型回放、外部 Agent 与进程树清理、JSONL 与路径边界、本地 IPC 隔离）
-- [ ] **M1 – M4**：核心状态机与模型层 → 本地工具与外部协同 → 「明窗书桌」桌面端 → v2.0 发布
+- [x] **M0（macOS `arm64` 本地全绿 · Windows 待 `windows-latest` CI 与真机复核）**：5 项基础与安全门禁（Tauri v2 + `CoreClient` + Developer ID 签名/Keychain、`sv-llm` 四协议 + 实测活流 SSE、`codex-client`/`acp-client` + 进程树清理、JSONL v1 + `PathFacts` + 诚实 `.undo/`、双通道 IPC + Host 绑定 + `m0_5` 安全自动化测试）
+- [x] **M1**：纯同步 Sans-I/O 心脏完整化（`sv-core` 5 阶段 `loop_fsm`、4 桶 `context` 与 Sticky Prefix、冻结 5 槽规则与静态 `argv` `kind = "run"`）
+- [x] **M2**：纯路线 A 运行时与调度中枢（`sv-runtime` 6 工具统一调度、规则执行器与协同驱动，`sv-daemon` 全量 `EffectExecutor` 与前台 `sv run` CLI）
+- [x] **M3**：「明窗书桌」桌面端与全栈联调（晨纸/星夜双主题、空态引导与错误恢复、实时流同步、Playwright Chromium/WebKit 回归、真实 `apps/desktop-tauri` ↔ `sv daemon --stdio` E2E 与 5-Crate 活流 `sv run` 冒烟）
+- [ ] **M4（macOS 签名打包已就绪 · 待 Windows CI/真机与交互验收）**：macOS `arm64` Developer ID 签名 `.app`/`.dmg`（`scripts/package-macos.sh`）与 Windows 双轨打包底座（`scripts/package-windows.ps1` 标准包 + 离线 WebView2 一体包）已落地；待 `windows-latest` CI、macOS `WKWebView` 真机中文 IME 人工体验及 Win11 断网虚拟机复核后正式发布 v2.0
 
 ---
 
