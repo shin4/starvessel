@@ -119,6 +119,10 @@ if [[ "$SKIP_BUILD" != "true" ]]; then
   echo "[1/6] Building production UI bundle..."
   pnpm --dir "$ROOT_DIR" run build:ui
 
+  # Prevent macOS newer ld/strip from stripping proc-macro metadata sections during release builds
+  # while keeping final release binaries (`sv`, `starvessel-desktop`) stripped and compact.
+  export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP="${CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP:-none}"
+
   echo "[2/6] Building release sv daemon..."
   cargo build --manifest-path "$ROOT_DIR/Cargo.toml" --release -p sv-daemon --bin sv
 
