@@ -5,6 +5,7 @@ Cargo.lock.bak
 
 # Frontend / Node / pnpm
 node_modules/
+.pnpm-store/
 dist/
 .vite/
 *.tsbuildinfo

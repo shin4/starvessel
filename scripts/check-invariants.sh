@@ -2,6 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CARGO_MANIFEST="$ROOT_DIR/Cargo.toml"
+if command -v cygpath >/dev/null 2>&1; then
+  CARGO_MANIFEST="$(cygpath -w "$CARGO_MANIFEST")"
+fi
 FAILURES=0
 
 pass() { echo "[PASS] $1"; }
@@ -14,7 +18,7 @@ echo "=== StarVessel v2 Hard Invariant Checks ==="
 # 1. sv-core pure-sync Sans-I/O dependency boundary
 #    `cargo tree -p sv-core` MUST NEVER include tokio/reqwest/libc/windows-sys/keyring/tauri.
 # ---------------------------------------------------------------------------
-SV_CORE_TREE="$(cargo tree --manifest-path "$ROOT_DIR/Cargo.toml" -p sv-core --prefix none)"
+SV_CORE_TREE="$(cargo tree --manifest-path "$CARGO_MANIFEST" -p sv-core --prefix none)"
 FORBIDDEN_DEPS="$(printf '%s\n' "$SV_CORE_TREE" | awk '{print $1}' | sort -u | grep -E '^(tokio|reqwest|libc|windows-sys|keyring|tauri)($|-)' || true)"
 
 if [[ -n "$FORBIDDEN_DEPS" ]]; then
@@ -26,9 +30,9 @@ else
   pass "sv-core dependency tree is pure-sync Sans-I/O (zero tokio/reqwest/libc/windows-sys/keyring/tauri)"
 fi
 
-# Also guard workspace manifests against permanently forbidden crates
+# Also guard workspace & desktop shell manifests against permanently forbidden crates
 FORBIDDEN_WORKSPACE_CRATES=""
-for manifest in "$ROOT_DIR/Cargo.toml" "$ROOT_DIR"/crates/*/Cargo.toml; do
+for manifest in "$ROOT_DIR/Cargo.toml" "$ROOT_DIR"/crates/*/Cargo.toml "$ROOT_DIR/apps/desktop-tauri/src-tauri/Cargo.toml"; do
   [[ -f "$manifest" ]] || continue
   rel="${manifest#"$ROOT_DIR"/}"
   hits="$(sed 's/#.*//' "$manifest" | grep -nE '(^|[^a-zA-Z0-9_-])(interprocess|tauri-specta)([^a-zA-Z0-9_-]|$)' || true)"
@@ -39,10 +43,10 @@ for manifest in "$ROOT_DIR/Cargo.toml" "$ROOT_DIR"/crates/*/Cargo.toml; do
   fi
 done
 if [[ -n "$FORBIDDEN_WORKSPACE_CRATES" ]]; then
-  fail "Workspace Cargo manifests reference forbidden crate(s) (interprocess / tauri-specta):"
+  fail "Cargo manifests reference forbidden crate(s) (interprocess / tauri-specta):"
   printf '%s' "$FORBIDDEN_WORKSPACE_CRATES" >&2
 else
-  pass "Workspace manifests contain zero interprocess / tauri-specta references"
+  pass "Cargo manifests contain zero interprocess / tauri-specta references"
 fi
 
 # ---------------------------------------------------------------------------
