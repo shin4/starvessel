@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   isMacDesktopOverlay,
   type ConfirmDecision,
@@ -97,6 +98,7 @@ export function App({ clientOverride }: AppProps) {
 
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [lensOpen, setLensOpen] = useState(true);
+  const [lensExpanded, setLensExpanded] = useState(false);
   const [lensTab, setLensTab] = useState<LensTab>('context');
   const [spikeOpen, setSpikeOpen] = useState(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('spike') === '1',
@@ -369,15 +371,91 @@ export function App({ clientOverride }: AppProps) {
     onFollowUp: handleFollowUp,
   });
 
-  // Complete M3 shortcut matrix: ⌘K, ⌘., ⌘⇧F (fork), ⌘⇧R (rules), ⌘, (settings), Esc Esc (cancel)
+  const totalTurnCount = useMemo(
+    () => Math.max(1, selectedTurnIndex, entries.filter((e) => e.type === 'user').length),
+    [entries, selectedTurnIndex],
+  );
+
+  /** Runs a DOM state update inside `document.startViewTransition` with `flushSync` when motion is allowed. */
+  const runViewTransition = useCallback((apply: () => void) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => unknown;
+    };
+    if (!prefersReduced && typeof docWithVT.startViewTransition === 'function') {
+      try {
+        docWithVT.startViewTransition(() => {
+          flushSync(apply);
+        });
+        return;
+      } catch {
+        // Fallback directly if transition is skipped
+      }
+    }
+    apply();
+  }, []);
+
+  /** Smoothly toggle 348px sidebar <-> Fullscreen Lens. */
+  const setLensExpandedWithTransition = useCallback(
+    (next: boolean) => {
+      runViewTransition(() => {
+        if (next) setLensOpen(true);
+        setLensExpanded(next);
+      });
+    },
+    [runViewTransition],
+  );
+
+  /** Atomically toggle or close the lens, always clearing `lensExpanded` when closing. */
+  const toggleLensVisibility = useCallback(() => {
+    if (lensOpen) {
+      if (lensExpanded) {
+        runViewTransition(() => {
+          setLensExpanded(false);
+          setLensOpen(false);
+        });
+      } else {
+        setLensExpanded(false);
+        setLensOpen(false);
+      }
+    } else {
+      setLensExpanded(false);
+      setLensOpen(true);
+    }
+  }, [lensExpanded, lensOpen, runViewTransition]);
+
+  const closeLens = useCallback(() => {
+    if (lensExpanded) {
+      runViewTransition(() => {
+        setLensExpanded(false);
+        setLensOpen(false);
+      });
+    } else {
+      setLensExpanded(false);
+      setLensOpen(false);
+    }
+  }, [lensExpanded, runViewTransition]);
+
+  // Complete M3 + Fullscreen Lens shortcut matrix: ⌘K, ⌘., ⌘⇧. (fullscreen), ⌘⇧F, ⌘⇧R, ⌘,, ←/→ (turn nav), Esc
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
       const mod = e.metaKey || e.ctrlKey;
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target !== null &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
 
+      if (mod && e.shiftKey && (e.key === '.' || e.key === '>')) {
+        e.preventDefault();
+        setLensExpandedWithTransition(!lensExpanded);
+        return;
+      }
       if (mod && !e.shiftKey && e.key === '.') {
         e.preventDefault();
-        setLensOpen((v) => !v);
+        toggleLensVisibility();
         return;
       }
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
@@ -401,6 +479,23 @@ export function App({ clientOverride }: AppProps) {
         handleForkCurrent();
         return;
       }
+      if (lensExpanded && !isEditable && !commandOpen && !settingsOpen && !diffChange) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setSelectedTurnIndex((t) => Math.max(1, t - 1));
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setSelectedTurnIndex((t) => Math.min(totalTurnCount, t + 1));
+          return;
+        }
+        if (e.key === 'Escape' && !isRunning) {
+          e.preventDefault();
+          setLensExpandedWithTransition(false);
+          return;
+        }
+      }
       if (e.key === 'Escape' && isRunning && activeSessionId) {
         const now = e.timeStamp;
         if (now - lastEscRef.current < 500) {
@@ -418,7 +513,21 @@ export function App({ clientOverride }: AppProps) {
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, [activeSessionId, client, fixture, handleForkCurrent, isRunning, notify]);
+  }, [
+    activeSessionId,
+    client,
+    commandOpen,
+    diffChange,
+    fixture,
+    handleForkCurrent,
+    isRunning,
+    lensExpanded,
+    notify,
+    setLensExpandedWithTransition,
+    settingsOpen,
+    toggleLensVisibility,
+    totalTurnCount,
+  ]);
 
   const handleCreateSession = async (withFolder: boolean) => {
     try {
@@ -633,153 +742,158 @@ export function App({ clientOverride }: AppProps) {
       {/* 2px Top Edge Status Filament — SOLE looping animation in the app */}
       <StatusFilament state={filamentState} label={beat.headline} />
 
-      {/* Three-Column Luminous Studio Desk */}
+      {/* Three-Column Luminous Studio Desk (or Fullscreen Observatory when lensExpanded) */}
       <div
         className="sv-desk-columns"
         data-rail-collapsed={railCollapsed ? 'true' : 'false'}
         data-lens-open={lensOpen ? 'true' : 'false'}
+        data-lens-expanded={lensOpen && lensExpanded ? 'true' : 'false'}
         data-mac-overlay={macOverlay ? 'true' : 'false'}
       >
-        <LeftRail
-          collapsed={railCollapsed}
-          onToggleCollapse={() => setRailCollapsed((v) => !v)}
-          sessions={sessions}
-          activeSessionId={activeSession.id}
-          activeWorkspace={activeSession.workspace}
-          onSelectSession={setActiveSessionId}
-          onCreateSession={(withFolder) => void handleCreateSession(withFolder)}
-          onDeleteSession={(id) => void handleDeleteSession(id)}
-          onSearch={(q) => client.searchSessions(q)}
-          activeTrustMode={activeSession.trustMode}
-          trustScope={trustScope}
-          onChangeTrustScope={setTrustScope}
-          onChangeTrustMode={(m, sc) => void handleChangeTrustMode(m, sc)}
-          resolvedTheme={resolvedTheme}
-          onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-          onOpenSettings={() => setSettingsOpen(true)}
-          macOverlay={macOverlay}
-        />
-
-        <main className="flex flex-col min-w-0 min-h-0" aria-label="主工作区">
-          <TopBar
-            session={activeSession}
-            context={context}
-            lensOpen={lensOpen}
-            onToggleLens={() => setLensOpen((v) => !v)}
-            onOpenCommandPalette={() => setCommandOpen(true)}
-            onRevealWorkspace={() => {
-              if (activeSession.workspace) {
-                void client.host
-                  .revealPath(activeSession.workspace)
-                  .then(() => notify(`已在文件管理器定位 ${activeSession.workspace}`))
-                  .catch((err: unknown) => setDeskError(classifyClientError(err, '定位目录失败')));
-              }
-            }}
-            onPickWorkspace={() => void handleCreateSession(true)}
+        {!(lensOpen && lensExpanded) && (
+          <LeftRail
+            collapsed={railCollapsed}
+            onToggleCollapse={() => setRailCollapsed((v) => !v)}
+            sessions={sessions}
+            activeSessionId={activeSession.id}
+            activeWorkspace={activeSession.workspace}
+            onSelectSession={setActiveSessionId}
+            onCreateSession={(withFolder) => void handleCreateSession(withFolder)}
+            onDeleteSession={(id) => void handleDeleteSession(id)}
+            onSearch={(q) => client.searchSessions(q)}
+            activeTrustMode={activeSession.trustMode}
+            trustScope={trustScope}
+            onChangeTrustScope={setTrustScope}
+            onChangeTrustMode={(m, sc) => void handleChangeTrustMode(m, sc)}
+            resolvedTheme={resolvedTheme}
+            onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            onOpenSettings={() => setSettingsOpen(true)}
+            macOverlay={macOverlay}
           />
+        )}
 
-          {spikeOpen && (
-            <M0SpikePanel
-              client={client}
-              fpsStats={fpsStats}
-              isStreamingStress={streamingEntryId !== null}
-              onStartStress={() => {
-                if (fixture && activeSessionId) {
-                  fixture.fixture.startStreamStress(activeSessionId, 200, 640);
-                } else {
-                  notify('当前连接真实 Tauri 内核，请通过主输入框发送流式请求');
+        {!(lensOpen && lensExpanded) && (
+          <main className="flex flex-col min-w-0 min-h-0" aria-label="主工作区">
+            <TopBar
+              session={activeSession}
+              context={context}
+              lensOpen={lensOpen}
+              onToggleLens={toggleLensVisibility}
+              onOpenCommandPalette={() => setCommandOpen(true)}
+              onRevealWorkspace={() => {
+                if (activeSession.workspace) {
+                  void client.host
+                    .revealPath(activeSession.workspace)
+                    .then(() => notify(`已在文件管理器定位 ${activeSession.workspace}`))
+                    .catch((err: unknown) => setDeskError(classifyClientError(err, '定位目录失败')));
                 }
               }}
-              onStopStress={() => {
+              onPickWorkspace={() => void handleCreateSession(true)}
+            />
+
+            {spikeOpen && (
+              <M0SpikePanel
+                client={client}
+                fpsStats={fpsStats}
+                isStreamingStress={streamingEntryId !== null}
+                onStartStress={() => {
+                  if (fixture && activeSessionId) {
+                    fixture.fixture.startStreamStress(activeSessionId, 200, 640);
+                  } else {
+                    notify('当前连接真实 Tauri 内核，请通过主输入框发送流式请求');
+                  }
+                }}
+                onStopStress={() => {
+                  fixture?.fixture.stopStreamStress();
+                  if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
+                  setStreamingEntryId(null);
+                }}
+                isComposing={ime.isComposing}
+                imeTelemetry={ime.telemetry}
+                onToggleSimComposing={() => {
+                  const next = !ime.isComposing;
+                  if (next && !pendingConfirm && fixture && activeSessionId) {
+                    fixture.fixture.triggerDemoConfirm(activeSessionId, false);
+                  }
+                  ime.setSimulatedComposing(next, 'zhongwen');
+                }}
+                onTriggerHighImpactConfirm={() => {
+                  if (fixture && activeSessionId) {
+                    fixture.fixture.triggerDemoConfirm(activeSessionId, true);
+                  }
+                }}
+                onClose={() => setSpikeOpen(false)}
+                onNotify={notify}
+              />
+            )}
+
+            {!sessionsLoading && !hasSessions ? (
+              <EmptyDeskState
+                client={client}
+                onCreateWorkspaceSession={() => void handleCreateSession(true)}
+                onCreateChatSession={() => void handleCreateSession(false)}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            ) : (
+              <TurnStream
+                sessionId={activeSession.id}
+                entries={entries}
+                sessionJsonlPath={activeSession.jsonlPath}
+                streamingEntryId={streamingEntryId}
+                isRunning={isRunning}
+                selectedTurnIndex={selectedTurnIndex}
+                lastUndoReport={lastUndoReport}
+                scrollToBottomSignal={scrollToBottomSignal}
+                openNotesSignal={openNotesSignal}
+                onDismissUndoReport={() => setLastUndoReport(null)}
+                onSelectTurn={setSelectedTurnIndex}
+                onForkFromEntry={(id) => void handleForkFromEntry(id)}
+                onUndoTurn={(id) => void handleUndoTurn(id)}
+                onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
+                onOpenDiff={setDiffChange}
+                onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
+                onPeerAction={handlePeerAction}
+                client={client}
+                onNotify={notify}
+                onError={(err, fallback) => setDeskError(classifyClientError(err, fallback))}
+              />
+            )}
+
+            <Composer
+              draft={draft}
+              onDraftChange={setDraft}
+              isRunning={isRunning}
+              hasMessages={entries.some((e) => e.type === 'user')}
+              notesCount={getLatestNotes(entries).length}
+              disabled={!hasSessions}
+              workspace={activeSession.workspace}
+              trustMode={activeSession.trustMode}
+              pendingConfirm={pendingConfirm}
+              confirmError={confirmError}
+              deskError={deskError}
+              isComposing={ime.isComposing}
+              compositionBuffer={ime.compositionBuffer}
+              lastTelemetry={ime.telemetry[0]}
+              onCompositionStart={ime.handleCompositionStart}
+              onCompositionUpdate={ime.handleCompositionUpdate}
+              onCompositionEnd={ime.handleCompositionEnd}
+              onKeyDown={ime.handleKeyDown}
+              onSubmit={handleSendOrSteer}
+              onFollowUp={handleFollowUp}
+              onCancelRun={() => {
                 fixture?.fixture.stopStreamStress();
                 if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
                 setStreamingEntryId(null);
               }}
-              isComposing={ime.isComposing}
-              imeTelemetry={ime.telemetry}
-              onToggleSimComposing={() => {
-                const next = !ime.isComposing;
-                if (next && !pendingConfirm && fixture && activeSessionId) {
-                  fixture.fixture.triggerDemoConfirm(activeSessionId, false);
-                }
-                ime.setSimulatedComposing(next, 'zhongwen');
-              }}
-              onTriggerHighImpactConfirm={() => {
-                if (fixture && activeSessionId) {
-                  fixture.fixture.triggerDemoConfirm(activeSessionId, true);
-                }
-              }}
-              onClose={() => setSpikeOpen(false)}
-              onNotify={notify}
-            />
-          )}
-
-          {!sessionsLoading && !hasSessions ? (
-            <EmptyDeskState
-              client={client}
-              onCreateWorkspaceSession={() => void handleCreateSession(true)}
-              onCreateChatSession={() => void handleCreateSession(false)}
+              onResolveConfirm={handleResolveConfirm}
+              onDismissError={() => setDeskError(null)}
               onOpenSettings={() => setSettingsOpen(true)}
+              onRetryRefresh={() => void refreshSessionsAndRules()}
+              onPickWorkspace={() => void handleCreateSession(true)}
+              onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
             />
-          ) : (
-            <TurnStream
-              sessionId={activeSession.id}
-              entries={entries}
-              sessionJsonlPath={activeSession.jsonlPath}
-              streamingEntryId={streamingEntryId}
-              isRunning={isRunning}
-              selectedTurnIndex={selectedTurnIndex}
-              lastUndoReport={lastUndoReport}
-              scrollToBottomSignal={scrollToBottomSignal}
-              openNotesSignal={openNotesSignal}
-              onDismissUndoReport={() => setLastUndoReport(null)}
-              onSelectTurn={setSelectedTurnIndex}
-              onForkFromEntry={(id) => void handleForkFromEntry(id)}
-              onUndoTurn={(id) => void handleUndoTurn(id)}
-              onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
-              onOpenDiff={setDiffChange}
-              onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
-              onPeerAction={handlePeerAction}
-              client={client}
-              onNotify={notify}
-              onError={(err, fallback) => setDeskError(classifyClientError(err, fallback))}
-            />
-          )}
-
-          <Composer
-            draft={draft}
-            onDraftChange={setDraft}
-            isRunning={isRunning}
-            hasMessages={entries.some((e) => e.type === 'user')}
-            notesCount={getLatestNotes(entries).length}
-            disabled={!hasSessions}
-            workspace={activeSession.workspace}
-            trustMode={activeSession.trustMode}
-            pendingConfirm={pendingConfirm}
-            confirmError={confirmError}
-            deskError={deskError}
-            isComposing={ime.isComposing}
-            compositionBuffer={ime.compositionBuffer}
-            lastTelemetry={ime.telemetry[0]}
-            onCompositionStart={ime.handleCompositionStart}
-            onCompositionUpdate={ime.handleCompositionUpdate}
-            onCompositionEnd={ime.handleCompositionEnd}
-            onKeyDown={ime.handleKeyDown}
-            onSubmit={handleSendOrSteer}
-            onFollowUp={handleFollowUp}
-            onCancelRun={() => {
-              fixture?.fixture.stopStreamStress();
-              if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
-              setStreamingEntryId(null);
-            }}
-            onResolveConfirm={handleResolveConfirm}
-            onDismissError={() => setDeskError(null)}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onRetryRefresh={() => void refreshSessionsAndRules()}
-            onPickWorkspace={() => void handleCreateSession(true)}
-            onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
-          />
-        </main>
+          </main>
+        )}
 
         {lensOpen && (
           <LuminousLens
@@ -791,16 +905,27 @@ export function App({ clientOverride }: AppProps) {
             selectedTurnIndex={selectedTurnIndex}
             isRunning={isRunning}
             pendingConfirm={pendingConfirm}
+            expanded={lensExpanded}
+            macOverlay={macOverlay}
             activeTab={lensTab}
             onChangeTab={setLensTab}
-            onClose={() => setLensOpen(false)}
+            onToggleExpand={() => setLensExpandedWithTransition(!lensExpanded)}
+            onSelectTurn={setSelectedTurnIndex}
+            onClose={closeLens}
             onRevealJsonl={() => {
               void client.host
                 .revealPath(activeSession.jsonlPath)
                 .then(() => notify(`已定位本地会话文件：${activeSession.jsonlPath}`))
                 .catch((err: unknown) => setDeskError(classifyClientError(err, '定位会话文件失败')));
             }}
+            onRevealPath={(path) => {
+              void client.host
+                .revealPath(path)
+                .then(() => notify(`已在文件管理器定位：${path}`))
+                .catch((err: unknown) => setDeskError(classifyClientError(err, '定位文件失败')));
+            }}
             onForkCurrent={handleForkCurrent}
+            onForkFromEntry={(id) => void handleForkFromEntry(id)}
             onJumpToEntry={handleJumpToEntry}
             onSaveRule={(r) => void handleSaveRule(r)}
           />
@@ -815,7 +940,7 @@ export function App({ clientOverride }: AppProps) {
         lensOpen={lensOpen}
         spikeOpen={spikeOpen}
         onToggleTheme={toggleTheme}
-        onToggleLens={() => setLensOpen((v) => !v)}
+        onToggleLens={toggleLensVisibility}
         onToggleSpike={() => setSpikeOpen((v) => !v)}
         onCreateWorkspaceSession={() => void handleCreateSession(true)}
         onCreateChatSession={() => void handleCreateSession(false)}

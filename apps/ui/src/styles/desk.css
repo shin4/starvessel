@@ -220,6 +220,29 @@ kbd,
   --sv-lens-w: 348px;
 }
 
+.sv-desk-columns[data-lens-expanded="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sv-lens-shell {
+  view-transition-name: sv-lens-surface;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(sv-lens-surface),
+  ::view-transition-new(sv-lens-surface) {
+    animation-duration: 240ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(sv-lens-surface),
+  ::view-transition-new(sv-lens-surface) {
+    animation-duration: 1ms;
+  }
+}
+
 /* Sharp architectural 3px cards (zero nested shadows) */
 .sv-card {
   background-color: var(--sv-card);
@@ -928,5 +951,363 @@ dialog.sv-dialog::backdrop {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* =========================================================================
+ * Fullscreen Luminous Lens Observatory (62% Telemetry Canvas | 38% Live Inspector)
+ * + 5-Slot Horizontal Rule Kanban + Precision Choreographed Motion
+ * ========================================================================= */
+.sv-fs-body {
+  display: grid;
+  grid-template-columns: minmax(0, 62%) minmax(0, 38%);
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+@media (max-width: 1080px) {
+  .sv-fs-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+}
+
+.sv-fs-orbit-wrap {
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: 840px;
+  block-size: 248px;
+  margin-inline: auto;
+}
+
+.sv-fs-node {
+  position: absolute;
+  z-index: 4;
+  inline-size: 216px;
+  padding: 9px 12px;
+  border-radius: 3px;
+  background-color: var(--sv-card);
+  border: 1px solid var(--sv-border-strong);
+  color: var(--sv-ink);
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease, opacity 180ms ease;
+}
+
+.sv-fs-node:hover {
+  border-color: var(--sv-ink-subtle);
+}
+
+.sv-fs-node[data-active="true"] {
+  border: 1.5px solid var(--sv-amber);
+  background: linear-gradient(var(--sv-amber-wash), var(--sv-amber-wash)), var(--sv-card);
+}
+
+.sv-fs-node[data-dimmed="true"] {
+  opacity: 0.48;
+}
+
+.sv-fs-core {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  background-color: var(--sv-stage);
+  padding: 8px 18px;
+  border-radius: 4px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.sv-scrubber-step {
+  position: relative;
+  padding: 7px 10px;
+  border: 0;
+  border-block-start: 2px solid var(--sv-border-strong);
+  background: transparent;
+  color: var(--sv-ink-subtle);
+  font-size: 0.7375rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  text-align: start;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.sv-scrubber-step:hover {
+  color: var(--sv-ink);
+  background-color: var(--sv-hover);
+}
+
+.sv-scrubber-step[data-state="done"] {
+  border-block-start-color: var(--sv-ink);
+  color: var(--sv-ink);
+}
+
+.sv-scrubber-step[data-state="active"] {
+  border-block-start-color: var(--sv-border-strong);
+  color: var(--sv-amber-ink);
+  background-color: var(--sv-amber-wash);
+  font-weight: var(--sv-weight-semibold);
+}
+
+.sv-scrubber-ruler {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: -2px;
+  block-size: 2px;
+  background-color: var(--sv-amber);
+  transform-origin: left center;
+}
+
+.sv-wide-tape {
+  block-size: 30px;
+  inline-size: 100%;
+  border: 1.2px solid var(--sv-tape-border);
+  border-radius: 2px;
+  display: flex;
+  overflow: hidden;
+  background-color: var(--sv-surface);
+}
+
+.sv-wt-seg {
+  block-size: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: var(--sv-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  padding-inline: 6px;
+  border-inline-end: 1.5px solid var(--sv-tape-sep);
+  transform-origin: left center;
+}
+
+.sv-wt-seg:last-child {
+  border-inline-end: 0;
+}
+
+.sv-wt-prefix {
+  background-color: var(--sv-ink);
+  color: var(--sv-bg);
+}
+
+.sv-wt-hatch {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--sv-tape-hatch-a) 0px,
+    var(--sv-tape-hatch-a) 3px,
+    var(--sv-tape-hatch-b) 3px,
+    var(--sv-tape-hatch-b) 6px
+  );
+  color: var(--sv-tape-sep);
+}
+
+.sv-wt-new {
+  background-color: var(--sv-amber);
+  color: #FFFFFF;
+}
+
+.sv-badge-amber {
+  background-color: var(--sv-amber);
+  color: #FFFFFF;
+  font-weight: var(--sv-weight-semibold);
+}
+
+:root[data-theme="dark"] .sv-wt-new,
+:root[data-theme="dark"] .sv-badge-amber,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .sv-wt-new,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .sv-badge-amber {
+  color: #0B0C0E;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .sv-wt-new,
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .sv-badge-amber {
+    color: #0B0C0E;
+  }
+}
+
+.sv-pulse-travel {
+  display: none;
+}
+
+.sv-pulse-static {
+  display: inline;
+}
+
+.sv-wt-tail {
+  background-color: var(--sv-ink);
+  color: var(--sv-bg);
+}
+
+.sv-fs-bucket-col {
+  position: relative;
+  padding: 12px 14px;
+  border: 0;
+  border-inline-end: 1px solid var(--sv-border);
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background-color 140ms ease;
+}
+
+.sv-fs-bucket-col:last-child {
+  border-inline-end: 0;
+}
+
+.sv-fs-bucket-col:hover {
+  background-color: var(--sv-hover);
+}
+
+.sv-fs-bucket-col[data-selected="true"] {
+  background-color: var(--sv-amber-wash);
+}
+
+.sv-fs-bucket-col[data-selected="true"]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: -1px;
+  block-size: 2.5px;
+  background-color: var(--sv-amber);
+}
+
+.sv-kanban-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-block-start: 1px solid var(--sv-border);
+  border-block-end: 1px solid var(--sv-border);
+  min-block-size: 0;
+}
+
+@media (max-width: 1120px) {
+  .sv-kanban-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sv-kanban-col {
+  padding: 16px 14px 14px;
+  border-inline-end: 1px solid var(--sv-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.sv-kanban-col:last-child {
+  border-inline-end: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sv-wide-tape[data-beat="1"] .sv-wt-seg {
+    animation: sv-tape-snap 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sv-wide-tape[data-beat="1"] .sv-wt-seg:nth-child(2) {
+    animation-delay: 60ms;
+  }
+
+  .sv-wide-tape[data-beat="1"] .sv-wt-seg:nth-child(3) {
+    animation-delay: 120ms;
+  }
+
+  .sv-wide-tape[data-beat="1"] .sv-wt-seg:nth-child(4) {
+    animation-delay: 190ms;
+  }
+
+  .sv-wide-tape[data-beat="1"] .sv-wt-seg:nth-child(5) {
+    animation-delay: 260ms;
+  }
+
+  .sv-scrubber-ruler[data-playing="true"] {
+    animation: sv-scrubber-sweep 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sv-core-swap {
+    animation: sv-core-lift 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sv-inspector-enter {
+    animation: sv-inspector-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @supports (offset-path: path('M 0 0 L 1 1')) {
+    .sv-pulse-travel {
+      display: inline;
+    }
+
+    .sv-pulse-static {
+      display: none;
+    }
+
+    .sv-pulse-travel-loop {
+      offset-path: path('M 616 196 H 316 C 254 196 242 152 242 124 C 242 94 254 64 286 54');
+      offset-rotate: 0deg;
+      animation: sv-dot-travel 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .sv-pulse-travel-top {
+      offset-path: path('M 224 42 H 616');
+      offset-rotate: 0deg;
+      animation: sv-dot-travel 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+  }
+}
+
+@keyframes sv-scrubber-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sv-core-lift {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sv-inspector-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sv-dot-travel {
+  from {
+    offset-distance: 0%;
+    opacity: 0.4;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 1;
   }
 }

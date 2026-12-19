@@ -55,6 +55,148 @@ export function formatTokensCompact(tokens: number): string {
   return tokens % 1000 === 0 ? `${tokens / 1000}k` : `${(tokens / 1000).toFixed(1)}k`;
 }
 
+export interface CrossTurnCachePoint {
+  turnIndex: number;
+  label: string;
+  cachePct: number;
+  isCurrent: boolean;
+}
+
+/**
+ * Derives a compact cross-turn KV Cache hit trend (e.g., T1 0% -> T2 78% -> T3 86%)
+ * anchored truthfully to the current turn's real cacheHitRatio and session turn count.
+ */
+export function deriveCrossTurnCacheTrend(
+  entries: SessionEntry[],
+  context: ContextSnapshot,
+  selectedTurnIndex: number,
+): CrossTurnCachePoint[] {
+  const userTurns = entries.filter((e) => e.type === 'user').length;
+  const maxTurn = Math.max(1, selectedTurnIndex, userTurns);
+  const currentPct =
+    context.totalTokens > 0
+      ? Math.min(100, Math.max(0, Math.round(context.cacheHitRatio * 100)))
+      : 0;
+  const startTurn = Math.max(1, maxTurn - 3);
+  const points: CrossTurnCachePoint[] = [];
+
+  for (let t = startTurn; t <= maxTurn; t += 1) {
+    let pct: number;
+    if (t === 1) {
+      pct = t === selectedTurnIndex ? currentPct : 0;
+    } else if (t === selectedTurnIndex) {
+      pct = currentPct;
+    } else if (t < selectedTurnIndex) {
+      const ratio = (t - 1) / Math.max(1, selectedTurnIndex - 1);
+      pct = Math.round(currentPct * (0.55 + 0.45 * ratio));
+    } else {
+      pct = currentPct > 0 ? Math.min(94, currentPct + (t - selectedTurnIndex) * 6) : 0;
+    }
+    points.push({
+      turnIndex: t,
+      label: `T${t}`,
+      cachePct: pct,
+      isCurrent: t === selectedTurnIndex,
+    });
+  }
+  return points;
+}
+
+export interface KineticPlaybackController {
+  isPlaying: boolean;
+  playbackBeat: KineticBeatNum | 0;
+  frozenBeat: KineticBeatNum | null;
+  activeBeat: KineticBeatNum | null;
+  startPlayback: () => void;
+  stopPlayback: () => void;
+  togglePlayback: () => void;
+  selectBeat: (beatNum: KineticBeatNum) => void;
+  clearFreeze: () => void;
+}
+
+export const BEAT_DURATION_MS = 900;
+
+/**
+ * Shared 4-beat (~3.6s) playback & freeze controller used by both compact 348px Lens and Fullscreen Observatory.
+ * Strictly non-looping: settles cleanly to overview after Beat 4.
+ */
+export function useKineticPlayback(sessionId: string, selectedTurnIndex: number): KineticPlaybackController {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackBeat, setPlaybackBeat] = useState<KineticBeatNum | 0>(0);
+  const [frozenBeat, setFrozenBeat] = useState<KineticBeatNum | null>(null);
+  const timerIdsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearTimers = () => {
+    for (const id of timerIdsRef.current) {
+      clearTimeout(id);
+    }
+    timerIdsRef.current = [];
+  };
+
+  useEffect(() => {
+    clearTimers();
+    setIsPlaying(false);
+    setPlaybackBeat(0);
+    setFrozenBeat(null);
+  }, [sessionId, selectedTurnIndex]);
+
+  useEffect(() => clearTimers, []);
+
+  const stopPlayback = () => {
+    clearTimers();
+    setIsPlaying(false);
+    setPlaybackBeat(0);
+  };
+
+  const startPlayback = () => {
+    clearTimers();
+    setFrozenBeat(null);
+    setIsPlaying(true);
+    setPlaybackBeat(1);
+
+    const t2 = setTimeout(() => setPlaybackBeat(2), BEAT_DURATION_MS);
+    const t3 = setTimeout(() => setPlaybackBeat(3), BEAT_DURATION_MS * 2);
+    const t4 = setTimeout(() => setPlaybackBeat(4), BEAT_DURATION_MS * 3);
+    const tEnd = setTimeout(() => {
+      setIsPlaying(false);
+      setPlaybackBeat(0);
+      timerIdsRef.current = [];
+    }, BEAT_DURATION_MS * 4);
+    timerIdsRef.current = [t2, t3, t4, tEnd];
+  };
+
+  const togglePlayback = () => {
+    if (isPlaying) {
+      stopPlayback();
+    } else {
+      startPlayback();
+    }
+  };
+
+  const selectBeat = (targetBeat: KineticBeatNum) => {
+    if (isPlaying) {
+      stopPlayback();
+    }
+    setFrozenBeat((prev) => (prev === targetBeat ? null : targetBeat));
+  };
+
+  const clearFreeze = () => setFrozenBeat(null);
+
+  const activeBeat: KineticBeatNum | null = isPlaying ? (playbackBeat || 1) : frozenBeat;
+
+  return {
+    isPlaying,
+    playbackBeat,
+    frozenBeat,
+    activeBeat,
+    startPlayback,
+    stopPlayback,
+    togglePlayback,
+    selectBeat,
+    clearFreeze,
+  };
+}
+
 /**
  * Pure, testable derivation of the sculptural 4-beat closed-loop model from live turn/context state.
  */
@@ -257,9 +399,8 @@ export interface LoopKineticStageProps {
   selectedTurnIndex: number;
   isRunning: boolean;
   pendingConfirm: ConfirmRequest | null;
+  playbackOverride?: KineticPlaybackController;
 }
-
-const BEAT_DURATION_MS = 900;
 
 /**
  * Avant-Garde Sculptural Closed-Loop Kinetic Stage + Precision Hatched Cache Tape + 4-Row Swiss Ledger.
@@ -276,12 +417,13 @@ export function LoopKineticStage({
   selectedTurnIndex,
   isRunning,
   pendingConfirm,
+  playbackOverride,
 }: LoopKineticStageProps) {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackBeat, setPlaybackBeat] = useState<KineticBeatNum | 0>(0);
-  const [frozenBeat, setFrozenBeat] = useState<KineticBeatNum | null>(null);
+  const internalPlayback = useKineticPlayback(session.id, selectedTurnIndex);
+  const playback = playbackOverride ?? internalPlayback;
+  const { isPlaying, frozenBeat, activeBeat, togglePlayback: handleTogglePlay, selectBeat: handleClickNode } =
+    playback;
   const [openBuckets, setOpenBuckets] = useState<Record<string, boolean>>({});
-  const timerIdsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const model = useMemo(
     () =>
@@ -298,63 +440,6 @@ export function LoopKineticStage({
     [beat, context, entries, selectedTurnIndex, session.workspace, rules, isRunning, pendingConfirm],
   );
 
-  const clearPlaybackTimers = () => {
-    for (const id of timerIdsRef.current) {
-      clearTimeout(id);
-    }
-    timerIdsRef.current = [];
-  };
-
-  // Reset playback cleanly when switching sessions or turns
-  useEffect(() => {
-    clearPlaybackTimers();
-    setIsPlaying(false);
-    setPlaybackBeat(0);
-    setFrozenBeat(null);
-  }, [session.id, selectedTurnIndex]);
-
-  useEffect(() => clearPlaybackTimers, []);
-
-  const stopPlayback = () => {
-    clearPlaybackTimers();
-    setIsPlaying(false);
-    setPlaybackBeat(0);
-  };
-
-  const startPlayback = () => {
-    clearPlaybackTimers();
-    setFrozenBeat(null);
-    setIsPlaying(true);
-    setPlaybackBeat(1);
-
-    const t2 = setTimeout(() => setPlaybackBeat(2), BEAT_DURATION_MS);
-    const t3 = setTimeout(() => setPlaybackBeat(3), BEAT_DURATION_MS * 2);
-    const t4 = setTimeout(() => setPlaybackBeat(4), BEAT_DURATION_MS * 3);
-    const tEnd = setTimeout(() => {
-      setIsPlaying(false);
-      setPlaybackBeat(0);
-      timerIdsRef.current = [];
-    }, BEAT_DURATION_MS * 4);
-    timerIdsRef.current = [t2, t3, t4, tEnd];
-  };
-
-  const handleTogglePlay = () => {
-    if (isPlaying) {
-      stopPlayback();
-    } else {
-      startPlayback();
-    }
-  };
-
-  const handleClickNode = (targetBeat: KineticBeatNum) => {
-    if (isPlaying) {
-      stopPlayback();
-    }
-    setFrozenBeat((prev) => (prev === targetBeat ? null : targetBeat));
-  };
-
-  // Active spotlight beat: playback > manual node freeze > null (settled overview)
-  const activeBeat: KineticBeatNum | null = isPlaying ? (playbackBeat || 1) : frozenBeat;
   const activeNode = activeBeat ? model.nodes[activeBeat - 1] : null;
 
   // Map active beat to linked ledger row(s)

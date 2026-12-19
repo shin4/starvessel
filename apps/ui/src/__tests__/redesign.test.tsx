@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { LoopKineticStage, deriveKineticLoopModel } from '../components/LoopKineticStage';
+import { extractContextFilePath } from '../components/FullscreenLensBody';
+import { LoopKineticStage, deriveCrossTurnCacheTrend, deriveKineticLoopModel } from '../components/LoopKineticStage';
 import { LuminousLens } from '../components/LuminousLens';
 import { RememberPrinciplePopover } from '../components/RememberPrinciplePopover';
 import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
@@ -288,6 +289,110 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     );
     expect(screen.getByTestId('lens-cache-chip')).toHaveTextContent('78% 命中缓存');
     expect(screen.getByTestId('tape-cached-seg')).toBeInTheDocument();
+  });
+
+  it('derives cross-turn cache trend and renders Fullscreen Observatory + 5-slot Kanban', () => {
+    const trend = deriveCrossTurnCacheTrend(
+      [
+        { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: 't1' },
+        { id: 'u2', parent: 'u1', ts: 2, type: 'user', turn_index: 2, text: 't2' },
+        { id: 'u3', parent: 'u2', ts: 3, type: 'user', turn_index: 3, text: 't3' },
+      ],
+      WORKSPACE_CONTEXT,
+      2,
+    );
+    expect(trend).toHaveLength(3);
+    expect(trend[0].cachePct).toBe(0);
+    expect(trend[1].cachePct).toBe(78);
+    expect(trend[1].isCurrent).toBe(true);
+
+    const onSaveRule = vi.fn();
+    const { rerender } = render(
+      <LuminousLens
+        session={BASE_SESSION}
+        entries={[
+          { id: 'e_notes_1', parent: null, ts: 1, type: 'notes', items: ['不引入新 crate'] },
+          { id: 'u1', parent: 'e_notes_1', ts: 2, type: 'user', turn_index: 1, text: 't1' },
+          { id: 'a1', parent: 'u1', ts: 3, type: 'assistant', turn_index: 1, text: 'ok' },
+          { id: 'e_notes_2', parent: 'a1', ts: 4, type: 'notes', items: ['不引入新 crate', '保持错误码兼容'] },
+        ]}
+        beat={BASE_BEAT}
+        context={WORKSPACE_CONTEXT}
+        rules={[
+          {
+            id: 'r1',
+            name: 'Rust 修改跑 check',
+            slot: 'before_stop',
+            scope: 'global',
+            enabled: true,
+            actionKind: 'run',
+            description: 'cargo check',
+            argv: ['cargo', 'check', '--quiet'],
+          },
+        ]}
+        selectedTurnIndex={2}
+        expanded={true}
+        activeTab="context"
+        onChangeTab={vi.fn()}
+        onToggleExpand={vi.fn()}
+        onSelectTurn={vi.fn()}
+        onClose={vi.fn()}
+        onRevealJsonl={vi.fn()}
+        onForkCurrent={vi.fn()}
+        onJumpToEntry={vi.fn()}
+        onSaveRule={onSaveRule}
+      />,
+    );
+
+    expect(screen.getByTestId('fs-context-observatory')).toBeInTheDocument();
+    expect(screen.getByTestId('fs-scrubber')).toBeInTheDocument();
+    expect(screen.getByTestId('cross-turn-cache-trend')).toBeInTheDocument();
+
+    // Clicking bucket 02 switches right live inspector to 「让 AI 记住」 cache placement perspective
+    fireEvent.click(screen.getByTestId('fs-bucket-rules_and_notes'));
+    const inspector = screen.getByTestId('fs-live-inspector');
+    expect(inspector).toHaveAttribute('data-inspecting', 'rules_and_notes');
+    expect(inspector).toHaveTextContent('第 1 轮冻结前缀');
+    expect(inspector).toHaveTextContent('尾部锚定追加');
+
+    // Switch to Tab 3 Fullscreen 5-slot Kanban and add a static argv rule in after_tool
+    rerender(
+      <LuminousLens
+        session={BASE_SESSION}
+        entries={[]}
+        beat={BASE_BEAT}
+        context={WORKSPACE_CONTEXT}
+        rules={[]}
+        selectedTurnIndex={2}
+        expanded={true}
+        activeTab="rules"
+        onChangeTab={vi.fn()}
+        onToggleExpand={vi.fn()}
+        onSelectTurn={vi.fn()}
+        onClose={vi.fn()}
+        onRevealJsonl={vi.fn()}
+        onForkCurrent={vi.fn()}
+        onJumpToEntry={vi.fn()}
+        onSaveRule={onSaveRule}
+      />,
+    );
+
+    expect(screen.getByTestId('fs-rules-kanban')).toBeInTheDocument();
+    expect(screen.getByTestId('kanban-slot-before_prompt')).toBeInTheDocument();
+    expect(screen.getByTestId('kanban-slot-before_stop')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('kanban-add-rule-before_stop'));
+    fireEvent.change(screen.getByTestId('rule-name-input'), { target: { value: '交付前跑 fmt' } });
+    fireEvent.click(screen.getByTestId('save-rule-submit'));
+    expect(onSaveRule).toHaveBeenCalledWith(expect.objectContaining({ name: '交付前跑 fmt', slot: 'before_stop' }));
+  });
+
+  it('extracts relative file paths even when prefixed with read/edit/write tool verbs', () => {
+    expect(extractContextFilePath('read src/auth.rs (214L)')).toBe('src/auth.rs');
+    expect(extractContextFilePath('edit src\\auth.rs (+42 -18)')).toBe('src\\auth.rs');
+    expect(extractContextFilePath('write apps/ui/src/App.tsx')).toBe('apps/ui/src/App.tsx');
+    expect(extractContextFilePath('src/auth.rs (214 行 · +1.9k)')).toBe('src/auth.rs');
+    expect(extractContextFilePath('cargo check --quiet (exit 0 · 1.2s)')).toBeNull();
   });
 });
 

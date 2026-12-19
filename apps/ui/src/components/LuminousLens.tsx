@@ -3,8 +3,12 @@ import {
   Cog,
   ExternalLink,
   GitBranch,
+  Maximize2,
   MessageSquare,
+  Minimize2,
+  Play,
   Plus,
+  Square,
   X,
 } from 'lucide-react';
 import type {
@@ -18,7 +22,8 @@ import type {
   SessionSummary,
 } from '../core/client';
 import { computeTurnNumbers } from '../core/stream-reducer';
-import { LoopKineticStage } from './LoopKineticStage';
+import { FullscreenLensBody, type BranchNodeItem } from './FullscreenLensBody';
+import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
 
 export type LensTab = 'context' | 'branches' | 'rules';
 
@@ -31,11 +36,17 @@ export interface LuminousLensProps {
   selectedTurnIndex: number;
   isRunning?: boolean;
   pendingConfirm?: ConfirmRequest | null;
+  expanded?: boolean;
+  macOverlay?: boolean;
   activeTab: LensTab;
   onChangeTab: (tab: LensTab) => void;
+  onToggleExpand?: () => void;
+  onSelectTurn?: (turnIndex: number) => void;
   onClose: () => void;
   onRevealJsonl: () => void;
+  onRevealPath?: (path: string) => void;
   onForkCurrent: () => void;
+  onForkFromEntry?: (entryId: string) => void;
   onJumpToEntry: (entry: SessionEntry) => void;
   onSaveRule: (rule: Rule) => void;
 }
@@ -72,14 +83,7 @@ const ALLOWED_ACTIONS_BY_SLOT: Record<RuleSlot, { value: RuleActionKind; label: 
   ],
 };
 
-interface BranchNode {
-  entry: SessionEntry;
-  turnNumber: number;
-  depth: number;
-  isForkChild: boolean;
-}
-
-function buildBranchTree(entries: SessionEntry[]): BranchNode[] {
+function buildBranchTree(entries: SessionEntry[]): BranchNodeItem[] {
   const turnNumbers = computeTurnNumbers(entries);
   const relevant = entries.filter(
     (e) => e.type === 'user' || (e.type === 'notes' && Boolean(e.branch_label)),
@@ -107,11 +111,17 @@ export function LuminousLens({
   selectedTurnIndex,
   isRunning = false,
   pendingConfirm = null,
+  expanded = false,
+  macOverlay = false,
   activeTab,
   onChangeTab,
+  onToggleExpand,
+  onSelectTurn,
   onClose,
   onRevealJsonl,
+  onRevealPath,
   onForkCurrent,
+  onForkFromEntry,
   onJumpToEntry,
   onSaveRule,
 }: LuminousLensProps) {
@@ -123,7 +133,16 @@ export function LuminousLens({
   const [ruleArgvText, setRuleArgvText] = useState('cargo check --quiet');
   const [ruleError, setRuleError] = useState<string | null>(null);
 
+  const playback = useKineticPlayback(session.id, selectedTurnIndex);
   const branchNodes = useMemo(() => buildBranchTree(entries), [entries]);
+  const totalTurns = useMemo(
+    () => Math.max(1, selectedTurnIndex, entries.filter((e) => e.type === 'user').length),
+    [entries, selectedTurnIndex],
+  );
+  const turnIndices = useMemo(
+    () => Array.from({ length: totalTurns }, (_, idx) => idx + 1).slice(-5),
+    [totalTurns],
+  );
 
   const handleSlotChange = (nextSlot: RuleSlot) => {
     setRuleSlot(nextSlot);
@@ -174,17 +193,202 @@ export function LuminousLens({
     setCreatingRule(false);
   };
 
+  /* ================= FULLSCREEN OBSERVATORY MODE ================= */
+  if (expanded) {
+    return (
+      <section
+        aria-label="明窗全窗口全景模式"
+        data-testid="luminous-lens-panel"
+        data-expanded="true"
+        className="sv-lens-shell flex flex-col min-h-0 min-w-0"
+        style={{ backgroundColor: 'var(--sv-bg)' }}
+      >
+        {/* Fullscreen 48px TopBar with macOS Overlay traffic-light clearance & drag region */}
+        <header
+          data-tauri-drag-region
+          className="h-12 shrink-0 pr-5 border-b grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3"
+          style={{
+            backgroundColor: 'var(--sv-stage)',
+            borderColor: 'var(--sv-border)',
+            paddingInlineStart: macOverlay ? '84px' : '18px',
+          }}
+        >
+          {/* Left: Crumb + Cross-Turn Switcher */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2 text-[13px] min-w-0" style={{ color: 'var(--sv-ink-muted)' }}>
+              <span
+                className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] sv-mono text-[10px] shrink-0"
+                style={{ backgroundColor: 'var(--sv-ink)', color: 'var(--sv-bg)', fontWeight: 600 }}
+                aria-hidden="true"
+              >
+                ◎
+              </span>
+              <strong className="shrink-0" style={{ color: 'var(--sv-ink)' }}>
+                明窗全景
+              </strong>
+              <span aria-hidden="true">/</span>
+              <span className="truncate">{session.title}</span>
+            </div>
+
+            {onSelectTurn && (
+              <div
+                data-testid="fs-turn-nav"
+                role="group"
+                aria-label="切换轮次"
+                className="inline-flex items-center rounded-[3px] border overflow-hidden sv-mono shrink-0"
+                style={{ borderColor: 'var(--sv-border-strong)', backgroundColor: 'var(--sv-bg)' }}
+              >
+                {turnIndices.map((t) => {
+                  const active = t === selectedTurnIndex;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      data-testid={`fs-turn-btn-${t}`}
+                      aria-pressed={active}
+                      onClick={() => onSelectTurn(t)}
+                      className="px-2.5 py-0.5 text-[11.5px] border-0 border-r last:border-r-0 cursor-pointer sv-tabular"
+                      style={{
+                        borderColor: 'var(--sv-border)',
+                        backgroundColor: active ? 'var(--sv-ink)' : 'transparent',
+                        color: active ? 'var(--sv-bg)' : 'var(--sv-ink-muted)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      T{String(t).padStart(2, '0')}
+                      {active ? ' ●' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Center: Swiss Underline Tabs */}
+          <div role="tablist" aria-label="明窗全景视图" className="flex items-center gap-6 h-12">
+            {(
+              [
+                { id: 'context', label: '循环与上下文', badge: null },
+                { id: 'branches', label: '思路分支', badge: `${branchNodes.length}` },
+                { id: 'rules', label: '规则轨道', badge: '5 槽' },
+              ] as const
+            ).map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  data-testid={`lens-tab-${item.id}`}
+                  aria-selected={active}
+                  onClick={() => onChangeTab(item.id)}
+                  className="sv-swiss-tab gap-1.5"
+                >
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <span
+                      className="sv-mono text-[10px] px-1.5 py-0.5 rounded-[2px]"
+                      style={{ backgroundColor: 'var(--sv-hover)', color: 'var(--sv-ink-muted)' }}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right: Play/Stop Capsule + Collapse to Sidebar + Close */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {activeTab === 'context' && (
+              <button
+                type="button"
+                data-testid="kinetic-play-btn"
+                data-playing={playback.isPlaying ? 'true' : 'false'}
+                className="sv-play-pill"
+                onClick={playback.togglePlayback}
+              >
+                {playback.isPlaying ? (
+                  <>
+                    <Square size={10} fill="currentColor" aria-hidden="true" />
+                    <span>停止演示 · {playback.activeBeat}/4</span>
+                  </>
+                ) : (
+                  <>
+                    <Play size={10} fill="currentColor" aria-hidden="true" />
+                    <span>演示本轮</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {onToggleExpand && (
+              <button
+                type="button"
+                data-testid="lens-collapse-btn"
+                className="sv-btn text-xs sv-mono"
+                style={{ fontWeight: 600 }}
+                onClick={onToggleExpand}
+                title="收起为 348px 侧栏 (Esc / ⌘⇧.)"
+              >
+                <Minimize2 size={12} aria-hidden="true" />
+                收起侧栏
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="sv-btn sv-btn-icon"
+              aria-label="关闭明窗透视"
+              title="关闭明窗透视 (⌘.)"
+              onClick={onClose}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        <FullscreenLensBody
+          activeTab={activeTab}
+          session={session}
+          entries={entries}
+          beat={beat}
+          context={context}
+          rules={rules}
+          selectedTurnIndex={selectedTurnIndex}
+          isRunning={isRunning}
+          pendingConfirm={pendingConfirm}
+          playback={playback}
+          branchNodes={branchNodes}
+          onSelectTurn={(t) => onSelectTurn?.(t)}
+          onRevealJsonl={onRevealJsonl}
+          onRevealPath={(p) => onRevealPath?.(p)}
+          onForkCurrent={onForkCurrent}
+          onForkFromEntry={(id) => (onForkFromEntry ? onForkFromEntry(id) : onForkCurrent())}
+          onJumpToEntry={(entry) => {
+            onToggleExpand?.();
+            onJumpToEntry(entry);
+          }}
+          onSaveRule={onSaveRule}
+          allowedActionsBySlot={ALLOWED_ACTIONS_BY_SLOT}
+        />
+      </section>
+    );
+  }
+
+  /* ================= COMPACT 348PX SIDEBAR MODE ================= */
   return (
     <aside
       aria-label="明窗透视面板"
       data-testid="luminous-lens-panel"
-      className="flex flex-col min-h-0 border-l"
+      data-expanded="false"
+      className="sv-lens-shell flex flex-col min-h-0 border-l"
       style={{
         backgroundColor: 'var(--sv-stage)',
         borderColor: 'var(--sv-border)',
       }}
     >
-      {/* Swiss Hairline Underline Tabs + Close Button */}
+      {/* Swiss Hairline Underline Tabs + Expand Fullscreen (⤢) + Close Button */}
       <div
         className="h-12 shrink-0 px-[18px] border-b flex items-center justify-between gap-2"
         style={{ borderColor: 'var(--sv-border)' }}
@@ -214,14 +418,28 @@ export function LuminousLens({
           })}
         </div>
 
-        <button
-          type="button"
-          className="sv-btn sv-btn-ghost sv-btn-icon"
-          aria-label="关闭明窗透视"
-          onClick={onClose}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {onToggleExpand && (
+            <button
+              type="button"
+              data-testid="lens-expand-btn"
+              className="sv-btn sv-btn-ghost sv-btn-icon"
+              aria-label="展开明窗全景 (⌘⇧.)"
+              title="展开全窗口 (⌘⇧.)"
+              onClick={onToggleExpand}
+            >
+              <Maximize2 size={13} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="sv-btn sv-btn-ghost sv-btn-icon"
+            aria-label="关闭明窗透视"
+            onClick={onClose}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* Transparent Stage Body (Zero Nested Cards on Context Tab) */}
@@ -236,6 +454,7 @@ export function LuminousLens({
             selectedTurnIndex={selectedTurnIndex}
             isRunning={isRunning}
             pendingConfirm={pendingConfirm}
+            playbackOverride={playback}
           />
         )}
 
