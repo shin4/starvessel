@@ -203,7 +203,7 @@ kbd,
 
 .sv-desk-columns {
   display: grid;
-  grid-template-columns: var(--sv-rail-w, 240px) minmax(0, 1fr) var(--sv-lens-w, 0px);
+  grid-template-columns: var(--sv-rail-w, 224px) minmax(0, 1fr) var(--sv-lens-w, 0px);
   min-block-size: 0;
   min-inline-size: 0;
 }
@@ -218,7 +218,7 @@ kbd,
 }
 
 .sv-desk-columns[data-lens-open="true"] {
-  --sv-lens-w: 344px;
+  --sv-lens-w: 316px;
 }
 
 /* Crisp 4px document/diff/tool cards */
@@ -375,6 +375,22 @@ dialog.sv-dialog::backdrop {
   color: var(--sv-ink);
 }
 
+.sv-btn-icon {
+  inline-size: 28px;
+  block-size: 28px;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  padding: 0;
+}
+
+.sv-btn-icon-md {
+  inline-size: 32px;
+  block-size: 32px;
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+}
+
 .sv-btn-amber {
   background-color: var(--sv-amber);
   border-color: var(--sv-amber);
@@ -397,4 +413,214 @@ dialog.sv-dialog::backdrop {
   filter: brightness(0.95);
   background-color: var(--sv-amber);
   border-color: var(--sv-amber);
+}
+
+.sv-btn-ink {
+  background-color: var(--sv-ink);
+  border-color: var(--sv-ink);
+  color: var(--sv-bg);
+  font-weight: var(--sv-weight-semibold);
+}
+
+.sv-btn-ink:hover:not(:disabled) {
+  opacity: 0.9;
+  background-color: var(--sv-ink);
+  border-color: var(--sv-ink);
+}
+
+/* =========================================================================
+ * Scroll-Position-Aware Stream & Floating "Back to Latest" Capsule
+ * ========================================================================= */
+@supports (container-type: scroll-state) {
+  .sv-turn-scroller {
+    container-type: scroll-state;
+  }
+}
+
+.sv-scroll-pill-wrap {
+  position: absolute;
+  inset-block-end: 14px;
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.sv-scroll-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 30px;
+  padding-inline: 13px;
+  padding-block: 4px;
+  border-radius: var(--sv-radius-pill);
+  background-color: var(--sv-card);
+  border: 1px solid var(--sv-border-strong);
+  box-shadow: var(--sv-shadow-float);
+  color: var(--sv-ink);
+  font-family: var(--sv-font-sans);
+  font-size: 0.75rem;
+  font-weight: var(--sv-weight-semibold);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.sv-scroll-pill:hover {
+  background-color: var(--sv-hover);
+}
+
+/* =========================================================================
+ * Native Popovers & Toggletips (Viewport-Aware CSS Anchor Positioning + Fallback)
+ * Per modern-web-guidance: NEVER set `inset: auto` outside `@supports (position-area)`.
+ * ========================================================================= */
+.sv-trust-trigger {
+  anchor-name: --sv-trust-trigger;
+}
+
+.sv-help-trigger {
+  anchor-name: --sv-help-trigger;
+}
+
+.sv-popover {
+  padding: 10px 12px;
+  inline-size: min(264px, calc(100vw - 24px));
+  border-radius: var(--sv-radius-control);
+  border: 1px solid var(--sv-border-strong);
+  background-color: var(--sv-card);
+  color: var(--sv-ink);
+  box-shadow: var(--sv-shadow-float);
+}
+
+.sv-popover:not(:popover-open),
+.sv-toggletip:not(:popover-open) {
+  display: none;
+}
+
+.sv-toggletip {
+  padding: 6px 10px;
+  max-inline-size: min(360px, calc(100vw - 32px));
+  border-radius: 6px;
+  border: 1px solid var(--sv-border-strong);
+  background-color: var(--sv-ink);
+  color: var(--sv-bg);
+  box-shadow: var(--sv-shadow-float);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+@supports not (position-area: block-start) {
+  #sv-trust-popover {
+    position: fixed;
+    inset: auto auto 54px 12px;
+    margin: 0;
+  }
+
+  #sv-composer-help {
+    position: fixed;
+    inset: auto auto 72px 50%;
+    transform: translateX(-50%);
+    margin: 0;
+  }
+}
+
+@supports (position-area: block-start) {
+  #sv-trust-popover {
+    position: fixed;
+    position-anchor: --sv-trust-trigger;
+    inset: auto;
+    margin: 0;
+    margin-block-end: 8px;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  #sv-composer-help {
+    position: fixed;
+    position-anchor: --sv-help-trigger;
+    inset: auto;
+    margin: 0;
+    margin-block-end: 8px;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+/* =========================================================================
+ * Right Panel Vertical 4-Step Loop Pipeline
+ * ========================================================================= */
+.sv-pipeline-card {
+  background-color: var(--sv-card);
+  border: 1px solid var(--sv-border);
+  border-radius: var(--sv-radius-control);
+  box-shadow: var(--sv-shadow-card);
+  padding: 12px 13px;
+}
+
+.sv-pipeline-step {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: start;
+  position: relative;
+  padding-block-end: 12px;
+}
+
+.sv-pipeline-step:last-child {
+  padding-block-end: 0;
+}
+
+.sv-pipeline-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-start: 18px;
+  inset-block-end: 2px;
+  inline-size: 1.5px;
+  background-color: var(--sv-border);
+}
+
+.sv-pipeline-step[data-status="done"]:not(:last-child)::before {
+  background-color: var(--sv-ok);
+  opacity: 0.4;
+}
+
+.sv-pipeline-step[data-status="active"]:not(:last-child)::before,
+.sv-pipeline-step[data-status="tool"]:not(:last-child)::before {
+  background-color: var(--sv-amber);
+  opacity: 0.45;
+}
+
+.sv-pipeline-dot {
+  inline-size: 17px;
+  block-size: 17px;
+  border-radius: var(--sv-radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: var(--sv-weight-semibold);
+  margin-block-start: 1px;
+  position: relative;
+  z-index: 1;
+}
+
+.sv-pipeline-dot[data-status="done"] {
+  background-color: var(--sv-ok-wash);
+  color: var(--sv-ok);
+  border: 1.5px solid var(--sv-ok);
+}
+
+.sv-pipeline-dot[data-status="active"],
+.sv-pipeline-dot[data-status="tool"] {
+  background-color: var(--sv-amber-wash);
+  color: var(--sv-amber-ink);
+  border: 1.5px solid var(--sv-amber);
+}
+
+.sv-pipeline-dot[data-status="muted"] {
+  background-color: var(--sv-surface);
+  color: var(--sv-ink-subtle);
+  border: 1.5px solid var(--sv-border);
 }

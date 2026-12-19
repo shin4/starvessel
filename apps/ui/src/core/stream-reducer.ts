@@ -284,3 +284,62 @@ export function applyStreamDelta(
       return { entries: prev, activeStreamId: null };
   }
 }
+
+export const SCROLL_PIN_THRESHOLD_PX = 48;
+
+/**
+ * Returns true when the scroll viewport is within `threshold` px of the bottom edge.
+ * Used by TurnStream auto-follow scroll to pause automatically when the user scrolls up.
+ */
+export function isNearBottom(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+  threshold: number = SCROLL_PIN_THRESHOLD_PX,
+): boolean {
+  if (scrollHeight <= clientHeight) return true;
+  return scrollHeight - scrollTop - clientHeight <= threshold;
+}
+
+/**
+ * Pure transition helper for TurnStream auto-follow scroll.
+ * Only genuine upward scroll intent (`scrollTop < prevScrollTop`) unpins auto-follow when
+ * outside the bottom threshold; downward growth or queued async `scroll` events from
+ * `ResizeObserver` auto-scrolling never falsely unpin when tall tables/code blocks expand >48px.
+ */
+export function shouldUnpinAutoFollow(params: {
+  scrollTop: number;
+  prevScrollTop: number;
+  clientHeight: number;
+  scrollHeight: number;
+  isProgrammaticScroll: boolean;
+  threshold?: number;
+}): 'pin' | 'unpin' | 'keep' {
+  if (isNearBottom(params.scrollTop, params.clientHeight, params.scrollHeight, params.threshold)) {
+    return 'pin';
+  }
+  if (!params.isProgrammaticScroll && params.scrollTop < params.prevScrollTop) {
+    return 'unpin';
+  }
+  return 'keep';
+}
+
+/**
+ * Formats a unix timestamp (seconds) into a quiet compact Chinese/HH:MM timestamp for the session list.
+ */
+export function formatSessionTime(updatedAtSec: number, nowMs: number = Date.now()): string {
+  if (!updatedAtSec || updatedAtSec <= 0) return '';
+  const diffSec = Math.max(0, Math.floor(nowMs / 1000) - updatedAtSec);
+  if (diffSec < 90) return '刚刚';
+  if (diffSec < 3600) return `${Math.max(1, Math.floor(diffSec / 60))} 分钟前`;
+  const d = new Date(updatedAtSec * 1000);
+  const now = new Date(nowMs);
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}

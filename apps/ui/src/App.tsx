@@ -24,6 +24,7 @@ import {
   type DeskError,
 } from './core/stream-reducer';
 import { useFpsMeter } from './hooks/useFpsMeter';
+import { useHintPopoverFallback } from './hooks/useHintPopoverFallback';
 import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
 import { CommandPalette } from './components/CommandPalette';
@@ -69,8 +70,14 @@ export function App({ clientOverride }: AppProps) {
   const fixture = useMemo(() => asFixtureClient(client), [client]);
   const macOverlay = useMemo(() => isMacDesktopOverlay(), []);
 
-  const { preference: themePreference, resolved: resolvedTheme, setPreference: setTheme, toggleTheme } =
-    useTheme();
+  useHintPopoverFallback();
+
+  const {
+    preference: themePreference,
+    resolved: resolvedTheme,
+    setPreference: setTheme,
+    toggleTheme,
+  } = useTheme();
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -98,6 +105,8 @@ export function App({ clientOverride }: AppProps) {
   const [diffChange, setDiffChange] = useState<FileChangeItem | null>(null);
   const [draft, setDraft] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [scrollToBottomSignal, setScrollToBottomSignal] = useState(0);
+  const [openNotesSignal, setOpenNotesSignal] = useState(0);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastEscRef = useRef<number>(0);
@@ -303,6 +312,7 @@ export function App({ clientOverride }: AppProps) {
     if (!trimmed || !activeSessionId) return;
     setDraft('');
     setDeskError(null);
+    setScrollToBottomSignal((v) => v + 1);
     if (isRunning) {
       void client
         .steer(activeSessionId, trimmed)
@@ -643,20 +653,15 @@ export function App({ clientOverride }: AppProps) {
           trustScope={trustScope}
           onChangeTrustScope={setTrustScope}
           onChangeTrustMode={(m, sc) => void handleChangeTrustMode(m, sc)}
-          themePreference={themePreference}
           resolvedTheme={resolvedTheme}
-          onSetTheme={setTheme}
-          spikeOpen={spikeOpen}
-          onToggleSpike={() => setSpikeOpen((v) => !v)}
+          onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
           onOpenSettings={() => setSettingsOpen(true)}
-          runtimeMode={client.mode}
           macOverlay={macOverlay}
         />
 
         <main className="flex flex-col min-w-0 min-h-0" aria-label="主工作区">
           <TopBar
             session={activeSession}
-            beat={beat}
             context={context}
             lensOpen={lensOpen}
             onToggleLens={() => setLensOpen((v) => !v)}
@@ -717,11 +722,15 @@ export function App({ clientOverride }: AppProps) {
             />
           ) : (
             <TurnStream
+              sessionId={activeSession.id}
               entries={entries}
               sessionJsonlPath={activeSession.jsonlPath}
               streamingEntryId={streamingEntryId}
+              isRunning={isRunning}
               selectedTurnIndex={selectedTurnIndex}
               lastUndoReport={lastUndoReport}
+              scrollToBottomSignal={scrollToBottomSignal}
+              openNotesSignal={openNotesSignal}
               onDismissUndoReport={() => setLastUndoReport(null)}
               onSelectTurn={setSelectedTurnIndex}
               onForkFromEntry={(id) => void handleForkFromEntry(id)}
@@ -740,6 +749,7 @@ export function App({ clientOverride }: AppProps) {
             draft={draft}
             onDraftChange={setDraft}
             isRunning={isRunning}
+            hasMessages={entries.some((e) => e.type === 'user')}
             disabled={!hasSessions}
             workspace={activeSession.workspace}
             trustMode={activeSession.trustMode}
@@ -765,6 +775,7 @@ export function App({ clientOverride }: AppProps) {
             onOpenSettings={() => setSettingsOpen(true)}
             onRetryRefresh={() => void refreshSessionsAndRules()}
             onPickWorkspace={() => void handleCreateSession(true)}
+            onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
           />
         </main>
 
@@ -776,6 +787,8 @@ export function App({ clientOverride }: AppProps) {
             context={context}
             rules={rules}
             selectedTurnIndex={selectedTurnIndex}
+            isRunning={isRunning}
+            pendingConfirm={pendingConfirm}
             activeTab={lensTab}
             onChangeTab={setLensTab}
             onClose={() => setLensOpen(false)}

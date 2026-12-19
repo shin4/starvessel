@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
-  test('renders Warm Paper & Warm Obsidian themes with zero dark-mode shadows and proper typography', async ({
+  test('renders Warm Paper & Warm Obsidian themes via compact cycle button with zero dark-mode shadows and proper typography', async ({
     page,
   }) => {
     await page.goto('/');
@@ -14,14 +14,9 @@ test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
     const contentEditableCount = await page.locator('[contenteditable="true"]').count();
     expect(contentEditableCount).toBe(0);
 
-    // Switch to Warm Paper (light)
-    await page.getByTestId('theme-btn-light').click();
-    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
-    const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(lightBg).toBe('rgb(250, 249, 247)'); // #FAF9F7
-
-    // Switch to Warm Obsidian (dark)
-    await page.getByTestId('theme-btn-dark').click();
+    // Cycle theme from default system -> Warm Obsidian (dark), then -> Warm Paper (light)
+    const themeBtn = page.getByTestId('theme-cycle-btn');
+    await themeBtn.click();
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
     const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(darkBg).toBe('rgb(18, 19, 22)'); // #121316
@@ -31,6 +26,16 @@ test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
       getComputedStyle(document.documentElement).getPropertyValue('--sv-shadow-card').trim(),
     );
     expect(darkShadow).toBe('none');
+    const darkFloatShadow = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--sv-shadow-float').trim(),
+    );
+    expect(darkFloatShadow).toBe('none');
+
+    // Cycle again -> Warm Paper (light)
+    await themeBtn.click();
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+    const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(lightBg).toBe('rgb(250, 249, 247)'); // #FAF9F7
 
     // Monospace stack must never end with bare `monospace`
     const monoFont = await page.evaluate(() =>
@@ -93,11 +98,52 @@ test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
     await expect(assetCards.nth(1)).toContainText('越界已拦截');
   });
 
-  test('streams 200 tok/s markdown smoothly with incremental blocks', async ({ page }) => {
+  test('streams 200 tok/s markdown with smart auto-follow scroll and pauses cleanly when user scrolls up', async ({
+    page,
+  }) => {
     await page.goto('/?spike=1');
-    await page.getByTestId('start-stress-btn').click();
+    const scroller = page.getByTestId('turn-stream-scroller');
 
+    // Start 200 tok/s stream stress — scroller should follow content to bottom
+    await page.getByTestId('start-stress-btn').click();
     await expect(page.getByText('流式渲染压力验证')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('fps-readout')).toBeVisible();
+
+    // Wait briefly so streamed markdown overflows the scroller
+    await expect
+      .poll(
+        () => scroller.evaluate((el) => el.scrollHeight - el.clientHeight),
+        { timeout: 5000 },
+      )
+      .toBeGreaterThan(120);
+
+    // Auto-follow should keep us near bottom while pinned
+    const distBeforeManualScroll = await scroller.evaluate(
+      (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+    );
+    expect(distBeforeManualScroll).toBeLessThanOrEqual(64);
+
+    // Manually scroll to top -> pauses auto-follow & reveals floating "回到最新" pill
+    await scroller.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    const scrollPill = page.getByTestId('scroll-to-bottom-btn');
+    await expect(scrollPill).toBeVisible();
+    await expect(scrollPill).toContainText('回到最新');
+
+    // Verify auto-follow does NOT yank the user back down while reading history
+    await page.waitForTimeout(250);
+    const stayedUp = await scroller.evaluate((el) => el.scrollTop);
+    expect(stayedUp).toBeLessThan(80);
+
+    // Clicking floating pill scrolls back to bottom and hides the pill
+    await scrollPill.click();
+    await expect(scrollPill).not.toBeVisible({ timeout: 3000 });
+    await expect
+      .poll(
+        () => scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+        { timeout: 3000 },
+      )
+      .toBeLessThanOrEqual(64);
   });
 });

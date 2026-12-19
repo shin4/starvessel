@@ -1,14 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, CornerDownLeft, KeyRound, Pencil, RefreshCw, ShieldAlert, Square, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CompositionEvent, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  AlertCircle,
+  CornerDownLeft,
+  FolderOpen,
+  HelpCircle,
+  KeyRound,
+  Pencil,
+  Pin,
+  RefreshCw,
+  ShieldAlert,
+  Square,
+  X,
+} from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
 import type { DeskError } from '../core/stream-reducer';
 import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
-import type { CompositionEvent, KeyboardEvent } from 'react';
 
 export interface ComposerProps {
   draft: string;
   onDraftChange: (value: string) => void;
   isRunning: boolean;
+  hasMessages?: boolean;
   disabled?: boolean;
   workspace: string | null;
   trustMode: TrustMode;
@@ -30,18 +42,22 @@ export interface ComposerProps {
   onOpenSettings?: () => void;
   onRetryRefresh?: () => void;
   onPickWorkspace: () => void;
+  onOpenNotes?: () => void;
 }
 
 /**
  * Native <textarea> composer (NEVER contenteditable) with CJK IME-safe confirmation bar downgrade.
  *
- * When `isComposing` is true and a `ConfirmRequest` is active, the confirmation card
- * automatically downgrades to a non-focus-stealing 40px warm amber bar above the textarea.
+ * - When `isComposing` is true and a `ConfirmRequest` is active, the confirmation card
+ *   automatically downgrades to a non-focus-stealing 40px warm amber bar above the textarea.
+ * - Keyboard shortcut reference lives inside a declarative `popover="hint"` toggletip (`?`).
+ * - `排队` (FollowUp) appears only while a run is active so idle state stays quiet and airy.
  */
 export function Composer({
   draft,
   onDraftChange,
   isRunning,
+  hasMessages = true,
   disabled = false,
   workspace,
   trustMode,
@@ -62,11 +78,26 @@ export function Composer({
   onOpenSettings,
   onRetryRefresh,
   onPickWorkspace,
+  onOpenNotes,
 }: ComposerProps) {
   const [editingArgs, setEditingArgs] = useState(false);
   const [editedArgsJson, setEditedArgsJson] = useState('');
   const [skipping, setSkipping] = useState(false);
   const [skipReason, setSkipReason] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync aria-expanded for `?` shortcut toggletip
+  useEffect(() => {
+    const el = helpPopoverRef.current;
+    if (!el) return;
+    const onToggle = (ev: Event) => {
+      const te = ev as ToggleEvent;
+      setHelpOpen(te.newState === 'open');
+    };
+    el.addEventListener('toggle', onToggle);
+    return () => el.removeEventListener('toggle', onToggle);
+  }, []);
 
   // Reset inline confirm forms when active confirmation request changes
   useEffect(() => {
@@ -75,7 +106,7 @@ export function Composer({
     setSkipReason('');
   }, [pendingConfirm?.id]);
 
-  // Match `crates/sv-daemon/src/executor.rs:453`: rule & peer confirms disallow EditAndApprove
+  // Match `crates/sv-daemon/src/executor.rs`: rule & peer confirms disallow EditAndApprove
   const canEditArgs =
     pendingConfirm !== null &&
     pendingConfirm.toolName !== 'rule' &&
@@ -116,13 +147,16 @@ export function Composer({
     }
   };
 
+  const placeholderText = isRunning
+    ? '运行中按 Enter 即时插话，⌘Enter 排队续做…'
+    : hasMessages
+      ? '继续追问，或按 Enter 在运行中插话…'
+      : '输入想法，或拖入文件…';
+
   return (
     <div
-      className="shrink-0 px-6 pb-4 pt-2 border-t"
-      style={{
-        borderColor: 'var(--sv-border)',
-        backgroundColor: 'var(--sv-bg)',
-      }}
+      className="shrink-0 px-6 pb-4 pt-2"
+      style={{ backgroundColor: 'var(--sv-bg)' }}
     >
       <div className="max-w-[780px] mx-auto space-y-2.5">
         {/* Actionable Chinese Error Banner (HostMismatch, missing API key, daemon offline, etc.) */}
@@ -130,7 +164,7 @@ export function Composer({
           <div
             data-testid="desk-error-banner"
             role="alert"
-            className="px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center justify-between gap-2"
+            className="px-3.5 py-2.5 rounded-[6px] border text-xs flex flex-wrap items-center justify-between gap-2"
             style={{
               backgroundColor: 'var(--sv-danger-wash)',
               borderColor: 'var(--sv-danger)',
@@ -250,7 +284,11 @@ export function Composer({
                 {pendingConfirm.isConfigWrite && (
                   <span
                     className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded-[4px]"
-                    style={{ backgroundColor: 'var(--sv-card)', color: 'var(--sv-amber-ink)', border: '1px solid var(--sv-amber-border)' }}
+                    style={{
+                      backgroundColor: 'var(--sv-card)',
+                      color: 'var(--sv-amber-ink)',
+                      border: '1px solid var(--sv-amber-border)',
+                    }}
                   >
                     <ShieldAlert size={12} aria-hidden="true" />
                     配置写保护
@@ -415,17 +453,18 @@ export function Composer({
           </section>
         )}
 
-        {/* Native <textarea> input form (NEVER contenteditable) */}
+        {/* Quiet Native <textarea> Input Card (NEVER contenteditable) */}
         <form
           onSubmit={handleFormSubmit}
-          className="rounded-[8px] px-3.5 py-2.5 transition-colors"
+          className="rounded-[11px] px-3.5 pt-3 pb-2.5 transition-colors"
           style={{
             backgroundColor: 'var(--sv-card)',
             border: `1px solid ${isComposing ? 'var(--sv-amber-border)' : 'var(--sv-border-strong)'}`,
+            boxShadow: 'var(--sv-shadow-card)',
           }}
         >
           <label htmlFor="sv-composer-input" className="sv-sr-only">
-            向星舟发送指令、运行中插话纠偏或排队续做
+            向星舟发送指令、运行中插话或排队续做
           </label>
           <div className="sv-composer-field" data-replicated-value={draft}>
             <textarea
@@ -439,21 +478,15 @@ export function Composer({
               onCompositionUpdate={onCompositionUpdate}
               onCompositionEnd={onCompositionEnd}
               onKeyDown={onKeyDown}
-              placeholder={
-                workspace
-                  ? isRunning
-                    ? '运行中按 Enter 即时插话纠偏，⌘Enter 排队续做，Shift+Enter 换行…'
-                    : '输入任务、贴入日志片段，或用 @Codex 发起外部协同…'
-                  : '纯对话模式（未绑定目录，不暴露本地写与 exec）…'
-              }
+              placeholder={placeholderText}
             />
           </div>
 
           <div
-            className="mt-2 pt-2 border-t flex flex-wrap items-center justify-between gap-2"
+            className="mt-2 pt-2 border-t flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--sv-border)' }}
           >
-            <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
+            <div className="flex items-center gap-1 text-xs min-w-0">
               {isComposing ? (
                 <span
                   data-testid="ime-status-pill"
@@ -464,44 +497,92 @@ export function Composer({
                     border: '1px solid var(--sv-amber-border)',
                   }}
                 >
-                  IME 组字中 · Enter 保护已激活
+                  IME 组字中 · Enter 保护
                 </span>
               ) : (
-                <span data-testid="ime-status-pill">
-                  草稿已保留 · <kbd className="sv-mono">Enter</kbd>{' '}
-                  {isRunning ? '插话' : '发送'} · <kbd className="sv-mono">⌘Enter</kbd> 排队
-                </span>
-              )}
-
-              {!workspace && (
-                <button type="button" className="sv-btn text-xs" onClick={onPickWorkspace}>
-                  绑定本地目录
-                </button>
+                <>
+                  {!workspace && (
+                    <button
+                      type="button"
+                      className="sv-btn sv-btn-ghost text-xs px-2"
+                      onClick={onPickWorkspace}
+                    >
+                      <FolderOpen size={13} aria-hidden="true" />
+                      绑定目录
+                    </button>
+                  )}
+                  {onOpenNotes && (
+                    <button
+                      type="button"
+                      data-testid="composer-notes-btn"
+                      className="sv-btn sv-btn-ghost text-xs px-2"
+                      onClick={onOpenNotes}
+                      title="添加或查看本会话常驻备忘"
+                    >
+                      <Pin size={13} aria-hidden="true" />
+                      备忘
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="composer-help-btn"
+                    popoverTarget="sv-composer-help"
+                    aria-label="快捷键与输入说明"
+                    aria-expanded={helpOpen}
+                    title="快捷键说明"
+                    className="sv-help-trigger sv-btn sv-btn-ghost sv-btn-icon"
+                  >
+                    <HelpCircle size={14} aria-hidden="true" />
+                  </button>
+                  <div
+                    ref={helpPopoverRef}
+                    id="sv-composer-help"
+                    data-sv-toggletip=""
+                    popover="hint"
+                    role="tooltip"
+                    data-testid="composer-help-popover"
+                    className="sv-toggletip"
+                  >
+                    <span className="sv-mono">Enter</span> 发送 / 运行中插话 ·{' '}
+                    <span className="sv-mono">⌘Enter</span> 排队续做 ·{' '}
+                    <span className="sv-mono">Shift+Enter</span> 换行 ·{' '}
+                    <span className="sv-mono">Esc Esc</span> 急停
+                  </div>
+                </>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               {isRunning && (
-                <button type="button" className="sv-btn text-xs" onClick={onCancelRun}>
-                  <Square size={12} aria-hidden="true" />
-                  停止 (Esc Esc)
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="sv-btn text-xs"
+                    onClick={onCancelRun}
+                    title="优雅急停 (Esc Esc)"
+                  >
+                    <Square size={11} aria-hidden="true" />
+                    停止
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="composer-followup-btn"
+                    className="sv-btn text-xs"
+                    disabled={disabled || !draft.trim()}
+                    onClick={onFollowUp}
+                    title="等待本轮结束后自动续做 (⌘Enter)"
+                  >
+                    排队
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                className="sv-btn text-xs"
-                disabled={disabled || !draft.trim()}
-                onClick={onFollowUp}
-              >
-                排队续做
-              </button>
               <button
                 type="submit"
                 data-testid="composer-submit"
-                className="sv-btn sv-btn-amber text-xs"
+                className={`sv-btn text-xs px-3.5 ${isRunning ? 'sv-btn-amber' : 'sv-btn-ink'}`}
                 disabled={disabled || !draft.trim()}
               >
-                {isRunning ? '插话纠偏' : '发送'}
+                {isRunning ? '插话' : '发送'}
                 <CornerDownLeft size={12} aria-hidden="true" />
               </button>
             </div>

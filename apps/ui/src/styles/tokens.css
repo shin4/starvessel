@@ -46,11 +46,13 @@
   --sv-indigo-border-light: #C6C3FF;
 
   /* Restrained semantic states */
+  --sv-conv-light: #2563EB;
   --sv-ok-light: #157A3B;
   --sv-ok-wash-light: #EDF8F0;
   --sv-danger-light: #B42318;
   --sv-danger-wash-light: #FDF1F0;
   --sv-shadow-card-light: 0 1px 2px rgba(28, 27, 25, 0.04);
+  --sv-shadow-float-light: 0 6px 18px rgba(28, 27, 25, 0.11);
 
   /* Scrollbar contrast >= 3:1 against track & surface */
   --sv-scroll-thumb-light: #9E9990;
@@ -77,11 +79,13 @@
   --sv-indigo-wash-dark: #1C1B2E;
   --sv-indigo-border-dark: #454087;
 
+  --sv-conv-dark: #3B82F6;
   --sv-ok-dark: #4ADE80;
   --sv-ok-wash-dark: #14261C;
   --sv-danger-dark: #F87171;
   --sv-danger-wash-dark: #2A1618;
   --sv-shadow-card-dark: none;
+  --sv-shadow-float-dark: none;
 
   --sv-scroll-thumb-dark: #646B7D;
   --sv-scroll-track-dark: #17191E;
@@ -104,11 +108,13 @@
   --sv-indigo-ink: var(--sv-indigo-ink-light);
   --sv-indigo-wash: var(--sv-indigo-wash-light);
   --sv-indigo-border: var(--sv-indigo-border-light);
+  --sv-conv: var(--sv-conv-light);
   --sv-ok: var(--sv-ok-light);
   --sv-ok-wash: var(--sv-ok-wash-light);
   --sv-danger: var(--sv-danger-light);
   --sv-danger-wash: var(--sv-danger-wash-light);
   --sv-shadow-card: var(--sv-shadow-card-light);
+  --sv-shadow-float: var(--sv-shadow-float-light);
   --sv-scroll-thumb: var(--sv-scroll-thumb-light);
   --sv-scroll-track: var(--sv-scroll-track-light);
 
@@ -121,11 +127,13 @@
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
   --sv-shadow-card: none;
+  --sv-shadow-float: none;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
   --sv-shadow-card: var(--sv-shadow-card-light);
+  --sv-shadow-float: var(--sv-shadow-float-light);
 }
 
 /* Fallback for WebViews without light-dark() (e.g., Safari 17.4) */
@@ -148,11 +156,13 @@
     --sv-indigo-ink: var(--sv-indigo-ink-dark);
     --sv-indigo-wash: var(--sv-indigo-wash-dark);
     --sv-indigo-border: var(--sv-indigo-border-dark);
+    --sv-conv: var(--sv-conv-dark);
     --sv-ok: var(--sv-ok-dark);
     --sv-ok-wash: var(--sv-ok-wash-dark);
     --sv-danger: var(--sv-danger-dark);
     --sv-danger-wash: var(--sv-danger-wash-dark);
     --sv-shadow-card: none;
+    --sv-shadow-float: none;
     --sv-scroll-thumb: var(--sv-scroll-thumb-dark);
     --sv-scroll-track: var(--sv-scroll-track-dark);
   }
@@ -176,11 +186,13 @@
   --sv-indigo-ink: var(--sv-indigo-ink-dark);
   --sv-indigo-wash: var(--sv-indigo-wash-dark);
   --sv-indigo-border: var(--sv-indigo-border-dark);
+  --sv-conv: var(--sv-conv-dark);
   --sv-ok: var(--sv-ok-dark);
   --sv-ok-wash: var(--sv-ok-wash-dark);
   --sv-danger: var(--sv-danger-dark);
   --sv-danger-wash: var(--sv-danger-wash-dark);
   --sv-shadow-card: none;
+  --sv-shadow-float: none;
   --sv-scroll-thumb: var(--sv-scroll-thumb-dark);
   --sv-scroll-track: var(--sv-scroll-track-dark);
 }
@@ -205,6 +217,7 @@
     --sv-indigo-ink: light-dark(var(--sv-indigo-ink-light), var(--sv-indigo-ink-dark));
     --sv-indigo-wash: light-dark(var(--sv-indigo-wash-light), var(--sv-indigo-wash-dark));
     --sv-indigo-border: light-dark(var(--sv-indigo-border-light), var(--sv-indigo-border-dark));
+    --sv-conv: light-dark(var(--sv-conv-light), var(--sv-conv-dark));
     --sv-ok: light-dark(var(--sv-ok-light), var(--sv-ok-dark));
     --sv-ok-wash: light-dark(var(--sv-ok-wash-light), var(--sv-ok-wash-dark));
     --sv-danger: light-dark(var(--sv-danger-light), var(--sv-danger-dark));
@@ -231,6 +244,8 @@
     --sv-indigo: LinkText;
     --sv-indigo-ink: LinkText;
     --sv-indigo-border: LinkText;
+    --sv-conv: LinkText;
     --sv-shadow-card: none;
+    --sv-shadow-float: none;
   }
 }

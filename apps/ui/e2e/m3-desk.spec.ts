@@ -44,23 +44,54 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     );
   });
 
-  test('manages BYOK keychain safely in Settings dialog (zero keychain.get) and session lifecycle', async ({
+  test('renders quiet redesigned chrome, native trust popover, shortcut toggletip, 4-step pipeline, and lean Settings dialog', async ({
     page,
   }) => {
     await page.goto('/');
 
-    // 1. Open compact Settings <dialog>, configure host-bound LAN Magpie key, verify plaintext clears
+    // 1. Noise reduction: M0-1 button removed from LeftRail; TopBar is single 48px row
+    await expect(page.getByTestId('toggle-spike-panel')).toHaveCount(0);
+    const topbarHeight = await page.locator('header').boundingBox();
+    expect(topbarHeight?.height).toBeCloseTo(48, 2);
+
+    // M0-1 remains reachable via Command Palette
+    await page.getByTestId('open-command-palette').click();
+    await expect(page.getByText('打开 M0-1 技术门禁验证台')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 2. Composer `?` toggletip opens and light-dismisses on Escape (Chromium + WebKit Safari fallback)
+    const helpBtn = page.getByTestId('composer-help-btn');
+    const helpPop = page.getByTestId('composer-help-popover');
+    await expect(helpPop).not.toBeVisible();
+    await helpBtn.click();
+    await expect(helpPop).toBeVisible();
+    await expect(helpPop).toContainText('Shift+Enter');
+    await page.keyboard.press('Escape');
+    await expect(helpPop).not.toBeVisible();
+
+    // Idle composer hides FollowUp button (`排队`)
+    await expect(page.getByTestId('composer-followup-btn')).toHaveCount(0);
+
+    // 3. Redesigned Right Panel: 4-step vertical pipeline + smart cache chip + borderless rows collapsed by default
+    await expect(page.getByTestId('lens-loop-pipeline')).toBeVisible();
+    await expect(page.getByTestId('pipeline-step-assemble')).toContainText('1. 装填上下文');
+    await expect(page.getByTestId('lens-cache-chip')).toContainText('缓存复用');
+    await expect(page.getByTestId('ctx-bucket-detail-conversation')).toHaveCount(0);
+    await page.getByTestId('ctx-bucket-conversation').click();
+    await expect(page.getByTestId('ctx-bucket-detail-conversation')).toBeVisible();
+
+    // 4. Simplified Settings <dialog>: zero verbose Keychain essay, zero keychain.get(), immediate plaintext clear
     await page.getByTestId('open-settings-btn').click();
     const dialog = page.getByTestId('settings-dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('仅 status / set / delete（零明文回读）');
+    await expect(dialog).toContainText('仅存系统钥匙串 · 零明文回读');
+    await expect(dialog).not.toContainText('macOS Keychain 按代码签名身份实施条目级访问控制');
 
     await page.getByTestId('provider-btn-local-magpie').click();
     await page.getByTestId('keychain-apikey-input').fill('sk-magpie-secret-9988');
     await page.getByTestId('keychain-host-input').fill('192.168.6.198:3425');
     await page.getByTestId('keychain-save-btn').click();
 
-    // Plaintext input MUST be cleared immediately after save; status hint shows masked suffix + host
     await expect(page.getByTestId('keychain-apikey-input')).toHaveValue('');
     await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('9988');
     await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('192.168.6.198:3425');
@@ -68,16 +99,23 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await dialog.getByRole('button', { name: '关闭设置' }).click();
     await expect(dialog).not.toBeVisible();
 
-    // 2. TrustMode scope switch (workspace vs session)
+    // 5. Native popover="auto" TrustMode & scope switcher in LeftRail 1-row footer
+    const trustTrigger = page.getByTestId('trust-popover-trigger');
+    const trustPopover = page.getByTestId('trust-popover');
+    await expect(trustPopover).not.toBeVisible();
+    await trustTrigger.click();
+    await expect(trustPopover).toBeVisible();
     await page.getByTestId('trust-scope-session').click();
     await expect(page.getByTestId('desk-toast')).toContainText('仅本会话生效');
+    await page.getByTestId('trust-mode-ask').click();
+    await expect(trustPopover).not.toBeVisible();
+    await expect(trustTrigger).toContainText('每次问我');
 
-    // 3. Create pure-chat session (workspace: null) and safely delete via 2-step inline confirm
+    // 6. Create pure-chat session (workspace: null) -> shows "纯对话 · + 绑定目录" and search works
     await page.getByTestId('new-chat-session').click();
     await expect(page.getByTestId('desk-toast')).toContainText('纯对话会话');
-    await expect(page.getByText('纯对话 · 绑定目录')).toBeVisible();
+    await expect(page.getByText('纯对话 · + 绑定目录')).toBeVisible();
 
-    // Search Chinese query
     const search = page.getByTestId('session-search-input');
     await search.fill('并发');
     await expect(page.getByText(/命中 \d+ 条可见文本/)).toBeVisible();

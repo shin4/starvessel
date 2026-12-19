@@ -69,6 +69,17 @@ export function useTheme() {
     }
   }, [resolved, systemTheme, setPreference]);
 
+  /** Three-state cycle that always flips visually on first click from `system` and visits all 3 states. */
+  const cycleTheme = useCallback(() => {
+    if (preference === 'system') {
+      setPreference(systemTheme === 'dark' ? 'light' : 'dark');
+    } else if (preference === 'dark') {
+      setPreference(systemTheme === 'dark' ? 'system' : 'light');
+    } else {
+      setPreference(systemTheme === 'light' ? 'system' : 'dark');
+    }
+  }, [preference, systemTheme, setPreference]);
+
   useEffect(() => {
     applyThemeToDocument(preference);
   }, [preference]);
@@ -101,5 +112,6 @@ export function useTheme() {
     systemTheme,
     setPreference,
     toggleTheme,
+    cycleTheme,
   };
 }

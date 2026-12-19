@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Cpu, KeyRound, ShieldAlert, Trash2, X } from 'lucide-react';
+import { Check, KeyRound, Monitor, Moon, Sun, Trash2, X } from 'lucide-react';
 import type { CoreClient, KeychainStatus, PeerInfo } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
 import type { ThemePreference } from '../hooks/useTheme';
@@ -21,11 +21,11 @@ interface ProviderPreset {
 }
 
 const PROVIDER_PRESETS: ProviderPreset[] = [
+  { id: 'local-magpie', label: '局域网 Magpie', defaultHost: '127.0.0.1:3425', wireLabel: 'openai_chat / anthropic' },
   { id: 'deepseek', label: 'DeepSeek', defaultHost: 'api.deepseek.com', wireLabel: 'openai_chat' },
   { id: 'anthropic', label: 'Anthropic Claude', defaultHost: 'api.anthropic.com', wireLabel: 'anthropic_messages' },
   { id: 'openai', label: 'OpenAI', defaultHost: 'api.openai.com', wireLabel: 'openai_responses' },
   { id: 'google', label: 'Google Gemini', defaultHost: 'generativelanguage.googleapis.com', wireLabel: 'google_genai' },
-  { id: 'local-magpie', label: '本地 / 局域网 Magpie 网关', defaultHost: '127.0.0.1:3425', wireLabel: 'openai_chat / anthropic' },
 ];
 
 /**
@@ -45,10 +45,10 @@ export function isValidAllowedHost(raw: string): boolean {
 }
 
 /**
- * Compact native <dialog> Settings panel (`⌘,` / LeftRail gear):
+ * Quiet native <dialog> Settings panel (`⌘,` / LeftRail gear):
  * - Manages BYOK API keys strictly via `host.keychain.status/set/delete` (ZERO `keychain.get()`).
- * - Enforces `allowedHost` binding per Blueprint §2.3 (#1) and clears plaintext input immediately on save.
- * - Surfaces Direction-B external peers (`listPeers`) and honest dual-OS keychain security disclosure.
+ * - Enforces `allowedHost` binding and clears plaintext input immediately on save/close.
+ * - Surfaces Direction-B external peers (`listPeers`) and 3-state theme selector.
  */
 export function SettingsDialog({
   open,
@@ -114,7 +114,7 @@ export function SettingsDialog({
     const host = allowedHostInput.trim();
     if (!key) return;
     if (!isValidAllowedHost(host)) {
-      setHostError('请输入合法的授权主机名（如 api.deepseek.com 或 127.0.0.1:3425，勿带 https:// 或路径）');
+      setHostError('请输入合法的绑定域名（如 api.deepseek.com 或 127.0.0.1:3425，勿带 https:// 或路径）');
       return;
     }
     setHostError(null);
@@ -124,7 +124,7 @@ export function SettingsDialog({
       setApiKeyInput(''); // Immediately clear plaintext from React memory
       const updated = await client.host.keychain.status(selectedProvider);
       setStatuses((prev) => ({ ...prev, [selectedProvider]: updated }));
-      onNotify(`已写入系统钥匙串并绑定 Host: ${host}（明文永不回传前端）`);
+      onNotify(`已保存至系统钥匙串并绑定 ${host}`);
     } catch (err: unknown) {
       setHostError(err instanceof Error ? err.message : '写入钥匙串失败');
     } finally {
@@ -135,7 +135,7 @@ export function SettingsDialog({
   const handleDeleteKey = async (providerId: string) => {
     await client.host.keychain.delete(providerId);
     setStatuses((prev) => ({ ...prev, [providerId]: { configured: false } }));
-    onNotify(`已从系统钥匙串移除 ${providerId} 凭据`);
+    onNotify(`已从系统钥匙串清除 ${providerId} 凭据`);
   };
 
   const activePreset = PROVIDER_PRESETS.find((p) => p.id === selectedProvider) ?? PROVIDER_PRESETS[0];
@@ -147,7 +147,7 @@ export function SettingsDialog({
       ref={dialogRef}
       data-testid="settings-dialog"
       className="sv-dialog"
-      style={{ maxInlineSize: 'min(640px, 94vw)', marginBlockStart: '8vh' }}
+      style={{ maxInlineSize: 'min(600px, 94vw)', marginBlockStart: '8vh' }}
       aria-labelledby="sv-settings-title"
       closedby="any"
       onClose={() => {
@@ -163,7 +163,7 @@ export function SettingsDialog({
         <div className="flex items-center gap-2">
           <KeyRound size={15} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
           <h1 id="sv-settings-title" className="m-0 text-sm" style={{ fontWeight: 600 }}>
-            工作台设置 · BYOK 钥匙串与协同引擎
+            设置
           </h1>
         </div>
         <button type="button" className="sv-btn sv-btn-ghost" aria-label="关闭设置" onClick={onClose}>
@@ -171,19 +171,22 @@ export function SettingsDialog({
         </button>
       </div>
 
-      <div className="p-4 space-y-5 max-h-[72vh] sv-scroll">
+      <div className="p-4 space-y-5 max-h-[76vh] sv-scroll">
         {/* Section 1: BYOK Keychain (status / set / delete ONLY — zero get()) */}
-        <section className="space-y-3" aria-label="BYOK API Key 管理">
+        <section className="space-y-2.5" aria-label="模型凭据与域名绑定">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="m-0 text-xs" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              1. BYOK 模型凭据（绑定目标 Host）
+              模型凭据与域名绑定
             </h2>
-            <span className="sv-mono text-[11px]" style={{ color: hasForbiddenGet ? 'var(--sv-danger)' : 'var(--sv-ok)' }}>
-              {hasForbiddenGet ? '警告：检测到 keychain.get' : '✓ 仅 status / set / delete（零明文回读）'}
+            <span
+              className="text-[11.5px]"
+              style={{ color: hasForbiddenGet ? 'var(--sv-danger)' : 'var(--sv-ok)' }}
+            >
+              {hasForbiddenGet ? '警告：检测到 keychain.get' : '✓ 仅存系统钥匙串 · 零明文回读'}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {PROVIDER_PRESETS.map((preset) => {
               const st = statuses[preset.id];
               const isSelected = preset.id === selectedProvider;
@@ -193,7 +196,7 @@ export function SettingsDialog({
                   type="button"
                   data-testid={`provider-btn-${preset.id}`}
                   onClick={() => handleSelectProvider(preset.id)}
-                  className="text-left px-3 py-2 rounded-[4px] border cursor-pointer transition-colors"
+                  className="text-left px-3 py-2 rounded-[7px] border cursor-pointer transition-colors"
                   style={{
                     backgroundColor: isSelected ? 'var(--sv-amber-wash)' : 'var(--sv-bg)',
                     borderColor: isSelected ? 'var(--sv-amber-border)' : 'var(--sv-border)',
@@ -203,38 +206,30 @@ export function SettingsDialog({
                     <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>{preset.label}</span>
                     <span
                       className="text-[11px]"
-                      style={{ color: st?.configured ? 'var(--sv-ok)' : 'var(--sv-ink-subtle)' }}
+                      style={{
+                        color: st?.configured ? 'var(--sv-ok)' : 'var(--sv-ink-subtle)',
+                        fontWeight: st?.configured ? 600 : 400,
+                      }}
                     >
                       {st?.configured ? '已配置' : '未配置'}
                     </span>
                   </div>
                   <div className="mt-0.5 sv-mono text-[11px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    {st?.hint ?? `${preset.defaultHost} · ${preset.wireLabel}`}
+                    {st?.hint ?? preset.defaultHost}
                   </div>
                 </button>
               );
             })}
           </div>
 
-          <form onSubmit={(e) => void handleSaveKey(e)} className="sv-card p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span style={{ fontWeight: 600 }}>
-                配置 {activePreset.label}（{activePreset.id}）
-              </span>
-              {activeStatus?.configured && (
-                <button
-                  type="button"
-                  data-testid="keychain-delete-btn"
-                  className="sv-btn text-xs"
-                  style={{ color: 'var(--sv-danger)' }}
-                  onClick={() => void handleDeleteKey(selectedProvider)}
-                >
-                  <Trash2 size={12} aria-hidden="true" />
-                  清除密钥
-                </button>
-              )}
-            </div>
-
+          <form
+            onSubmit={(e) => void handleSaveKey(e)}
+            className="p-3 rounded-[7px] border space-y-2.5"
+            style={{
+              backgroundColor: 'var(--sv-surface)',
+              borderColor: 'var(--sv-border)',
+            }}
+          >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="space-y-1">
                 <label
@@ -242,7 +237,7 @@ export function SettingsDialog({
                   className="block text-[11px]"
                   style={{ color: 'var(--sv-ink-muted)', fontWeight: 600 }}
                 >
-                  API Key（仅写入钥匙串，不留明文）
+                  {activePreset.label} API Key
                 </label>
                 <input
                   id="sv-keychain-apikey"
@@ -251,8 +246,8 @@ export function SettingsDialog({
                   autoComplete="off"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="sk-..."
-                  className="w-full px-2.5 py-1.5 rounded-[8px] sv-mono text-xs"
+                  placeholder="输入新密钥以更新…"
+                  className="w-full h-8 px-2.5 rounded-[6px] sv-mono text-xs"
                   style={{
                     backgroundColor: 'var(--sv-bg)',
                     border: '1px solid var(--sv-border-strong)',
@@ -267,7 +262,7 @@ export function SettingsDialog({
                   className="block text-[11px]"
                   style={{ color: 'var(--sv-ink-muted)', fontWeight: 600 }}
                 >
-                  授权目标 Host（变更需重新确认）
+                  绑定域名（换域名须重授权）
                 </label>
                 <input
                   id="sv-keychain-host"
@@ -279,7 +274,7 @@ export function SettingsDialog({
                     setHostError(null);
                   }}
                   placeholder="api.deepseek.com 或 127.0.0.1:3425"
-                  className="w-full px-2.5 py-1.5 rounded-[8px] sv-mono text-xs"
+                  className="w-full h-8 px-2.5 rounded-[6px] sv-mono text-xs"
                   style={{
                     backgroundColor: 'var(--sv-bg)',
                     border: `1px solid ${hostError ? 'var(--sv-danger)' : 'var(--sv-border-strong)'}`,
@@ -296,9 +291,20 @@ export function SettingsDialog({
             )}
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                启动子进程与外部协作者时自动清洗 STARVESSEL_* 与已加载密钥值。
-              </span>
+              <div>
+                {activeStatus?.configured && (
+                  <button
+                    type="button"
+                    data-testid="keychain-delete-btn"
+                    className="sv-btn sv-btn-ghost text-xs px-2"
+                    style={{ color: 'var(--sv-danger)' }}
+                    onClick={() => void handleDeleteKey(selectedProvider)}
+                  >
+                    <Trash2 size={12} aria-hidden="true" />
+                    清除当前密钥
+                  </button>
+                )}
+              </div>
               <button
                 type="submit"
                 data-testid="keychain-save-btn"
@@ -306,51 +312,38 @@ export function SettingsDialog({
                 disabled={saving || !apiKeyInput.trim() || !allowedHostInput.trim()}
               >
                 <Check size={12} aria-hidden="true" />
-                安全保存
+                保存至钥匙串
               </button>
             </div>
           </form>
-
-          <div
-            className="px-3 py-2 rounded-[4px] border text-[11px] leading-[1.55] flex items-start gap-2"
-            style={{
-              backgroundColor: 'var(--sv-surface)',
-              borderColor: 'var(--sv-border)',
-              color: 'var(--sv-ink-muted)',
-            }}
-          >
-            <ShieldAlert size={14} aria-hidden="true" className="shrink-0 mt-0.5" style={{ color: 'var(--sv-amber-ink)' }} />
-            <span>
-              <strong>诚实安全说明：</strong>macOS Keychain 按代码签名身份实施条目级访问控制；Windows 凭据管理器按登录会话隔离，可防配置文件与 WebView 泄露，但无法阻止同用户下未沙箱的恶意本地命令调用 Win32 API 读密。
-            </span>
-          </div>
         </section>
 
         {/* Section 2: Direction-B External Peers */}
         <section className="space-y-2" aria-label="外部协同引擎">
-          <h2 className="m-0 text-xs flex items-center gap-1.5" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-            <Cpu size={13} aria-hidden="true" style={{ color: 'var(--sv-indigo-ink)' }} />
-            2. Direction-B 开放协议协同引擎（v2.0 首发双驱动）
+          <h2 className="m-0 text-xs" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+            外部协同引擎
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {peers.map((peer) => (
-              <div key={peer.id} className="sv-card-indigo px-3 py-2 text-xs flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate" style={{ color: 'var(--sv-indigo-ink)', fontWeight: 600 }}>
-                    ◈ {peer.name}
-                  </div>
-                  <div className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                    driver: {peer.driver} {peer.version ? `· ${peer.version}` : ''}
-                  </div>
-                </div>
+              <div
+                key={peer.id}
+                className="px-3 py-2 rounded-[7px] border text-xs flex items-center justify-between gap-2"
+                style={{
+                  backgroundColor: 'var(--sv-surface)',
+                  borderColor: 'var(--sv-border)',
+                }}
+              >
+                <span className="truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                  <span style={{ color: 'var(--sv-indigo-ink)' }}>◈</span> {peer.name}
+                </span>
                 <span
-                  className="text-[11px] px-1.5 py-0.5 rounded-[4px] shrink-0"
+                  className="text-[11px] shrink-0"
                   style={{
-                    backgroundColor: 'var(--sv-card)',
                     color: peer.available ? 'var(--sv-ok)' : 'var(--sv-ink-subtle)',
+                    fontWeight: peer.available ? 600 : 400,
                   }}
                 >
-                  {peer.available ? '就绪' : '未检出'}
+                  {peer.available ? '已就绪' : '未检测'}
                 </span>
               </div>
             ))}
@@ -360,36 +353,41 @@ export function SettingsDialog({
         {/* Section 3: Theme preference */}
         <section className="space-y-2" aria-label="外观主题">
           <h2 className="m-0 text-xs" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-            3. 纸墨主题偏好
+            外观主题
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {(
               [
-                { value: 'light', label: '微暖晨纸 (#FAF9F7)' },
-                { value: 'dark', label: '微暖星夜 (#121316 · 零投影)' },
-                { value: 'system', label: '跟随系统外观' },
+                { value: 'light', label: '晨纸', icon: Sun },
+                { value: 'dark', label: '星夜', icon: Moon },
+                { value: 'system', label: '跟随系统', icon: Monitor },
               ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className="sv-btn text-xs"
-                aria-pressed={themePreference === opt.value}
-                onClick={() => onSetTheme(opt.value)}
-                style={
-                  themePreference === opt.value
-                    ? {
-                        backgroundColor: 'var(--sv-amber-wash)',
-                        borderColor: 'var(--sv-amber-border)',
-                        color: 'var(--sv-amber-ink)',
-                        fontWeight: 600,
-                      }
-                    : undefined
-                }
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map(({ value, label, icon: Icon }) => {
+              const active = themePreference === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  data-testid={`settings-theme-${value}`}
+                  className="sv-btn h-9 text-xs"
+                  aria-pressed={active}
+                  onClick={() => onSetTheme(value)}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--sv-amber-wash)',
+                          borderColor: 'var(--sv-amber-border)',
+                          color: 'var(--sv-amber-ink)',
+                          fontWeight: 600,
+                        }
+                      : undefined
+                  }
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>
