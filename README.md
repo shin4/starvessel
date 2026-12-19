@@ -3,7 +3,7 @@
 **别让 Agent 一直躲在黑盒里。**  
 把它拆开给你看的桌面 Harness，看懂怎么跑，边用边调。
 
-> 当前进度：**macOS 14+ (`arm64`) 已完成 M0–M4 本地验证与 Developer ID 签名打包就绪**（5-Crate Rust 核心、`sv run`、Tauri v2 薄壳、「明窗书桌」UI 与签名 `.app`/`.dmg`）；**Windows 11 (`x64`)** 已通过 `x86_64-pc-windows-msvc` 交叉编译并备齐 CI 与双轨 NSIS 打包底座，原生运行、中文输入法与离线 WebView2 待 GitHub Actions `windows-latest` 及真机复核。想看细节可以直接翻 [总蓝图](docs/blueprint.md)，或者用浏览器打开 [交互式架构图](docs/architecture.html)。
+> 当前进度：**macOS 14+ (`arm64`) 已完成 M0–M4 本地验证、极简瑞士编辑风双态明窗迭代与 Developer ID 签名打包就绪**（5-Crate Rust 核心 `9,860 LOC`、零击穿 KV Cache 尾插、`sv run`、Tauri v2 薄壳、签名 `21 MB` `.app` / `9.8 MB` `.dmg`）；**Windows 11 (`x64`)** 已通过 `x86_64-pc-windows-msvc` 交叉编译并备齐 CI 与双轨 NSIS 打包底座，原生运行、中文输入法与离线 WebView2 待 GitHub Actions `windows-latest` 及真机复核。想看细节可以直接翻 [总蓝图](docs/blueprint.md)，或者用浏览器打开 [交互式架构图](docs/architecture.html)。
 
 ---
 
@@ -42,7 +42,8 @@
 
 平时界面安安静静，不被满屏日志刷屏；需要时随时展开：
 
-- **按 `⌘.`（Win 为 `Ctrl+.`）随时透视**：一眼看清上下文装了啥、缓存省了多少、这一步为啥这么走。
+- **双态明窗透视（`⌘.` 侧栏 / `⌘⇧.` 全景）**：随时查看 4 拍闭环回流动效、45° 斜纹纯图形缓存色带与单视图四胶囊（`执行 | 文件 | 记住 | JSONL`），一眼看清上下文装了啥、缓存省了多少。
+- **「让 AI 记住」零击穿缓存**：系统前缀永久冻结，会话中途新增的记住条目按投影索引锚定在消息尾部，前置 KV Cache 0 击穿，同时提供原理说明 Popover。
 - **跑着跑着随时按 `Enter` 插话**：发现方向不对直接纠偏，按 `⌘Enter` 排队安排下一步，不用傻等它跑完重来。
 - **所有会话都是明文 `.jsonl`**：存在本地 `~/.starvessel/`，拿任意编辑器就能打开看懂；哪一步想换个思路，原地**分叉（Fork）**试新方案，不弄乱主线。
 - **按你的习惯加点小规则**：把一句纠偏一键存成可读的 `.toml` 文件（挂在发给模型前、调工具前/后、卡住时、收尾前这 5 个固定位置），既可以给模型提个醒（💬），也可以自动跑 `cargo check` 这类静态检查（⚙️），删文件就彻底卸载。
@@ -63,15 +64,15 @@
 ## 平台、架构与进度
 
 - **平台与范围**：v2.0 先面向开发者与技术用户，支持 **macOS 14+ (`arm64`)** 和 **Windows 11 (`x64`)**（Win `arm64` 实验性）；v2.1 再通过 MCP 扩展到更通用的办公场景。
-- **技术栈**：5 个职责清晰的 Rust Crate（目标 ~8–9k 行，核心 `sv-core` 纯同步零 I/O，一下午就能读完）+ Tauri v2 薄壳 + React 19 / Vite 前端。
+- **技术栈**：5 个职责清晰的 Rust Crate（实测 `9,860 LOC`，纯同步零 I/O 核心 `sv-core` 锁定 `2,195 / 2,200 LOC`）+ Tauri v2 薄壳（`872 LOC`）+ React 19 / Vite 前端。
 
 **路线图**
 - [x] 定位对齐、外部架构评审加固、v2.0 施工蓝图定稿
-- [x] **M0（macOS `arm64` 本地全绿 · Windows 待 `windows-latest` CI 与真机复核）**：5 项基础与安全门禁（Tauri v2 + `CoreClient` + Developer ID 签名/Keychain、`sv-llm` 四协议 + 实测活流 SSE、`codex-client`/`acp-client` + 进程树清理、JSONL v1 + `PathFacts` + 诚实 `.undo/`、双通道 IPC + Host 绑定 + `m0_5` 安全自动化测试）
-- [x] **M1**：纯同步 Sans-I/O 心脏完整化（`sv-core` 5 阶段 `loop_fsm`、4 桶 `context` 与 Sticky Prefix、冻结 5 槽规则与静态 `argv` `kind = "run"`）
+- [x] **M0（macOS `arm64` 本地全绿 · Windows 待 `windows-latest` CI 与真机复核）**：5 项基础与安全门禁（Tauri v2 + `CoreClient` + Developer ID 签名/Keychain、`sv-llm` 四协议 + 实测活流 SSE、`codex-client`/`acp-client` + 进程树清理、JSONL v1 + `PathFacts` + 诚实 `.undo/`、双通道 IPC + Host 绑定 + `m0_5` 19/19 安全自动化测试）
+- [x] **M1**：纯同步 Sans-I/O 心脏完整化（`sv-core` 5 阶段 `loop_fsm`、4 桶 `context` 与零击穿 KV Cache 尾插冻结、冻结 5 槽规则与静态 `argv` `kind = "run"`）
 - [x] **M2**：纯路线 A 运行时与调度中枢（`sv-runtime` 6 工具统一调度、规则执行器与协同驱动，`sv-daemon` 全量 `EffectExecutor` 与前台 `sv run` CLI）
-- [x] **M3**：「明窗书桌」桌面端与全栈联调（晨纸/星夜双主题、空态引导与错误恢复、实时流同步、Playwright Chromium/WebKit 回归、真实 `apps/desktop-tauri` ↔ `sv daemon --stdio` E2E 与 5-Crate 活流 `sv run` 冒烟）
-- [ ] **M4（macOS 签名打包已就绪 · 待 Windows CI/真机与交互验收）**：macOS `arm64` Developer ID 签名 `.app`/`.dmg`（`scripts/package-macos.sh`）与 Windows 双轨打包底座（`scripts/package-windows.ps1` 标准包 + 离线 WebView2 一体包）已落地；待 `windows-latest` CI、macOS `WKWebView` 真机中文 IME 人工体验及 Win11 断网虚拟机复核后正式发布 v2.0
+- [x] **M3**：「明窗书桌」极简瑞士编辑风桌面端与全栈联调（晨纸 `#F7F6F3` / 碳黑 `#0B0C0E` 双主题、低文字密度三栏主界面、348px 侧栏 + 64/36 全窗口明窗全景与 5 槽规则看板、WAI-ARIA 键盘漫游、Vitest 36/36 + Playwright Chromium/WebKit 18/18、真实 `apps/desktop-tauri` ↔ `sv daemon --stdio` E2E 与 5-Crate 活流 `sv run` 冒烟）
+- [ ] **M4（macOS 签名打包已就绪 · 待 Windows CI/真机与公证）**：macOS `arm64` Developer ID 签名 `.app` (`21 MB`) / `.dmg` (`9.8 MB`)（`scripts/package-macos.sh`）与 Windows 双轨打包底座（`scripts/package-windows.ps1` 标准包 + 离线 WebView2 一体包）已落地；待 `windows-latest` CI、macOS 公证及 Win11 断网虚拟机复核后正式发布 v2.0
 
 ---
 

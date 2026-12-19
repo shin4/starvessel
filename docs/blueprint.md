@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「明窗书桌（Luminous Studio Desk）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。正式认证 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。  
-> **目标规模与周期（目标值）**：v2.0 Rust Core 目标 **~8,000–9,000 LOC**（5 个高内聚 Crate，其中纯同步心脏 `sv-core` 锁定 ~2,200 LOC + CI 依赖门禁）+ 桌面壳 ~700 LOC + UI ~5,500–6,500 LOC；常规 Win11/macOS 安装包目标 **~15–25 MB**（另提供 **~140–170 MB** 中国区/离线 WebView2 一体包）；现实落地周期 **12–14 周**（含 2 周 M0 双端门禁）。
+> **当前实现快照（`main`）**：5-Crate Rust 核心实测 **9,860 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **872 LOC** + React 19 / Vite UI **13,102 LOC**；macOS `arm64` Developer ID 签名包实测 **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -285,7 +285,7 @@ stateDiagram-v2
 | **4. `Act`** | `Acting` | **③ 规则与工具 (`Tool` · 执行中/外部协同)** | **`after_tool`** *(+ 工具与外部 Peer)* | *「具体做了什么？返回了什么结果？」* |
 | **5. `Next`** | `Settling`, `Done` | **④ 结果与下一步 (`Next`)** | **`on_stuck`**, **`before_stop`** | *「结果如何？卡住或交卷前还要补什么？」* |
 
-*（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与 KV-Cache 前缀钉死 + 只追加不回改 `SystemDelta`（Sticky Prefix）、持久化 `Steer`/`FollowUp` 双队列、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
+*（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与**零击穿 KV Cache 机制**（`WirePrompt::system()` 永久冻结为只读前缀，会话中途新增或修改的「让 AI 记住」与规则增量按单调投影索引 `sent_base_msgs` 锚定在 `wire.messages` 尾部，绝不拆散 `Assistant(tool_calls)` 与 `ToolResult` 配对，跨越 `StickyPrefix::compact()` 自动保留，前置缓存 0 击穿）、持久化 `Steer`/`FollowUp` 双队列、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
 
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
 
@@ -421,8 +421,9 @@ flowchart LR
 
 ### 5.2 晨纸星夜双主题与双端高工艺字体/IME 纪律
 
-- **反「AI Slop」铁律与五大视觉签名**：零紫粉霓虹、零通用聊天气泡、零闪烁星星、零虚假转圈；坚持**墨签**、**左侧 `28px` 等宽回合轻轨**、**文档/改动卡锐利（`4px` 圆角）而控件圆润**、**2px 顶缘状态丝**（全局唯一循环动效，后台冻结），以及 **微暖晨纸（`#FAF9F7` / `#F3F2EE`）与微暖星夜（`#121316` / `#17191E`）**双原生一等公民（深色零投影靠 1px 发丝线与明度分层；暖琥珀 `#D97706`/`#F5A524` 专给人机交汇点；靛紫 `#635BFF`/`#9D97FF` 仅作外部协同微标）。
-- **跨平台中英混排与 IME 铁律**：正文字体栈 `'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif`（内置 ~35 KB `Inter` Latin+数字子集）；等宽栈 `'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI'`（**末尾严禁裸 `monospace`**）；全局只用 `400`/`600` 字重；数字强制 `tabular-nums`；组字期（`isComposing` / `keyCode === 229`）确认卡自动降级为输入框上方 40px 暖琥珀轻条，绝不抢焦吞字。
+- **反「AI Slop」铁律与极简瑞士编辑风（Avant-Garde Swiss Editorial）**：零紫粉霓虹、零通用聊天气泡、零闪烁星星、零虚假转圈、零盒套盒视觉噪音；坚持**墨签**、**左侧 `28px` 等宽回合轻轨**、**文档/改动卡锐利（`3–4px` 圆角）**、**2px 顶缘状态丝**，以及 **晨纸（Paper Light：`#F7F6F3` 画布 / `#F2F1ED` 侧栏 / `#FFFFFF` 舞台 / `#111110` 墨黑）与碳黑星夜（Carbon Dark：`#0B0C0E` 画布 / `#101216` 面板 / `#14171C` 卡片 / `#F4F3EF` 银白墨）**双原生一等公民（深色零投影仅靠 1px 发丝线与明度分层；唯一国际信号朱红强调色 `#EA4B1E` / `#FF5B2E`，深色徽章配 `#0B0C0E` 深字保障 WCAG AA 对比度；靛紫 `#635BFF` / `#9D97FF` 严格专属外部协同子轨）。
+- **低文字密度与双态明窗透视**：主界面三栏与零会话欢迎页保持极简留白（悬停浮现非主路径操作、去掉冗余说明句）；右侧 **348px 紧凑明窗**（`⌘.`）与 **64/36 全窗口明窗全景**（`⤢` / `⌘⇧.`，通过 `document.startViewTransition(() => flushSync(...))` 平滑展开）共用统一视觉语法——静息优先、点击触发 4 拍 GPU 合成动效（SVG `offset-path` 朱红回流脉冲，严格遵从 `prefers-reduced-motion`）、4 段可点击进度点、零内嵌文字 45° 斜纹缓存色带（附「让 AI 记住」原理 Popover）、右侧单视图四胶囊检视器（`执行 | 文件 | 记住 | JSONL`），以及 5 槽横向规则看板与全套 WAI-ARIA Tablist 键盘漫游。
+- **跨平台中英混排与 IME 铁律**：正文字体栈 `'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif`；等宽栈 `'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI'`（**末尾严禁裸 `monospace`**）；全局只用 `400`/`600` 字重；数字强制 `tabular-nums`；组字期（`isComposing` / `keyCode === 229`）确认卡自动降级为输入框上方 40px 轻条，绝不抢焦吞字。
 
 ### 5.3 核心界面蓝图（`10A` 开发者真实任务 · 100% 由 6 核工具驱动）
 
@@ -485,7 +486,7 @@ flowchart LR
  [+ 加一条想法]      [+ 加一条想法]      [+ 加一条想法]      [+ 加一条想法]      [+ 加一条想法]
 ```
 
-**核心快捷键体系**：`⌘K`/`Ctrl+K` 全局命令面板、`⌘.`/`Ctrl+.` 切换明窗透视、`Enter`（运行中）即时插话、`⌘Enter`/`Alt+Enter` 排队续做、`⌘⇧F` 分叉试新思路、`⌘⇧R` 我的规则轨道、`Esc Esc` 优雅急停。
+**核心快捷键体系**：`⌘K`/`Ctrl+K` 全局命令面板、`⌘.`/`Ctrl+.` 切换明窗侧栏、`⌘⇧.`/`Ctrl+Shift+.` 展开/收起全窗口明窗全景、`←`/`→`（全景模式且焦点不在输入/Tablist 时）跨轮次切换、`Enter`（运行中）即时插话、`⌘Enter`/`Alt+Enter` 排队续做、`⌘⇧F` 分叉试新思路、`⌘⇧R` 我的规则轨道、`Esc Esc` 优雅急停。
 
 ### 5.4 端到端交互时序：特权 `--stdio`、`PathFacts`、插话纠偏与诚实 Undo
 

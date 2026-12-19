@@ -319,7 +319,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">~8–9k LOC Rust · 5 Crates · 目标 ~15–25 MB · 12–14 周</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9.8k LOC Rust · 5 Crates · 实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
             </div>
           </div>
         </div>
@@ -459,36 +459,36 @@
         ui: {
           id: 'ui',
           name: '明窗书桌 UI',
-          sub: 'React 19 · ~6k LOC',
+          sub: 'React 19 · 极简瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '~5.5k–6.5k LOC TS',
-          milestone: 'v2.0 面向开发者与技术用户',
+          loc: '13.1k LOC TS/CSS · 36 单测 · 18 E2E',
+          milestone: 'v2.0 已落地 · 双态明窗全景',
           x: 96, y: 52, w: 264, h: 68,
-          role: '面向开发者与技术用户的通透工作台：日常安静无噪音，按 ⌘. 10 秒看懂 Agent 在 Harness 里的循环与上下文流向，按 Enter 运行中直接插话纠偏。',
+          role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E) + 国际信号朱红；日常极低文字噪音，按 ⌘. 开 348px 侧栏或 ⌘⇧. 展开 64/36 全景明窗。',
           highlights: [
-            { title: 'Day 1 → Week 1 → Month 1 成长曲线', desc: '首日顺畅改代码/跑脚本/插话；好奇时开明窗透视与分叉；熟悉后一键把插话存为明文规则，或用 @Codex/@ACP 协同。v2.1 借 MCP 扩展通用办公。' },
-            { title: '诚实的改动分层与规则微标', desc: '改动清晰分为「StarVessel 一键撤回」与「外部改动（exec/Codex，看列表 / git diff）」；分叉明示「磁盘文件保持原样」；严格区分「💬 规则提醒」与「⚙️ 规则已执行」。' },
-            { title: 'WebView 安全与中文 IME 护栏', desc: '严格 CSP 禁静默外链图（点击加载占位符）、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace；拼音/五笔组字期确认卡自动降级为 40px 轻条。' },
-            { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 ui/ 出现任何 @tauri-apps/* 或 electron import，仅依赖 ~150 LOC CoreClient 与 bindings.ts。' }
+            { title: '双态明窗透视（348px 侧栏 ↔ 64/36 全景）', desc: 'View Transition (flushSync) 平滑展开；GPU offset-path 朱红回流脉冲（静息优先）、4 段可点击进度点、零内嵌文字 45° 斜纹缓存色带、右侧单视图四胶囊（执行 | 文件 | 记住 | JSONL）及 5 槽横向规则看板。' },
+            { title: '低文字密度主界面与诚实改动分层', desc: '悬停浮现分叉操作、简洁 Diff/撤回卡与静默生成指示；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
+            { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认卡降级为 40px 轻条。' },
+            { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
           ],
-          snippetTitle: '4 拍明窗透视（以重构 auth.rs 为例）',
+          snippetTitle: '4 拍明窗闭环（侧栏与全景同源）',
           snippet:
-`① 准备上下文 → 模型看见了什么？（4 桶占比 + 缓存复用 + 变化明细）
-② 模型思考   → 为什么先拆 Token 校验再跑测试？（精炼意图）
-③ 规则与工具 → edit auth.rs · ⚙️ 已执行 cargo check (0 · 1.2s)
-④ 结果与下一步 → StarVessel 可撤回 1 文件 | 外部改动 0 | ⑂ 分叉`,
+`01 上下文  → 24.6k / 128k · 78% 缓存复用 · 📌 尾插 0 击穿
+02 思考    → 推理与策略拆解（ThoughtBlock 跨源防 400）
+03 工具 ↺  → edit src/auth.rs · ⚙ cargo check (exit 0) → 回流上下文
+04 答复    → +2.0k 落盘 .jsonl · Diff / 撤回 · 外部改动如实列示`,
           rationale: '不做黑盒最强、不做大而全、也不盲从极简教条；用清晰克制的「明窗书桌」让大家真正看懂 Agent 在 Harness 中的流向，并在日常使用中与 AI 一起成长。'
         },
 
         shell: {
           id: 'shell',
           name: '可互换桌面壳',
-          sub: 'Tauri v2 / Electron · ~700 LOC',
+          sub: 'Tauri v2 · 872 LOC Rust',
           band: '第一层 · 宿主壳层',
           accentVar: 'var(--chart-1)',
-          loc: '~700 LOC 胶水',
-          milestone: 'M0 双端门禁拍板',
+          loc: '872 LOC Rust（Electron 可互换）',
+          milestone: 'macOS Developer ID 签名已验',
           x: 610, y: 52, w: 292, h: 68,
           role: '极薄系统宿主：通过私有父子 --stdio 匿名管道独占特权控制，并落实 WebView CSP、sv-asset:// 限域与 30ms 流合并。',
           highlights: [
@@ -509,11 +509,11 @@
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · ~500 LOC',
+          sub: 'ts-rs 单源生成 · 831 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '~500 LOC Rust',
-          milestone: 'v2.0 · 目标单测 <0.5s',
+          loc: '831 LOC Rust（ts-export 可选特性）',
+          milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
           highlights: [
@@ -540,14 +540,14 @@ pub struct PathFacts {
           sub: '5 阶段 Loop · 4 桶上下文 · 5 槽规则',
           band: '第二层 · Crate #2 (纯同步 Sans-I/O)',
           accentVar: 'var(--primary)',
-          loc: '~2,200 LOC Rust（CI 锁边界）',
-          milestone: 'v2.0 · 目标单测 <1.5s',
+          loc: '2,195 / 2,200 LOC（CI 锁边界）',
+          milestone: 'v2.0 已落地 · 60/60 纯单测 0.00s',
           x: 358, y: 202, w: 292, h: 68,
-          role: '100% 纯同步 Sans-I/O 状态机心脏：CI 门禁禁止 tokio/reqwest/libc/windows-sys，以确定性纯函数驱动循环、上下文与规则。',
+          role: '100% 纯同步 Sans-I/O 状态机心脏：CI 门禁禁止 tokio/reqwest/libc/windows-sys/keyring/tauri，以确定性纯函数驱动循环、零击穿缓存上下文与规则。',
           highlights: [
-            { title: 'loop_fsm (~1,000 LOC)：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next；支持 Enter Steer、⌘Enter FollowUp、Length 截断熔断、卡死检测与单次溢出精简。' },
-            { title: 'rules (~400 LOC)：PathFacts 防软链 + 信任分级', desc: '消费预解析的 PathFacts 防符号链接越界；落实项目 .starvessel/ 封顶与写入必问；用户 Allow 永不覆盖内置高危提醒；无目录会话仅纯对话。' },
-            { title: 'tree (~350 LOC)：唯一纯同步 JSONL 解析器', desc: '统一负责 JSONL v1 解码、孤儿重挂与未配对 tool_call 合成 interrupted/uncertain 占位（防续聊 HTTP 400），消除重复解析逻辑。' }
+            { title: 'context：永久冻结系统前缀 + 尾插锚定（0 击穿 KV Cache）', desc: 'WirePrompt::system() 首轮冻结永不改写；会话中途「让 AI 记住」与规则增量按单调投影索引（sent_base_msgs）锚定在 wire.messages 尾部，绝不拆散 tool_call/tool_result 配对并跨 compact() 保留。' },
+            { title: 'loop_fsm：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next；支持 Enter Steer、⌘Enter FollowUp、Length 截断熔断、卡死检测与单次溢出精简。' },
+            { title: 'rules & tree：PathFacts 防软链 + 唯一纯同步 JSONL 解析器', desc: '消费预解析 PathFacts 防软链越界，落实项目 .starvessel/ 封顶与写入必问；tree 统一解码 JSONL v1、孤儿重挂与未配对 tool_call 占位修复。' }
           ],
           customWidget: 'core-mapping',
           snippetTitle: 'Sans-I/O 纯函数转移与 CI 依赖门禁',
@@ -566,8 +566,8 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: 'EffectExecutor ~600 + 壳 ~500',
-          milestone: 'v2.0 · 端口化可测',
+          loc: '2,266 LOC Rust · 19/19 m0_5 安全 PASS',
+          milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
           highlights: [
@@ -591,8 +591,8 @@ sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
           sub: '6 核工具 · 纯路线 A · 进程清理',
           band: '第三层 · Crate #4 (受控异步平面)',
           accentVar: 'var(--chart-3)',
-          loc: '~2,500 LOC Rust',
-          milestone: 'v2.0（已锁 3B：零 OS 沙箱）',
+          loc: '3,056 LOC Rust · 2k 索引 3.64ms',
+          milestone: 'v2.0 已落地（已锁 3B：零 OS 沙箱）',
           x: 162, y: 404, w: 258, h: 68,
           role: '负责 6 核内置工具、PathFacts 解析、纯路线 A 进程清理、诚实前后扫描 Undo、JSONL 文件 I/O 与出站 AgentPeer。',
           highlights: [
@@ -641,8 +641,8 @@ sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
           sub: '4 协议驱动 · providers.toml',
           band: '第三层 · Crate #3 (异步 SSE)',
           accentVar: 'var(--chart-3)',
-          loc: '~1,500 LOC Rust',
-          milestone: 'v2.0 · 100% BYOK',
+          loc: '1,512 LOC Rust · 7 Golden + 活流 SSE',
+          milestone: 'v2.0 已落地 · 100% BYOK',
           x: 774, y: 404, w: 230, h: 68,
           role: '零重型厂商 SDK：以 4 套薄参数化 SSE 驱动 + providers.toml 驯服国产/国际模型，吸收 Magpie 实战经验根治跨厂商 400。',
           highlights: [
