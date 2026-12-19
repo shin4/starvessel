@@ -288,6 +288,16 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(page.getByTestId('fs-jsonl-tail')).toBeVisible();
     await expect(inspector).toContainText('手动');
 
+    // APG tablist keys: ←/→ rove sub-pills (wrapping) without switching turns
+    await page.getByTestId('fs-view-jsonl').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(inspector).toHaveAttribute('data-view', 'exec');
+    await expect(page.getByTestId('fs-view-exec')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(inspector).toHaveAttribute('data-view', 'jsonl');
+    await expect(page.getByTestId('fs-turn-btn-2')).toHaveAttribute('aria-pressed', 'true');
+    await expect(inspector.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'sv-fs-view-tab-jsonl');
+
     // Tape tail-pin trigger reveals the anchored 让 AI 记住 principle popover; Esc dismisses it only
     await page.getByTestId('fs-tail-pin-btn').click();
     await expect(page.getByTestId('remember-fs-popover')).toBeVisible();

@@ -24,6 +24,7 @@ import type {
 import { computeTurnNumbers } from '../core/stream-reducer';
 import { FullscreenLensBody, type BranchNodeItem } from './FullscreenLensBody';
 import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
+import { handleTabListKeyDown } from './tablist-keys';
 
 export type LensTab = 'context' | 'branches' | 'rules';
 
@@ -248,7 +249,7 @@ export function LuminousLens({
           </div>
 
           {/* Center: 3 quiet Swiss underline tabs */}
-          <div role="tablist" aria-label="明窗全景视图" className="flex items-center gap-7 h-12">
+          <div role="tablist" aria-label="明窗全景视图" className="flex items-center gap-7 h-12" onKeyDown={handleTabListKeyDown}>
             {(
               [
                 { id: 'context', label: '循环与上下文' },
@@ -262,6 +263,7 @@ export function LuminousLens({
                 role="tab"
                 data-testid={`lens-tab-${item.id}`}
                 aria-selected={activeTab === item.id}
+                tabIndex={activeTab === item.id ? 0 : -1}
                 onClick={() => onChangeTab(item.id)}
                 className="sv-swiss-tab text-[13px]"
               >
@@ -365,7 +367,7 @@ export function LuminousLens({
         className="h-12 shrink-0 px-[18px] border-b flex items-center justify-between gap-2"
         style={{ borderColor: 'var(--sv-border)' }}
       >
-        <div role="tablist" aria-label="明窗透视视图" className="flex items-center gap-[18px] h-full">
+        <div role="tablist" aria-label="明窗透视视图" className="flex items-center gap-[18px] h-full" onKeyDown={handleTabListKeyDown}>
           {(
             [
               { id: 'context', label: '循环与上下文' },
@@ -381,6 +383,7 @@ export function LuminousLens({
                 role="tab"
                 data-testid={`lens-tab-${item.id}`}
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => onChangeTab(item.id)}
                 className="sv-swiss-tab"
               >

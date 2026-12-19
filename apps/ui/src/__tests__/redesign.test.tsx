@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { extractContextFilePath, parseContextFileMeta } from '../components/FullscreenLensBody';
+import { diffContentLines, extractContextFilePath, parseContextFileMeta } from '../components/FullscreenLensBody';
+import { handleTabListKeyDown } from '../components/tablist-keys';
 import { LoopKineticStage, deriveCrossTurnCacheTrend, deriveKineticLoopModel } from '../components/LoopKineticStage';
 import { LuminousLens } from '../components/LuminousLens';
 import { RememberPrinciplePopover } from '../components/RememberPrinciplePopover';
@@ -423,6 +424,37 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
       meta: '214 行 · 14ms',
       size: null,
     });
+  });
+
+  it('drops unified-diff +++/--- file headers from diff previews', () => {
+    const diff = '--- a/src/auth.rs\n+++ b/src/auth.rs\n@@ -1,2 +1,2 @@\n-let a = 1;\n+let a = 2;\n context';
+    expect(diffContentLines(diff)).toEqual(['-let a = 1;', '+let a = 2;']);
+  });
+
+  it('roves tablist focus with ←/→/Home/End and stops global turn navigation', () => {
+    const onPick = vi.fn();
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    render(
+      <div role="tablist" aria-label="t" onKeyDown={handleTabListKeyDown}>
+        {['a', 'b', 'c'].map((id) => (
+          <button key={id} type="button" role="tab" aria-selected={id === 'a'} onClick={() => onPick(id)}>
+            {id}
+          </button>
+        ))}
+      </div>,
+    );
+    const tabs = screen.getAllByRole('tab');
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(onPick).toHaveBeenLastCalledWith('b');
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(onPick).toHaveBeenLastCalledWith('c');
+    fireEvent.keyDown(tabs[2], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabs[0]);
+    expect(onWindowKey).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', onWindowKey);
   });
 });
 

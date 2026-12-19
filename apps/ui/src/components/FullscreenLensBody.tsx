@@ -19,6 +19,7 @@ import {
   type KineticPlaybackController,
 } from './LoopKineticStage';
 import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
+import { handleTabListKeyDown } from './tablist-keys';
 
 export type BucketKey = 'system' | 'rules_and_notes' | 'files_and_tools' | 'conversation';
 export type InspectorView = 'exec' | 'files' | 'notes' | 'jsonl';
@@ -104,6 +105,13 @@ function ruleActionBadge(kind: RuleActionKind): string {
  * Extracts a workspace-relative file path from a `files_and_tools.preview` summary line,
  * stripping optional leading tool verbs (`read`/`edit`/`write`) and supporting both `/` and `\`.
  */
+/** Unified-diff content lines only: keeps +/- body lines, drops `+++`/`---` file headers. */
+export function diffContentLines(diff: string): string[] {
+  return diff
+    .split('\n')
+    .filter((l) => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---'));
+}
+
 export function extractContextFilePath(line: string): string | null {
   const cleaned = line.trim().replace(/^(?:read|edit|write)\s+/i, '');
   const token = cleaned.split(/\s+/)[0]?.replace(/^[`'"]+|[`'",:;()]+$/g, '') ?? '';
@@ -948,12 +956,15 @@ export function FullscreenLensBody({
           style={{ backgroundColor: 'var(--sv-bg)' }}
         >
           <div className="px-7 pt-5 pb-4 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--sv-border)' }}>
-            <div role="tablist" aria-label="检视内容" className="sv-seg">
+            <div role="tablist" aria-label="检视内容" className="sv-seg" onKeyDown={handleTabListKeyDown}>
               {views.map((v) => (
                 <button
                   key={v.id}
                   type="button"
                   role="tab"
+                  id={`sv-fs-view-tab-${v.id}`}
+                  aria-controls="sv-fs-inspector-panel"
+                  tabIndex={view === v.id ? 0 : -1}
                   data-testid={`fs-view-${v.id}`}
                   aria-selected={view === v.id}
                   onClick={() => setManualView(v.id)}
@@ -977,7 +988,14 @@ export function FullscreenLensBody({
             </span>
           </div>
 
-          <div key={`ins-${view}-${selectedTurnIndex}`} className="sv-scroll flex-1 min-h-0 px-7 py-6 space-y-5 sv-inspector-enter">
+          <div
+            key={`ins-${view}-${selectedTurnIndex}`}
+            id="sv-fs-inspector-panel"
+            role="tabpanel"
+            aria-labelledby={`sv-fs-view-tab-${view}`}
+            tabIndex={0}
+            className="sv-scroll flex-1 min-h-0 px-7 py-6 space-y-5 sv-inspector-enter"
+          >
             {/* 执行 */}
             {view === 'exec' && (
               <>
@@ -1017,9 +1035,7 @@ export function FullscreenLensBody({
                     </div>
                     {change.diffPreview && (
                       <pre className="sv-diff">
-                        {change.diffPreview
-                          .split('\n')
-                          .filter((l) => l.startsWith('+') || l.startsWith('-'))
+                        {diffContentLines(change.diffPreview)
                           .slice(0, 4)
                           .map((l, i) => (
                             <span key={i} className="sv-diff-line" data-kind={l.startsWith('+') ? 'add' : 'del'}>

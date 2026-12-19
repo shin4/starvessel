@@ -479,7 +479,10 @@ export function App({ clientOverride }: AppProps) {
         handleForkCurrent();
         return;
       }
+      // Arrow keys inside a tablist rove between tabs (APG), never switch turns
+      const inTabList = target !== null && typeof target.closest === 'function' && target.closest('[role="tablist"]') !== null;
       if (lensExpanded && !isEditable && !commandOpen && !settingsOpen && !diffChange) {
+        if (inTabList && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           setSelectedTurnIndex((t) => Math.max(1, t - 1));
