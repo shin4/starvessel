@@ -91,7 +91,7 @@ export function LeftRail({
   const activeTrustOption =
     TRUST_MODE_OPTIONS.find((opt) => opt.value === activeTrustMode) ?? TRUST_MODE_OPTIONS[0];
   const themeToggleLabel =
-    resolvedTheme === 'dark' ? '切换至晨纸浅色主题' : '切换至星夜深色主题';
+    resolvedTheme === 'dark' ? '切换至晨纸前卫白主题' : '切换至碳黑星夜主题';
 
   useEffect(() => {
     const el = trustPopoverRef.current;
@@ -116,16 +116,16 @@ export function LeftRail({
 
   const renderThemeIcon = () =>
     resolvedTheme === 'dark' ? (
-      <Sun size={15} aria-hidden="true" />
+      <Sun size={14} aria-hidden="true" />
     ) : (
-      <Moon size={15} aria-hidden="true" />
+      <Moon size={14} aria-hidden="true" />
     );
 
   if (collapsed) {
     return (
       <nav
         aria-label="会话侧栏（折叠）"
-        className="flex flex-col items-center justify-between pb-3 px-1.5 border-r"
+        className="flex flex-col items-center justify-between pb-2.5 px-1.5 border-r"
         style={{
           backgroundColor: 'var(--sv-surface)',
           borderColor: 'var(--sv-border)',
@@ -142,21 +142,21 @@ export function LeftRail({
         <div className="flex flex-col items-center gap-2">
           <button
             type="button"
-            className="sv-btn sv-btn-ghost"
+            className="sv-btn sv-btn-ghost sv-btn-icon"
             aria-label="展开侧栏"
             title="展开侧栏"
             onClick={onToggleCollapse}
           >
-            <PanelLeftOpen size={16} aria-hidden="true" />
+            <PanelLeftOpen size={15} aria-hidden="true" />
           </button>
           <button
             type="button"
-            className="sv-btn sv-btn-ghost"
+            className="sv-btn sv-btn-ghost sv-btn-icon"
             aria-label="新对话"
             title="新对话"
             onClick={() => onCreateSession(false)}
           >
-            <Plus size={16} aria-hidden="true" />
+            <Plus size={15} aria-hidden="true" />
           </button>
           <div className="mt-2 flex flex-col items-center gap-1.5">
             {sessions.map((s) => (
@@ -166,10 +166,10 @@ export function LeftRail({
                 aria-label={s.title}
                 title={s.title}
                 onClick={() => onSelectSession(s.id)}
-                className="w-8 h-8 rounded-[8px] flex items-center justify-center border cursor-pointer sv-mono text-xs"
+                className="w-8 h-8 rounded-[3px] flex items-center justify-center border cursor-pointer sv-mono text-xs"
                 style={{
                   backgroundColor: s.id === activeSessionId ? 'var(--sv-card)' : 'transparent',
-                  borderColor: s.id === activeSessionId ? 'var(--sv-border-strong)' : 'transparent',
+                  borderColor: s.id === activeSessionId ? 'var(--sv-amber)' : 'transparent',
                   color: s.id === activeSessionId ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
                 }}
               >
@@ -179,7 +179,7 @@ export function LeftRail({
           </div>
         </div>
 
-        <div className="flex flex-col items-center gap-1.5">
+        <div className="flex flex-col items-center gap-1">
           <button
             type="button"
             data-testid="theme-cycle-btn"
@@ -198,7 +198,7 @@ export function LeftRail({
             title="设置 (⌘,)"
             onClick={onOpenSettings}
           >
-            <Settings size={15} aria-hidden="true" />
+            <Settings size={14} aria-hidden="true" />
           </button>
         </div>
       </nav>
@@ -224,26 +224,28 @@ export function LeftRail({
         />
       )}
 
-      {/* Quiet Brand Header (no technical subtitle noise) */}
+      {/* Swiss Editorial Wordmark */}
       <div
         data-tauri-drag-region
-        className="h-12 shrink-0 px-3 flex items-center justify-between"
+        className="h-12 shrink-0 px-3.5 flex items-center justify-between"
       >
         <div className="flex items-center gap-2 min-w-0">
           <span
-            className="inline-flex items-center justify-center w-5 h-5 rounded-[5px] sv-mono text-[11px]"
+            className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] sv-mono text-[10px] shrink-0"
             style={{
-              backgroundColor: 'var(--sv-card)',
-              border: '1px solid var(--sv-border-strong)',
-              color: 'var(--sv-ink)',
+              backgroundColor: 'var(--sv-ink)',
+              color: 'var(--sv-bg)',
               fontWeight: 600,
             }}
             aria-hidden="true"
           >
             ◎
           </span>
-          <span className="text-[0.875rem] leading-none truncate" style={{ fontWeight: 600 }}>
-            星舟
+          <span
+            className="text-[13px] leading-none tracking-[0.05em] truncate"
+            style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
+          >
+            STARVESSEL
           </span>
         </div>
         <button
@@ -253,17 +255,17 @@ export function LeftRail({
           title="收起侧栏"
           onClick={onToggleCollapse}
         >
-          <PanelLeftClose size={15} aria-hidden="true" />
+          <PanelLeftClose size={14} aria-hidden="true" />
         </button>
       </div>
 
-      {/* Primary Action Row (+ 新对话 + compact folder icon) & Quiet Search */}
-      <div className="px-3 pb-2.5 space-y-2 shrink-0">
-        <div className="flex items-center gap-1.5">
+      {/* Primary Action Row (flat 3px buttons) & Minimal Underline Search */}
+      <div className="px-3 pb-3 space-y-2.5 shrink-0">
+        <div className="grid grid-cols-[minmax(0,1fr)_32px] gap-1.5">
           <button
             type="button"
             data-testid="new-chat-session"
-            className="sv-btn flex-1 h-8 text-xs justify-center"
+            className="sv-btn h-8 text-xs justify-center"
             style={{ fontWeight: 600 }}
             onClick={() => onCreateSession(false)}
           >
@@ -273,23 +275,27 @@ export function LeftRail({
           <button
             type="button"
             data-testid="new-workspace-session"
-            className="sv-btn sv-btn-icon-md shrink-0"
+            className="sv-btn sv-btn-icon-md"
+            style={{ backgroundColor: 'transparent' }}
             aria-label="打开本地项目目录"
             title="打开本地项目目录"
             onClick={() => onCreateSession(true)}
           >
-            <FolderOpen size={15} aria-hidden="true" />
+            <FolderOpen size={14} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="relative">
+        <div
+          className="relative flex items-center border-b"
+          style={{ borderColor: 'var(--sv-border-strong)' }}
+        >
           <label htmlFor="sv-session-search" className="sv-sr-only">
             搜索会话
           </label>
           <Search
-            size={13}
+            size={12}
             aria-hidden="true"
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="shrink-0 ml-1 pointer-events-none"
             style={{ color: 'var(--sv-ink-subtle)' }}
           />
           <input
@@ -299,18 +305,14 @@ export function LeftRail({
             value={query}
             onChange={(e) => void handleQueryChange(e.target.value)}
             placeholder="搜索会话…"
-            className="w-full h-[30px] pl-7 pr-2.5 rounded-[7px] text-xs"
-            style={{
-              backgroundColor: 'var(--sv-card)',
-              border: '1px solid var(--sv-border)',
-              color: 'var(--sv-ink)',
-            }}
+            className="w-full h-[30px] pl-2 pr-1.5 bg-transparent border-0 text-xs outline-none"
+            style={{ color: 'var(--sv-ink)' }}
           />
         </div>
       </div>
 
       {/* Session List or Search Hits */}
-      <div className="sv-scroll flex-1 min-h-0 px-2 pb-2">
+      <div className="sv-scroll flex-1 min-h-0 px-2.5 pb-2">
         {hits ? (
           <div className="space-y-1">
             <div className="px-1.5 py-1 text-[11px] sv-tabular" style={{ color: 'var(--sv-ink-subtle)' }}>
@@ -325,7 +327,7 @@ export function LeftRail({
                   setQuery('');
                   setHits(null);
                 }}
-                className="w-full text-left px-2.5 py-2 rounded-[6px] border cursor-pointer space-y-0.5"
+                className="w-full text-left px-2.5 py-2 rounded-[3px] border cursor-pointer space-y-0.5"
                 style={{
                   backgroundColor: 'var(--sv-card)',
                   borderColor: 'var(--sv-border)',
@@ -344,10 +346,10 @@ export function LeftRail({
           <div>
             {sessions.length > 0 && (
               <div
-                className="px-2 pt-1 pb-1.5 text-[11px]"
+                className="px-2 pt-0.5 pb-1.5 text-[10.5px] sv-mono uppercase tracking-[0.08em]"
                 style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
               >
-                最近会话
+                SESSIONS
               </div>
             )}
             <ul className="m-0 p-0 list-none space-y-0.5">
@@ -363,7 +365,7 @@ export function LeftRail({
                   <li key={s.id} className="group relative">
                     {isConfirmingDelete ? (
                       <div
-                        className="px-2.5 py-2 rounded-[7px] border space-y-1.5"
+                        className="px-2.5 py-2 rounded-[3px] border space-y-1.5"
                         style={{
                           backgroundColor: 'var(--sv-danger-wash)',
                           borderColor: 'var(--sv-danger)',
@@ -401,10 +403,8 @@ export function LeftRail({
                       </div>
                     ) : (
                       <div
-                        className="rounded-[7px] transition-colors flex items-stretch hover:bg-[var(--sv-hover)]"
-                        style={{
-                          backgroundColor: isActive ? 'var(--sv-hover)' : 'transparent',
-                        }}
+                        data-active={isActive ? 'true' : 'false'}
+                        className="sv-session-row flex items-stretch"
                       >
                         <button
                           type="button"
@@ -414,7 +414,7 @@ export function LeftRail({
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <span
-                              className="text-[13px] truncate leading-snug"
+                              className="text-[12.5px] truncate leading-snug"
                               style={{
                                 color: isActive ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
                                 fontWeight: isActive ? 600 : 400,
@@ -431,23 +431,14 @@ export function LeftRail({
                             )}
                           </div>
                           <div
-                            className="mt-0.5 flex items-center gap-1.5 text-[11px] truncate"
+                            className="mt-0.5 flex items-center gap-1.5 text-[11px] sv-mono truncate"
                             style={{ color: 'var(--sv-ink-subtle)' }}
                           >
-                            <span className="inline-flex items-center gap-1 truncate">
-                              {dirName ? (
-                                <>
-                                  <FolderOpen size={10} aria-hidden="true" className="shrink-0" />
-                                  <span className="sv-mono truncate">{dirName}</span>
-                                </>
-                              ) : (
-                                '纯对话'
-                              )}
-                            </span>
+                            <span className="truncate">{dirName ?? '纯对话'}</span>
                             {timeStr && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="sv-mono sv-tabular shrink-0">{timeStr}</span>
+                                <span className="sv-tabular shrink-0">{timeStr}</span>
                               </>
                             )}
                           </div>
@@ -476,9 +467,9 @@ export function LeftRail({
         )}
       </div>
 
-      {/* Ultra-Lean 1-Row Footer: Trust Pill (native popover="auto") + Theme Cycle + Settings */}
+      {/* Ultra-Lean 44px Hairline Footer: Trust Pill (native popover="auto") + Theme Toggle + Settings */}
       <div
-        className="shrink-0 px-3 py-2.5 border-t flex items-center justify-between gap-2"
+        className="h-11 shrink-0 px-3 border-t flex items-center justify-between gap-2"
         style={{ borderColor: 'var(--sv-border)' }}
       >
         <button
@@ -486,16 +477,13 @@ export function LeftRail({
           data-testid="trust-popover-trigger"
           popoverTarget="sv-trust-popover"
           aria-expanded={trustPopoverOpen}
-          className="sv-trust-trigger sv-btn h-7 px-2.5 text-xs min-w-0"
+          className="sv-trust-trigger sv-btn h-7 px-2 text-[11.5px] min-w-0"
           style={{ fontWeight: 600 }}
           title="切换信任边界与权限模式"
         >
           <span
             className="w-1.5 h-1.5 rounded-full shrink-0"
-            style={{
-              backgroundColor:
-                activeTrustMode === 'workspace' ? 'var(--sv-ok)' : 'var(--sv-amber)',
-            }}
+            style={{ backgroundColor: 'var(--sv-amber)' }}
             aria-hidden="true"
           />
           <span className="truncate">{activeTrustOption.shortLabel}</span>
@@ -518,8 +506,8 @@ export function LeftRail({
               <div
                 role="group"
                 aria-label="信任模式作用域"
-                className="inline-flex rounded-[5px] border overflow-hidden text-[10.5px]"
-                style={{ borderColor: 'var(--sv-border)', backgroundColor: 'var(--sv-surface)' }}
+                className="inline-flex rounded-[2px] border overflow-hidden text-[10.5px]"
+                style={{ borderColor: 'var(--sv-border-strong)', backgroundColor: 'var(--sv-surface)' }}
               >
                 {(
                   [
@@ -566,7 +554,7 @@ export function LeftRail({
                     onChangeTrustMode(opt.value, effectiveScope);
                     trustPopoverRef.current?.hidePopover?.();
                   }}
-                  className="w-full text-left px-2.5 py-2 rounded-[6px] border cursor-pointer transition-colors"
+                  className="w-full text-left px-2.5 py-2 rounded-[3px] border cursor-pointer transition-colors"
                   style={{
                     backgroundColor: selected ? 'var(--sv-amber-wash)' : 'var(--sv-bg)',
                     borderColor: selected ? 'var(--sv-amber-border)' : 'var(--sv-border)',
@@ -601,7 +589,7 @@ export function LeftRail({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             data-testid="theme-cycle-btn"
@@ -620,7 +608,7 @@ export function LeftRail({
             title="设置 (⌘,)"
             onClick={onOpenSettings}
           >
-            <Settings size={15} aria-hidden="true" />
+            <Settings size={14} aria-hidden="true" />
           </button>
         </div>
       </div>

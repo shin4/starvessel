@@ -22,6 +22,7 @@ export interface ComposerProps {
   onDraftChange: (value: string) => void;
   isRunning: boolean;
   hasMessages?: boolean;
+  notesCount?: number;
   disabled?: boolean;
   workspace: string | null;
   trustMode: TrustMode;
@@ -59,6 +60,7 @@ export function Composer({
   onDraftChange,
   isRunning,
   hasMessages = true,
+  notesCount = 0,
   disabled = false,
   workspace,
   trustMode,
@@ -455,14 +457,13 @@ export function Composer({
           </section>
         )}
 
-        {/* Quiet Native <textarea> Input Card (NEVER contenteditable) */}
+        {/* Sharp 4px Architectural Native <textarea> Input Card (NEVER contenteditable) */}
         <form
           onSubmit={handleFormSubmit}
-          className="rounded-[11px] px-3.5 pt-3 pb-2.5 transition-colors"
+          className="rounded-[4px] px-3.5 pt-3 pb-2.5 transition-colors"
           style={{
             backgroundColor: 'var(--sv-card)',
-            border: `1px solid ${isComposing ? 'var(--sv-amber-border)' : 'var(--sv-border-strong)'}`,
-            boxShadow: 'var(--sv-shadow-card)',
+            border: `1px solid ${isComposing ? 'var(--sv-amber)' : 'var(--sv-border-strong)'}`,
           }}
         >
           <label htmlFor="sv-composer-input" className="sv-sr-only">
@@ -526,8 +527,15 @@ export function Composer({
                           onOpenNotes();
                         }}
                       >
-                        <Pin size={13} aria-hidden="true" />
-                        让 AI 记住
+                        <Pin size={12} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                        <span>
+                          让 AI 记住
+                          {notesCount > 0 && (
+                            <span className="sv-mono sv-tabular ml-1" style={{ color: 'var(--sv-ink-subtle)' }}>
+                              ({notesCount})
+                            </span>
+                          )}
+                        </span>
                       </button>
                       <RememberPrinciplePopover
                         id="sv-remember-composer-tip"

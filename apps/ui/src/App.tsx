@@ -20,6 +20,7 @@ import { asFixtureClient, createAppCoreClient } from './core/create-client';
 import {
   applyStreamDelta,
   classifyClientError,
+  getLatestNotes,
   isAbnormalDoneBeat,
   type DeskError,
 } from './core/stream-reducer';
@@ -750,6 +751,7 @@ export function App({ clientOverride }: AppProps) {
             onDraftChange={setDraft}
             isRunning={isRunning}
             hasMessages={entries.some((e) => e.type === 'user')}
+            notesCount={getLatestNotes(entries).length}
             disabled={!hasSessions}
             workspace={activeSession.workspace}
             trustMode={activeSession.trustMode}
@@ -841,7 +843,7 @@ export function App({ clientOverride }: AppProps) {
         role="status"
         aria-live="polite"
         aria-atomic="true"
-        className="fixed bottom-4 right-4 z-50 pointer-events-none"
+        className="fixed bottom-14 right-5 z-50 pointer-events-none"
       >
         {toastMessage && (
           <div

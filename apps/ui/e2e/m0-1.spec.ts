@@ -14,12 +14,12 @@ test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
     const contentEditableCount = await page.locator('[contenteditable="true"]').count();
     expect(contentEditableCount).toBe(0);
 
-    // Cycle theme from default system -> Warm Obsidian (dark), then -> Warm Paper (light)
+    // Cycle theme from default system -> Carbon Obsidian (dark), then -> Avant-Garde Paper (light)
     const themeBtn = page.getByTestId('theme-cycle-btn');
     await themeBtn.click();
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
     const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(darkBg).toBe('rgb(18, 19, 22)'); // #121316
+    expect(darkBg).toBe('rgb(11, 12, 14)'); // #0B0C0E
 
     // Zero drop shadow in dark mode
     const darkShadow = await page.evaluate(() =>
@@ -31,11 +31,11 @@ test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
     );
     expect(darkFloatShadow).toBe('none');
 
-    // Cycle again -> Warm Paper (light)
+    // Cycle again -> Avant-Garde Paper (light)
     await themeBtn.click();
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(lightBg).toBe('rgb(250, 249, 247)'); // #FAF9F7
+    expect(lightBg).toBe('rgb(247, 246, 243)'); // #F7F6F3
 
     // Monospace stack must never end with bare `monospace`
     const monoFont = await page.evaluate(() =>

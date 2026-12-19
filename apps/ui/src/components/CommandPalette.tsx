@@ -61,7 +61,7 @@ export function CommandPalette({
     },
     {
       id: 'toggle-theme',
-      label: resolvedTheme === 'dark' ? '切换至晨纸浅色主题 (#FAF9F7)' : '切换至星夜深色主题 (#121316)',
+      label: resolvedTheme === 'dark' ? '切换至晨纸前卫白主题 (#F7F6F3)' : '切换至碳黑星夜主题 (#0B0C0E)',
       group: '外观',
       run: onToggleTheme,
     },

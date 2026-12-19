@@ -8,7 +8,7 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
 
     // 1. Verify 「让 AI 记住」 principle popover (WCAG 1.4.13 hoverable + Escape dismissible + clickable bar toggletip)
     const notesBtn = page.getByTestId('composer-notes-btn');
-    await expect(notesBtn).toHaveText('让 AI 记住');
+    await expect(notesBtn).toContainText('让 AI 记住');
     await expect(notesBtn).not.toHaveAttribute('title');
 
     const composerTip = page.getByTestId('remember-composer-popover');
@@ -105,10 +105,31 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     // Idle composer hides FollowUp button (`排队`)
     await expect(page.getByTestId('composer-followup-btn')).toHaveCount(0);
 
-    // 3. Redesigned Right Panel: 4-step vertical pipeline + smart cache chip + borderless rows collapsed by default
-    await expect(page.getByTestId('lens-loop-pipeline')).toBeVisible();
-    await expect(page.getByTestId('pipeline-step-assemble')).toContainText('1. 装填上下文');
-    await expect(page.getByTestId('lens-cache-chip')).toContainText('缓存复用');
+    // 3. Avant-Garde Closed-Loop Kinetic Stage: click play/stop, node freeze <-> ledger link, hatched tape, hairline drill-down
+    const stage = page.getByTestId('loop-kinetic-stage');
+    await expect(stage).toBeVisible();
+    await expect(stage).toHaveAttribute('data-active-beat', 'settled');
+
+    const playBtn = page.getByTestId('kinetic-play-btn');
+    await expect(playBtn).toContainText('演示本轮');
+    await expect(playBtn).not.toHaveAttribute('aria-pressed');
+    await playBtn.click();
+    await expect(playBtn).toContainText('停止演示');
+    await expect(stage).toHaveAttribute('data-active-beat', '1');
+    await expect(page.getByTestId('lens-turn-status')).toContainText('演示 1/4');
+    await playBtn.click();
+    await expect(playBtn).toContainText('演示本轮');
+    await expect(stage).toHaveAttribute('data-active-beat', 'settled');
+
+    // Click node 03 to freeze inspection and verify cross-highlight on Swiss ledger 03 文件与工具
+    await page.getByTestId('loop-node-tools').click();
+    await expect(stage).toHaveAttribute('data-active-beat', '3');
+    await expect(page.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
+
+    // Hatched cache tape + smart cache stat + borderless hairline drill-down
+    await expect(page.getByTestId('cache-tape-strip')).toBeVisible();
+    await expect(page.getByTestId('tape-cached-seg')).toBeVisible();
+    await expect(page.getByTestId('lens-cache-chip')).toContainText('命中缓存');
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toHaveCount(0);
     await page.getByTestId('ctx-bucket-conversation').click();
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toBeVisible();

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-/* Base document typography & paper-ink baseline */
+/* Base document typography & architectural hairline baseline */
 *,
 *::before,
 *::after {
@@ -134,7 +134,7 @@ kbd,
 
 /* =========================================================================
  * 2px Top Edge Status Filament — SOLE looping animation in the entire app
- * Paused when backgrounded (data-paused="true") or under reduced motion.
+ * Paused when backgrounded (data-backgrounded="true") or under reduced motion.
  * ========================================================================= */
 .sv-filament-track {
   position: relative;
@@ -157,14 +157,13 @@ kbd,
 }
 
 .sv-filament-track[data-state="active"] .sv-filament-bar {
-  opacity: 0.92;
-  /* Static centered bar when reduced motion is requested */
+  opacity: 0.94;
   inline-size: 100%;
   transform: translateX(0);
 }
 
 .sv-filament-track[data-state="paused"] .sv-filament-bar {
-  opacity: 0.95;
+  opacity: 0.96;
   inline-size: 100%;
   transform: translateX(0);
   background-color: var(--sv-amber);
@@ -191,7 +190,7 @@ kbd,
 }
 
 /* =========================================================================
- * Three-column Luminous Studio Desk Layout (CSS Grid)
+ * Avant-Garde Swiss 3-Column Hairline Grid Layout (212px | 1fr | 348px)
  * ========================================================================= */
 .sv-desk-shell {
   display: grid;
@@ -203,7 +202,7 @@ kbd,
 
 .sv-desk-columns {
   display: grid;
-  grid-template-columns: var(--sv-rail-w, 224px) minmax(0, 1fr) var(--sv-lens-w, 0px);
+  grid-template-columns: var(--sv-rail-w, 212px) minmax(0, 1fr) var(--sv-lens-w, 0px);
   min-block-size: 0;
   min-inline-size: 0;
 }
@@ -218,13 +217,13 @@ kbd,
 }
 
 .sv-desk-columns[data-lens-open="true"] {
-  --sv-lens-w: 316px;
+  --sv-lens-w: 348px;
 }
 
-/* Crisp 4px document/diff/tool cards */
+/* Sharp architectural 3px cards (zero nested shadows) */
 .sv-card {
   background-color: var(--sv-card);
-  border: 1px solid var(--sv-border);
+  border: 1px solid var(--sv-border-strong);
   border-radius: var(--sv-radius-card);
   box-shadow: var(--sv-shadow-card);
 }
@@ -241,6 +240,32 @@ kbd,
   border-radius: var(--sv-radius-card);
 }
 
+/* LeftRail active session 2px Signal Vermilion left accent bar */
+.sv-session-row {
+  position: relative;
+  border-radius: var(--sv-radius-card);
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.sv-session-row:hover {
+  background-color: var(--sv-hover);
+}
+
+.sv-session-row[data-active="true"] {
+  background-color: var(--sv-card);
+  border-color: var(--sv-border);
+}
+
+.sv-session-row[data-active="true"]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 7px;
+  inline-size: 2px;
+  background-color: var(--sv-amber);
+}
+
 /* 28px monospace turn rail + content grid */
 .sv-turn-row {
   display: grid;
@@ -249,7 +274,7 @@ kbd,
   align-items: start;
 }
 
-/* Defer offscreen rendering for settled historical blocks (not initial fold) */
+/* Defer offscreen rendering for settled historical blocks */
 .sv-deferred-block {
   content-visibility: auto;
   contain-intrinsic-size: auto none auto 96px;
@@ -263,7 +288,7 @@ kbd,
 
 .sv-composer-textarea {
   inline-size: 100%;
-  min-block-size: 2.75rem;
+  min-block-size: 2.5rem;
   max-block-size: 12rem;
   field-sizing: content;
   resize: none;
@@ -290,7 +315,7 @@ kbd,
     font-size: 0.9375rem;
     line-height: 1.55;
     padding: 0;
-    min-block-size: 2.75rem;
+    min-block-size: 2.5rem;
     max-block-size: 12rem;
   }
 
@@ -307,17 +332,17 @@ kbd,
   }
 }
 
-/* Native <dialog> modal baseline (from modern-web-guidance/dialog) */
+/* Native <dialog> modal baseline */
 dialog.sv-dialog {
   padding: 0;
   border: 1px solid var(--sv-border-strong);
-  border-radius: var(--sv-radius-control);
+  border-radius: 4px;
   background-color: var(--sv-card);
   color: var(--sv-ink);
-  box-shadow: var(--sv-shadow-card);
-  max-inline-size: min(560px, 92vw);
+  box-shadow: var(--sv-shadow-float);
+  max-inline-size: min(580px, 92vw);
   inline-size: 100%;
-  margin-block-start: 12vh;
+  margin-block-start: 10vh;
   margin-inline: auto;
 }
 
@@ -326,12 +351,12 @@ dialog.sv-dialog:modal {
 }
 
 dialog.sv-dialog::backdrop {
-  background-color: rgba(18, 19, 22, 0.36);
+  background-color: rgba(11, 12, 14, 0.42);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
-/* Interactive button baseline (min 24px touch/click target WCAG 2.5.8) */
+/* Interactive button baseline (min 28px click target, sharp 3px architectural corner) */
 .sv-btn {
   display: inline-flex;
   align-items: center;
@@ -342,11 +367,11 @@ dialog.sv-dialog::backdrop {
   padding-inline: 10px;
   padding-block: 4px;
   border-radius: var(--sv-radius-control);
-  border: 1px solid var(--sv-border);
+  border: 1px solid var(--sv-border-strong);
   background-color: var(--sv-card);
   color: var(--sv-ink);
   font-family: var(--sv-font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   font-weight: var(--sv-weight-regular);
   line-height: 1.3;
   cursor: pointer;
@@ -355,11 +380,11 @@ dialog.sv-dialog::backdrop {
 
 .sv-btn:hover:not(:disabled) {
   background-color: var(--sv-hover);
-  border-color: var(--sv-border-strong);
+  border-color: var(--sv-ink-subtle);
 }
 
 .sv-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
@@ -400,17 +425,17 @@ dialog.sv-dialog::backdrop {
 
 :root[data-theme="dark"] .sv-btn-amber,
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .sv-btn-amber {
-  color: #121316;
+  color: #0B0C0E;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .sv-btn-amber {
-    color: #121316;
+    color: #0B0C0E;
   }
 }
 
 .sv-btn-amber:hover:not(:disabled) {
-  filter: brightness(0.95);
+  filter: brightness(0.94);
   background-color: var(--sv-amber);
   border-color: var(--sv-amber);
 }
@@ -423,7 +448,7 @@ dialog.sv-dialog::backdrop {
 }
 
 .sv-btn-ink:hover:not(:disabled) {
-  opacity: 0.9;
+  opacity: 0.88;
   background-color: var(--sv-ink);
   border-color: var(--sv-ink);
 }
@@ -520,7 +545,7 @@ dialog.sv-dialog::backdrop {
 .sv-toggletip {
   padding: 6px 10px;
   max-inline-size: min(360px, calc(100vw - 32px));
-  border-radius: 6px;
+  border-radius: var(--sv-radius-control);
   border: 1px solid var(--sv-border-strong);
   background-color: var(--sv-ink);
   color: var(--sv-bg);
@@ -595,79 +620,313 @@ dialog.sv-dialog::backdrop {
 }
 
 /* =========================================================================
- * Right Panel Vertical 4-Step Loop Pipeline
+ * Avant-Garde Swiss Underline Tabs & Sculptural Closed-Loop Kinetic Stage
  * ========================================================================= */
-.sv-pipeline-card {
-  background-color: var(--sv-card);
-  border: 1px solid var(--sv-border);
-  border-radius: var(--sv-radius-control);
-  box-shadow: var(--sv-shadow-card);
-  padding: 12px 13px;
-}
-
-.sv-pipeline-step {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  column-gap: 10px;
-  align-items: start;
+.sv-swiss-tab {
   position: relative;
-  padding-block-end: 12px;
+  block-size: 100%;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--sv-ink-subtle);
+  font-size: 0.78125rem;
+  font-weight: var(--sv-weight-regular);
+  cursor: pointer;
+  transition: color 120ms ease;
 }
 
-.sv-pipeline-step:last-child {
-  padding-block-end: 0;
+.sv-swiss-tab:hover {
+  color: var(--sv-ink);
 }
 
-.sv-pipeline-step:not(:last-child)::before {
+.sv-swiss-tab[aria-selected="true"] {
+  color: var(--sv-ink);
+  font-weight: var(--sv-weight-semibold);
+}
+
+.sv-swiss-tab[aria-selected="true"]::after {
   content: '';
   position: absolute;
-  inset-inline-start: 8px;
-  inset-block-start: 18px;
-  inset-block-end: 2px;
-  inline-size: 1.5px;
-  background-color: var(--sv-border);
+  inset-inline: 0;
+  inset-block-end: -1px;
+  block-size: 2px;
+  background-color: var(--sv-ink);
 }
 
-.sv-pipeline-step[data-status="done"]:not(:last-child)::before {
-  background-color: var(--sv-ok);
-  opacity: 0.4;
-}
-
-.sv-pipeline-step[data-status="active"]:not(:last-child)::before,
-.sv-pipeline-step[data-status="tool"]:not(:last-child)::before {
-  background-color: var(--sv-amber);
-  opacity: 0.45;
-}
-
-.sv-pipeline-dot {
-  inline-size: 17px;
-  block-size: 17px;
-  border-radius: var(--sv-radius-pill);
-  display: flex;
+/* Rounded play capsule (sole pill button in right sidebar) */
+.sv-play-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: 10px;
+  gap: 6px;
+  block-size: 28px;
+  padding-inline: 12px;
+  border-radius: var(--sv-radius-pill);
+  border: 1px solid var(--sv-ink);
+  background-color: var(--sv-ink);
+  color: var(--sv-bg);
+  font-family: var(--sv-font-sans);
+  font-size: 0.7375rem;
   font-weight: var(--sv-weight-semibold);
-  margin-block-start: 1px;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.sv-play-pill:hover {
+  opacity: 0.9;
+}
+
+.sv-play-pill[data-playing="true"] {
+  background-color: var(--sv-amber);
+  border-color: var(--sv-amber);
+  color: #FFFFFF;
+}
+
+:root[data-theme="dark"] .sv-play-pill[data-playing="true"],
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .sv-play-pill[data-playing="true"] {
+  color: #0B0C0E;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .sv-play-pill[data-playing="true"] {
+    color: #0B0C0E;
+  }
+}
+
+/* Sculptural 312x176 Closed-Loop Canvas */
+.sv-k-canvas {
   position: relative;
-  z-index: 1;
+  inline-size: 312px;
+  block-size: 176px;
+  margin-inline: auto;
 }
 
-.sv-pipeline-dot[data-status="done"] {
-  background-color: var(--sv-ok-wash);
-  color: var(--sv-ok);
-  border: 1.5px solid var(--sv-ok);
+.sv-k-node {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  min-inline-size: 98px;
+  border-radius: 2px;
+  background-color: var(--sv-card);
+  border: 1px solid var(--sv-border-strong);
+  color: var(--sv-ink);
+  cursor: pointer;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease, opacity 180ms ease;
 }
 
-.sv-pipeline-dot[data-status="active"],
-.sv-pipeline-dot[data-status="tool"] {
-  background-color: var(--sv-amber-wash);
-  color: var(--sv-amber-ink);
-  border: 1.5px solid var(--sv-amber);
+.sv-k-node:hover {
+  border-color: var(--sv-ink-subtle);
 }
 
-.sv-pipeline-dot[data-status="muted"] {
+.sv-k-node[data-active="true"] {
+  border-color: var(--sv-amber);
+  background: linear-gradient(var(--sv-amber-wash), var(--sv-amber-wash)), var(--sv-card);
+}
+
+.sv-k-node[data-dimmed="true"] {
+  opacity: 0.46;
+}
+
+/* Solid stage mask behind center telemetry so SVG curves NEVER pass through text */
+.sv-k-center {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  background-color: var(--sv-stage);
+  padding: 6px 11px;
+  border-radius: 3px;
+  z-index: 3;
+}
+
+/* Precision 45° Hatched-Carbon / Silver-White Cache Tape Ruler */
+.sv-tape {
+  block-size: 18px;
+  inline-size: 100%;
+  border: 1px solid var(--sv-tape-border);
+  border-radius: 2px;
+  display: flex;
+  overflow: hidden;
   background-color: var(--sv-surface);
-  color: var(--sv-ink-subtle);
-  border: 1.5px solid var(--sv-border);
+}
+
+.sv-tape-cached {
+  block-size: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--sv-tape-hatch-a) 0px,
+    var(--sv-tape-hatch-a) 3px,
+    var(--sv-tape-hatch-b) 3px,
+    var(--sv-tape-hatch-b) 6px
+  );
+  border-inline-end: 1.5px solid var(--sv-tape-sep);
+  transform-origin: left center;
+}
+
+.sv-tape-new {
+  block-size: 100%;
+  background-color: var(--sv-amber);
+  border-inline-end: 1.5px solid var(--sv-tape-sep);
+  transform-origin: left center;
+}
+
+.sv-tape-tail {
+  block-size: 100%;
+  background-color: var(--sv-ink);
+  transform-origin: left center;
+}
+
+.sv-swatch-hatch {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 1px;
+  display: inline-block;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--sv-tape-hatch-a) 0 2px,
+    var(--sv-tape-hatch-b) 2px 4px
+  );
+}
+
+/* Borderless 4-Row Swiss Tabular Ledger */
+.sv-ledger {
+  display: flex;
+  flex-direction: column;
+  border-block-start: 1px solid var(--sv-border);
+}
+
+.sv-ledger-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 48px 54px;
+  align-items: center;
+  column-gap: 6px;
+  padding-block: 8px;
+  padding-inline: 4px;
+  border: 0;
+  border-block-end: 1px solid var(--sv-border);
+  background: transparent;
+  color: var(--sv-ink);
+  font-size: 0.765rem;
+  text-align: start;
+  inline-size: 100%;
+  transition: background-color 150ms ease, padding-inline-start 150ms ease;
+}
+
+.sv-ledger-row[data-expandable="true"] {
+  cursor: pointer;
+}
+
+.sv-ledger-row[data-expandable="true"]:hover {
+  background-color: var(--sv-hover);
+}
+
+.sv-ledger-row[data-focused="true"] {
+  background-color: var(--sv-amber-wash);
+  padding-inline-start: 8px;
+}
+
+.sv-ledger-row[data-focused="true"]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 0;
+  inline-size: 2px;
+  background-color: var(--sv-amber);
+}
+
+.sv-ledger-row[data-expanded="true"] {
+  border-block-end-color: transparent;
+}
+
+.sv-ledger-drill {
+  padding: 7px 10px 8px 26px;
+  border-block-end: 1px solid var(--sv-border);
+  border-inline-start: 2px solid var(--sv-amber);
+  background-color: var(--sv-amber-wash);
+  font-size: 0.71875rem;
+  color: var(--sv-ink-muted);
+}
+
+/* =========================================================================
+ * Click-to-Play Precision 4-Beat Mechanical Choreography (GPU-composited only)
+ * Strictly gated under prefers-reduced-motion: no-preference; ZERO infinite loops!
+ * ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+  .sv-tape[data-beat="1"] .sv-tape-cached {
+    animation: sv-tape-snap 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sv-tape[data-beat="1"] .sv-tape-new {
+    animation: sv-tape-snap 420ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+  }
+
+  .sv-tape[data-beat="1"] .sv-tape-tail {
+    animation: sv-tape-snap 280ms cubic-bezier(0.16, 1, 0.3, 1) 340ms both;
+  }
+
+  .sv-svg-trace {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    animation: sv-path-draw 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sv-svg-ripple {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sv-single-ripple 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sv-k-caption-enter {
+    animation: sv-caption-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes sv-tape-snap {
+  from {
+    transform: scaleX(0);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes sv-path-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sv-single-ripple {
+  from {
+    transform: scale(0.45);
+    opacity: 0.72;
+  }
+  to {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes sv-caption-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

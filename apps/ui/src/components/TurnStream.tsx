@@ -5,10 +5,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Cog,
   FileText,
   GitBranch,
-  MessageSquare,
   Pin,
   Plus,
   RotateCcw,
@@ -510,7 +508,7 @@ export function TurnStream({
             <section
               aria-label="让 AI 记住（仅当前会话生效）"
               data-testid="pinned-notes-bar"
-              className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-[6px] border text-xs"
+              className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-[3px] border text-xs"
               style={{
                 backgroundColor: 'var(--sv-surface)',
                 borderColor: 'var(--sv-border)',
@@ -915,25 +913,27 @@ export function TurnStream({
                       {entry.hook_applied.map((hook) => (
                         <span
                           key={`${entry.id}-${hook.ruleId}`}
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] text-xs"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-xs"
                           style={{
-                            backgroundColor: hook.kind === 'run' ? 'var(--sv-ok-wash)' : 'var(--sv-surface)',
+                            backgroundColor: 'var(--sv-hover)',
                             border: '1px solid var(--sv-border)',
-                            color: hook.kind === 'run' ? 'var(--sv-ok)' : 'var(--sv-ink-muted)',
+                            color: 'var(--sv-ink-muted)',
                           }}
                         >
-                          {hook.kind === 'run' ? (
-                            <Cog size={12} aria-hidden="true" />
-                          ) : (
-                            <MessageSquare size={12} aria-hidden="true" />
-                          )}
-                          <span style={{ fontWeight: 600 }}>
-                            {hook.kind === 'run' ? '规则已执行' : '规则提醒'}
+                          <span
+                            className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: hook.kind === 'run' ? 'var(--sv-amber)' : 'var(--sv-ink-subtle)',
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                            {hook.kind === 'run' ? '规则自动执行' : '规则提醒'}
                           </span>
                           <span className="sv-mono sv-tabular text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                            {hook.summary}
+                            · {hook.summary}
                             {hook.kind === 'run' && hook.exitCode !== undefined
-                              ? ` (exit ${hook.exitCode}${hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''})`
+                              ? ` · exit ${hook.exitCode}${hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''}`
                               : ''}
                           </span>
                         </span>
@@ -1006,32 +1006,33 @@ export function TurnStream({
                       </div>
                     )}
 
-                    {/* Rule applied badges: distinguish 💬 hint vs ⚙️ deterministic run */}
+                    {/* Rule applied badges: restrained Avant-Garde Swiss hairline chip */}
                     {entry.hook_applied && entry.hook_applied.length > 0 && (
                       <div className="flex flex-wrap items-center gap-2">
                         {entry.hook_applied.map((hook) => (
                           <span
                             key={`${entry.id}-${hook.ruleId}`}
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] text-xs"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-xs"
                             style={{
-                              backgroundColor:
-                                hook.kind === 'run' ? 'var(--sv-ok-wash)' : 'var(--sv-surface)',
+                              backgroundColor: 'var(--sv-hover)',
                               border: '1px solid var(--sv-border)',
-                              color: hook.kind === 'run' ? 'var(--sv-ok)' : 'var(--sv-ink-muted)',
+                              color: 'var(--sv-ink-muted)',
                             }}
                           >
-                            {hook.kind === 'run' ? (
-                              <Cog size={12} aria-hidden="true" />
-                            ) : (
-                              <MessageSquare size={12} aria-hidden="true" />
-                            )}
-                            <span style={{ fontWeight: 600 }}>
-                              {hook.kind === 'run' ? '规则已执行' : '规则提醒'}
+                            <span
+                              className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: hook.kind === 'run' ? 'var(--sv-amber)' : 'var(--sv-ink-subtle)',
+                              }}
+                              aria-hidden="true"
+                            />
+                            <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                              {hook.kind === 'run' ? '规则自动执行' : '规则提醒'}
                             </span>
                             <span className="sv-mono sv-tabular text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                              {hook.summary}
+                              · {hook.summary}
                               {hook.kind === 'run' && hook.exitCode !== undefined
-                                ? ` (exit ${hook.exitCode}${hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''})`
+                                ? ` · exit ${hook.exitCode}${hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''}`
                                 : ''}
                             </span>
                           </span>

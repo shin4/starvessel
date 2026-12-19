@@ -196,7 +196,7 @@ export function SettingsDialog({
                   type="button"
                   data-testid={`provider-btn-${preset.id}`}
                   onClick={() => handleSelectProvider(preset.id)}
-                  className="text-left px-3 py-2 rounded-[7px] border cursor-pointer transition-colors"
+                  className="text-left px-3 py-2 rounded-[3px] border cursor-pointer transition-colors"
                   style={{
                     backgroundColor: isSelected ? 'var(--sv-amber-wash)' : 'var(--sv-bg)',
                     borderColor: isSelected ? 'var(--sv-amber-border)' : 'var(--sv-border)',
@@ -224,7 +224,7 @@ export function SettingsDialog({
 
           <form
             onSubmit={(e) => void handleSaveKey(e)}
-            className="p-3 rounded-[7px] border space-y-2.5"
+            className="p-3 rounded-[3px] border space-y-2.5"
             style={{
               backgroundColor: 'var(--sv-surface)',
               borderColor: 'var(--sv-border)',
@@ -247,7 +247,7 @@ export function SettingsDialog({
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   placeholder="输入新密钥以更新…"
-                  className="w-full h-8 px-2.5 rounded-[6px] sv-mono text-xs"
+                  className="w-full h-8 px-2.5 rounded-[3px] sv-mono text-xs"
                   style={{
                     backgroundColor: 'var(--sv-bg)',
                     border: '1px solid var(--sv-border-strong)',
@@ -274,7 +274,7 @@ export function SettingsDialog({
                     setHostError(null);
                   }}
                   placeholder="api.deepseek.com 或 127.0.0.1:3425"
-                  className="w-full h-8 px-2.5 rounded-[6px] sv-mono text-xs"
+                  className="w-full h-8 px-2.5 rounded-[3px] sv-mono text-xs"
                   style={{
                     backgroundColor: 'var(--sv-bg)',
                     border: `1px solid ${hostError ? 'var(--sv-danger)' : 'var(--sv-border-strong)'}`,
@@ -327,7 +327,7 @@ export function SettingsDialog({
             {peers.map((peer) => (
               <div
                 key={peer.id}
-                className="px-3 py-2 rounded-[7px] border text-xs flex items-center justify-between gap-2"
+                className="px-3 py-2 rounded-[3px] border text-xs flex items-center justify-between gap-2"
                 style={{
                   backgroundColor: 'var(--sv-surface)',
                   borderColor: 'var(--sv-border)',
