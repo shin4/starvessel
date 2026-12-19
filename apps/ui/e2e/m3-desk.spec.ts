@@ -6,13 +6,19 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
   }) => {
     await page.goto('/');
 
-    // 1. Add and remove pinned notes (setNotes)
+    // 1. Add and remove pinned notes (`让 AI 记住`, setNotes)
+    await expect(page.getByTestId('composer-notes-btn')).toHaveText('让 AI 记住');
+    await expect(page.getByTestId('composer-notes-btn')).toHaveAttribute(
+      'title',
+      '仅当前会话生效，每轮自动带给 AI 遵守',
+    );
+    await expect(page.getByTestId('pinned-notes-bar')).toContainText('让 AI 记住：');
     await page.getByTestId('add-note-btn').click();
     const noteInput = page.getByTestId('new-note-input');
     await noteInput.fill('仅用标准库与现有依赖');
     await noteInput.press('Enter');
     await expect(page.getByTestId('pinned-notes-bar')).toContainText('仅用标准库与现有依赖');
-    await page.getByRole('button', { name: '移除备忘 仅用标准库与现有依赖' }).click();
+    await page.getByRole('button', { name: '移除要求 仅用标准库与现有依赖' }).click();
     await expect(page.getByTestId('pinned-notes-bar')).not.toContainText('仅用标准库与现有依赖');
 
     // 2. Honest Undo (separates StarVessel edit from external exec/Codex changes)

@@ -363,7 +363,7 @@ export function TurnStream({
     return () => window.cancelAnimationFrame(raf);
   }, [sessionId, scrollToBottomSignal, scrollToBottomInstant]);
 
-  // Open inline notes editor when triggered from Composer `备忘` button
+  // Open inline notes editor when triggered from Composer `让 AI 记住` button
   useEffect(() => {
     if (openNotesSignal <= 0) return;
     setAddingNote(true);
@@ -506,7 +506,7 @@ export function TurnStream({
           {/* Pinned session notes bar — shown quietly only when notes exist or adding */}
           {showNotesBar && (
             <section
-              aria-label="本会话常驻备忘"
+              aria-label="让 AI 记住（仅当前会话生效）"
               data-testid="pinned-notes-bar"
               className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-[6px] border text-xs"
               style={{
@@ -514,14 +514,15 @@ export function TurnStream({
                 borderColor: 'var(--sv-border)',
                 color: 'var(--sv-ink-muted)',
               }}
+              title="仅当前会话生效，每轮自动带给 AI 遵守"
             >
               <Pin size={13} aria-hidden="true" style={{ color: 'var(--sv-ink-subtle)', flexShrink: 0 }} />
-              <span style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>备忘：</span>
+              <span style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>让 AI 记住：</span>
               {notes.map((item, idx) =>
                 editingNoteIdx === idx ? (
                   <span key={`edit-${idx}`} className="inline-flex items-center gap-1">
                     <label htmlFor={`sv-edit-note-${idx}`} className="sv-sr-only">
-                      编辑备忘
+                      编辑「让 AI 记住」条目
                     </label>
                     <input
                       id={`sv-edit-note-${idx}`}
@@ -563,14 +564,14 @@ export function TurnStream({
                         setEditingNoteIdx(idx);
                         setEditingNoteText(item);
                       }}
-                      title="点击编辑此条备忘"
+                      title="点击编辑此条要求"
                       className="bg-transparent border-0 p-0 text-inherit cursor-pointer"
                     >
                       {item}
                     </button>
                     <button
                       type="button"
-                      aria-label={`移除备忘 ${item}`}
+                      aria-label={`移除要求 ${item}`}
                       onClick={() => handleRemoveNote(idx)}
                       className="inline-flex items-center justify-center bg-transparent border-0 p-0 cursor-pointer"
                       style={{ color: 'var(--sv-ink-subtle)' }}
@@ -583,7 +584,7 @@ export function TurnStream({
               {addingNote ? (
                 <span className="inline-flex items-center gap-1.5">
                   <label htmlFor="sv-new-note" className="sv-sr-only">
-                    新增备忘
+                    新增「让 AI 记住」条目
                   </label>
                   <input
                     id="sv-new-note"
@@ -600,7 +601,7 @@ export function TurnStream({
                         setAddingNote(false);
                       }
                     }}
-                    placeholder="例如：输出保留原有类型签名"
+                    placeholder="例如：输出保留原有类型签名（仅当前会话生效）"
                     className="px-2 py-0.5 rounded-[4px] text-xs"
                     style={{
                       backgroundColor: 'var(--sv-card)',
@@ -621,7 +622,7 @@ export function TurnStream({
                   onClick={() => setAddingNote(true)}
                 >
                   <Plus size={12} aria-hidden="true" />
-                  加一条备忘
+                  加一条
                 </button>
               )}
             </section>

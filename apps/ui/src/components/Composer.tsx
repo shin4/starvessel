@@ -517,10 +517,10 @@ export function Composer({
                       data-testid="composer-notes-btn"
                       className="sv-btn sv-btn-ghost text-xs px-2"
                       onClick={onOpenNotes}
-                      title="添加或查看本会话常驻备忘"
+                      title="仅当前会话生效，每轮自动带给 AI 遵守"
                     >
                       <Pin size={13} aria-hidden="true" />
-                      备忘
+                      让 AI 记住
                     </button>
                   )}
                   <button

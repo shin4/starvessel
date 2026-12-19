@@ -313,7 +313,7 @@ const INITIAL_CONTEXT: ContextSnapshot = {
       label: '我的常驻与规则',
       tokens: 700,
       detailCount: 3,
-      preview: ['备忘：不引入新 crate · 保持现有错误码兼容', '全局规则：改配置前先问我 (before_tool · ask)', '项目规则：Rust 修改后自动运行 cargo check (before_stop · run)'],
+      preview: ['让 AI 记住：不引入新 crate · 保持现有错误码兼容', '全局规则：改配置前先问我 (before_tool · ask)', '项目规则：Rust 修改后自动运行 cargo check (before_stop · run)'],
     },
     {
       key: 'files_and_tools',

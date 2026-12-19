@@ -46,7 +46,7 @@ const EMPTY_CONTEXT: ContextSnapshot = {
   cacheHitRatio: 0,
   buckets: [
     { key: 'system', label: '系统设定', tokens: 0, preview: ['发送首轮指令后将自动装配 4 桶上下文'] },
-    { key: 'rules_and_notes', label: '我的常驻与规则', tokens: 0, detailCount: 0, preview: ['尚未装配规则与备忘'] },
+    { key: 'rules_and_notes', label: '我的常驻与规则', tokens: 0, detailCount: 0, preview: ['尚未装配规则与「让 AI 记住」要求'] },
     { key: 'files_and_tools', label: '读过的文件与工具', tokens: 0, preview: ['尚未读取文件'] },
     { key: 'conversation', label: '对话与执行记录', tokens: 0, preview: ['等待首轮对话'] },
   ],
@@ -574,9 +574,9 @@ export function App({ clientOverride }: AppProps) {
         };
         return [...prev, newNotesEntry];
       });
-      notify('常驻备忘已更新（同步写入「我的常驻与规则」桶）');
+      notify('已更新「让 AI 记住」（仅当前会话生效，每轮自动带给 AI 遵守）');
     } catch (err: unknown) {
-      setDeskError(classifyClientError(err, '更新备忘失败'));
+      setDeskError(classifyClientError(err, '更新「让 AI 记住」失败'));
     }
   };
 
