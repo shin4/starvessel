@@ -122,7 +122,8 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     });
     expect(pureChatModel.hasTools).toBe(false);
     expect(pureChatModel.nodes[2].dimmed).toBe(true);
-    expect(pureChatModel.nodes[2].centerBig).toBe('DIRECT');
+    expect(pureChatModel.nodes[2].centerBig).toBe('直通');
+    expect(pureChatModel.nodes[2].metric).toBe('跳过');
 
     const toolEntries: SessionEntry[] = [
       { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: '重构 auth.rs' },
@@ -162,8 +163,11 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     });
     expect(toolModel.hasTools).toBe(true);
     expect(toolModel.toolActivityCount).toBe(2);
-    expect(toolModel.nodes[2].centerBig).toBe('2 TOOLS');
-    expect(toolModel.nodes[2].caption).toContain('src/auth.rs');
+    expect(toolModel.nodes[2].centerBig).toBe('↺ 回流');
+    expect(toolModel.nodes[2].centerSub).toBe('2 步');
+    expect(toolModel.nodes[2].telemetry).toBe('edit auth.rs → cargo check ✓');
+    expect(toolModel.settledCenterBig).toBe('78%');
+    expect(toolModel.settledCenterSub).toBe('缓存复用');
   });
 
   it('steps through 4 beats on click and settles cleanly without looping, plus node freeze & ledger link', () => {
@@ -197,12 +201,18 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     const playBtn = screen.getByTestId('kinetic-play-btn');
     // Per modern-web-guidance: toggling-label button does NOT set aria-pressed
     expect(playBtn).not.toHaveAttribute('aria-pressed');
-    expect(playBtn).toHaveTextContent('演示本轮');
+    expect(playBtn).toHaveTextContent('演示');
+    // Ultra-quiet compact loop: zero prose narration paragraph, 4-pip beat strip present, telemetry omitted when settled
+    expect(screen.queryByTestId('kinetic-caption')).toBeNull();
+    expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
+    expect(screen.getByTestId('compact-pips')).toBeInTheDocument();
 
     // Start 4-beat playback
     fireEvent.click(playBtn);
-    expect(playBtn).toHaveTextContent('停止演示');
+    expect(playBtn).toHaveTextContent('停止');
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '1');
+    expect(screen.getByTestId('compact-pip-1')).toHaveAttribute('data-state', 'active');
+    expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('78% 缓存复用');
 
     act(() => {
       vi.advanceTimersByTime(900);
@@ -221,17 +231,19 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     });
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '4');
 
-    // Settles cleanly after beat 4 (zero infinite looping)
+    // Settles cleanly after beat 4 (zero infinite looping) and hides telemetry again
     act(() => {
       vi.advanceTimersByTime(900);
     });
-    expect(playBtn).toHaveTextContent('演示本轮');
+    expect(playBtn).toHaveTextContent('演示');
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', 'settled');
+    expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
 
-    // Clicking node 03 freezes inspection and highlights 03 文件与工具
-    fireEvent.click(screen.getByTestId('loop-node-tools'));
+    // Clicking pip 03 freezes inspection and highlights 03 文件与工具
+    fireEvent.click(screen.getByTestId('compact-pip-3'));
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
     expect(screen.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
+    expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('edit auth.rs');
 
     vi.useRealTimers();
   });
@@ -288,7 +300,8 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
         onSaveRule={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('lens-cache-chip')).toHaveTextContent('78% 命中缓存');
+    expect(screen.getByTestId('lens-cache-chip')).toHaveTextContent('78% 缓存');
+    expect(screen.getByTestId('lens-cache-chip')).not.toHaveTextContent('前置字节零重算');
     expect(screen.getByTestId('tape-cached-seg')).toBeInTheDocument();
   });
 

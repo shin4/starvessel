@@ -9,6 +9,7 @@ import type {
   SessionSummary,
 } from '../core/client';
 import { computeTurnNumbers, formatTokenDelta } from '../core/stream-reducer';
+import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
 export type KineticBeatNum = 1 | 2 | 3 | 4;
 
@@ -18,7 +19,7 @@ export interface KineticNodeInfo {
   code: string;
   name: string;
   metric: string;
-  caption: string;
+  telemetry: string;
   centerBig: string;
   centerSub: string;
   dimmed?: boolean;
@@ -36,7 +37,7 @@ export interface KineticLoopModel {
   nodes: [KineticNodeInfo, KineticNodeInfo, KineticNodeInfo, KineticNodeInfo];
   settledCenterBig: string;
   settledCenterSub: string;
-  settledCaption: string;
+  confirmTelemetry: string | null;
 }
 
 export interface KineticInput {
@@ -197,6 +198,11 @@ export function useKineticPlayback(sessionId: string, selectedTurnIndex: number)
   };
 }
 
+function shortPathBase(p: string): string {
+  const parts = p.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? p;
+}
+
 /**
  * Pure, testable derivation of the sculptural 4-beat closed-loop model from live turn/context state.
  */
@@ -205,7 +211,6 @@ export function deriveKineticLoopModel({
   context,
   entries,
   selectedTurnIndex,
-  workspace,
   rules,
   isRunning,
   pendingConfirm,
@@ -241,49 +246,51 @@ export function deriveKineticLoopModel({
   const hasTailPin = context.totalTokens > 0 && (notesAndRulesCount > 0 || (rulesBucket?.tokens ?? 0) > 0);
   const netDelta = context.turnDeltas.reduce((sum, d) => sum + d.tokensDelta, 0);
 
-  // Beat 1: CONTEXT
-  const totalTurns = Math.max(selectedTurnIndex, entries.filter((e) => e.type === 'user').length);
-  const b1Caption =
+  // Beat 1: 上下文
+  const b1Telemetry =
     context.totalTokens > 0
       ? cachePct > 0
-        ? `装填 ${formatTokensCompact(context.totalTokens)} 上下文：前 ${cachePct}% 命中缓存零重算，仅新增部分与尾插进入本轮计算。`
-        : `装填 ${formatTokensCompact(context.totalTokens)} 上下文（${Math.max(1, totalTurns)} 轮对话），首轮建立系统前缀缓存。`
-      : '发送首条消息后，将按「冻结前缀 + 历史对话 + 尾部锚定」装配上下文。';
+        ? `${cachePct}% 缓存复用`
+        : '首轮建缓存'
+      : '待发送';
 
-  // Beat 2: THINK
-  const thoughtExcerpt = latestThought
-    ? latestThought.length > 42
-      ? `${latestThought.slice(0, 42)}…`
+  // Beat 2: 思考
+  const b2Telemetry =
+    isRunning && beat.stage === 'reason'
+      ? '推理中…'
       : latestThought
-    : isRunning && beat.stage === 'reason'
-      ? beat.headline || '正在推理并拆解当前问题…'
-      : '已完成推理与策略拆解，准备进入下一步。';
+        ? `摘要 ${latestThought.length} 字`
+        : context.totalTokens > 0
+          ? '推理完成'
+          : '待思考';
 
-  // Beat 3: TOOL ↺
-  let b3Name = hasTools ? '工具与规则' : '跳过工具';
-  let b3Metric = pendingConfirm ? '待确认' : hasTools ? `${toolActivityCount} 步回流` : '0';
-  let b3Caption = workspace
-    ? '本轮未调用工具与规则，直接沿直通弦线跳过并进入答复收口。'
-    : '纯对话模式未绑定目录，零本地写入权限，沿直通弦线跳过工具阶段。';
+  // Beat 3: 工具 ↺
+  const b3Metric = pendingConfirm ? '待确认' : hasTools ? `${toolActivityCount} 步` : '跳过';
+  let b3Telemetry = '纯对话直通';
   if (pendingConfirm) {
-    b3Name = '等待确认';
-    b3Caption = `安检拦截待确认：${pendingConfirm.commandOrPath}，放行后结果将沿回流轨送回下方上下文。`;
+    b3Telemetry = `待确认 · ${shortPathBase(pendingConfirm.commandOrPath)}`;
   } else if (hasTools) {
     const pieces: string[] = [];
     if (svEditedFiles.length > 0) {
-      b3Name = turnHooks.length > 0 ? '改文件+检查' : '修改文件';
-      pieces.push(`修改 ${svEditedFiles[0].path}`);
+      pieces.push(`edit ${shortPathBase(svEditedFiles[0].path)}`);
     } else if (turnToolResults.length > 0) {
-      pieces.push(`调用 ${turnToolResults[0].tool_name ?? '工具'}`);
+      const tr = turnToolResults[0];
+      pieces.push(`${tr.tool_name ?? '工具'}${turnHooks.length === 0 ? (tr.ok === false ? ' ✗' : ' ✓') : ''}`);
     }
     if (turnHooks.length > 0) {
       const h = turnHooks[0];
-      pieces.push(h.kind === 'run' ? `规则自动跑 ${h.summary} (${h.exitCode ?? 0})` : `触发规则 ${h.ruleName}`);
+      if (h.kind === 'run') {
+        const cmd = h.summary.split(/\s+/).slice(0, 2).join(' ');
+        const mark = h.exitCode === 0 ? ' ✓' : h.exitCode !== undefined ? ' ✗' : '';
+        pieces.push(`${cmd}${mark}`);
+      } else {
+        pieces.push('规则提醒');
+      }
     }
-    b3Caption = `安检通过 → ${pieces.join(' → ')}，结果沿回流轨送回下方上下文。`;
+    b3Telemetry = pieces.join(' → ') || `${toolActivityCount} 步回流`;
   }
 
-  // Beat 4: REPLY
+  // Beat 4: 答复
   const replyReady = !isRunning && !pendingConfirm && Boolean(latestAssistant?.text);
   const b4Metric =
     netDelta !== 0
@@ -295,29 +302,21 @@ export function deriveKineticLoopModel({
           : replyReady
             ? '✓'
             : '–';
-  const b4Caption = pendingConfirm
-    ? '等待确认执行完成后输出本轮最终答复并落盘 .jsonl。'
+  const b4Telemetry = pendingConfirm
+    ? '待确认后收口'
     : isRunning
-      ? '实时流式写入答复，完成后自动落盘本地明文 .jsonl。'
-      : svEditedFiles.length > 0
-        ? '答复已落盘 .jsonl，同时生成诚实改动卡（StarVessel 编辑支持一键撤回）。'
+      ? '生成中…'
+      : netDelta !== 0
+        ? `${formatTokenDelta(netDelta)} · 已落盘`
         : replyReady
-          ? '本轮答复已完整落盘 .jsonl，等待下一次追问。'
-          : '等待答复输出与落盘。';
+          ? '已落盘 .jsonl'
+          : '待答复';
 
   const settledCenterBig =
-    context.totalTokens === 0 ? 'READY' : cachePct > 0 ? `${cachePct}%` : formatTokensCompact(context.totalTokens);
+    context.totalTokens === 0 ? '就绪' : cachePct > 0 ? `${cachePct}%` : formatTokensCompact(context.totalTokens);
   const settledCenterSub =
-    context.totalTokens === 0 ? '等待首轮' : cachePct > 0 ? 'CACHE HIT' : '首轮建缓存';
-  const settledCaption = pendingConfirm
-    ? b3Caption
-    : isRunning
-      ? beat.headline || '正在运行本轮闭环…'
-      : context.totalTokens > 0
-        ? hasTools
-          ? `本轮完成 ${toolActivityCount} 步工具与规则闭环，前置缓存复用 ${cachePct}%；点击上方节点可定格查看。`
-          : `本轮纯对话直通收口，上下文占用 ${formatTokensCompact(context.totalTokens)}；点击「演示本轮」可回放 4 拍动效。`
-        : '发送首条消息后即可在此回放 4 拍闭环与实时上下文频谱。';
+    context.totalTokens === 0 ? '待发送' : cachePct > 0 ? '缓存复用' : '首轮建缓存';
+  const confirmTelemetry = pendingConfirm ? `待确认 · ${shortPathBase(pendingConfirm.commandOrPath)}` : null;
 
   return {
     hasTools,
@@ -330,48 +329,48 @@ export function deriveKineticLoopModel({
     netDelta,
     settledCenterBig,
     settledCenterSub,
-    settledCaption,
+    confirmTelemetry,
     nodes: [
       {
         beat: 1,
         id: 'assemble',
-        code: '01 · CONTEXT',
-        name: '装填上下文',
+        code: '01',
+        name: '上下文',
         metric: context.totalTokens > 0 ? formatTokensCompact(context.totalTokens) : '0',
-        caption: b1Caption,
+        telemetry: b1Telemetry,
         centerBig: context.totalTokens > 0 ? formatTokensCompact(context.totalTokens) : '0',
-        centerSub: cachePct > 0 ? `${cachePct}% HIT` : '首轮建缓存',
+        centerSub: cachePct > 0 ? '缓存复用' : '首轮建缓存',
       },
       {
         beat: 2,
         id: 'reason',
-        code: '02 · THINK',
-        name: '模型思考',
+        code: '02',
+        name: '思考',
         metric: isRunning && beat.stage === 'reason' ? '思考中' : context.totalTokens > 0 ? '已推理' : '–',
-        caption: thoughtExcerpt,
-        centerBig: 'THINK',
-        centerSub: '推理与规划',
+        telemetry: b2Telemetry,
+        centerBig: '思考',
+        centerSub: isRunning && beat.stage === 'reason' ? '推理中' : '已推理',
       },
       {
         beat: 3,
         id: 'tools',
-        code: '03 · TOOL ↺',
-        name: b3Name,
+        code: '03',
+        name: '工具 ↺',
         metric: b3Metric,
-        caption: b3Caption,
-        centerBig: pendingConfirm ? 'CONFIRM' : hasTools ? `${toolActivityCount} TOOLS` : 'DIRECT',
-        centerSub: pendingConfirm ? '等待人工确认' : hasTools ? '↺ 结果回喂上下文' : '纯对话跳过工具',
+        telemetry: b3Telemetry,
+        centerBig: pendingConfirm ? '待确认' : hasTools ? '↺ 回流' : '直通',
+        centerSub: pendingConfirm ? pendingConfirm.toolName : hasTools ? `${toolActivityCount} 步` : '跳过工具',
         dimmed: !hasTools,
       },
       {
         beat: 4,
         id: 'reply',
-        code: '04 · REPLY',
-        name: '输出落盘',
+        code: '04',
+        name: '答复',
         metric: b4Metric,
-        caption: b4Caption,
-        centerBig: netDelta !== 0 ? formatTokenDelta(netDelta) : replyReady ? 'SAVED' : 'REPLY',
-        centerSub: pendingConfirm ? '待确认后收口' : '落盘 .jsonl',
+        telemetry: b4Telemetry,
+        centerBig: netDelta !== 0 ? formatTokenDelta(netDelta) : replyReady ? '已落盘' : '答复',
+        centerSub: pendingConfirm ? '待确认' : netDelta !== 0 ? '已落盘' : '.jsonl',
         dimmed: pendingConfirm !== null,
       },
     ],
@@ -384,10 +383,10 @@ const LEDGER_SPEC: {
   num: string;
   shortLabel: string;
 }[] = [
-  { key: 'system', num: '01', shortLabel: '系统设定' },
+  { key: 'system', num: '01', shortLabel: '系统' },
   { key: 'rules_and_notes', num: '02', shortLabel: '规则与记住' },
   { key: 'files_and_tools', num: '03', shortLabel: '文件与工具' },
-  { key: 'conversation', num: '04', shortLabel: '对话记录' },
+  { key: 'conversation', num: '04', shortLabel: '对话' },
 ];
 
 export interface LoopKineticStageProps {
@@ -424,6 +423,7 @@ export function LoopKineticStage({
   const { isPlaying, frozenBeat, activeBeat, togglePlayback: handleTogglePlay, selectBeat: handleClickNode } =
     playback;
   const [openBuckets, setOpenBuckets] = useState<Record<string, boolean>>({});
+  const tapeTip = useRememberTipController({ openOnClick: true });
 
   const model = useMemo(
     () =>
@@ -468,28 +468,29 @@ export function LoopKineticStage({
     : frozenBeat
       ? `定格 ${frozenBeat}/4`
       : pendingConfirm
-        ? 'WAIT'
+        ? '待确认'
         : isRunning
-          ? 'LIVE'
+          ? '运行中'
           : context.totalTokens > 0
-            ? 'DONE'
-            : 'READY';
+            ? '完成'
+            : '就绪';
 
   const statusHot = isPlaying || Boolean(pendingConfirm) || isRunning;
+  const telemetryLine = activeNode ? activeNode.telemetry : model.confirmTelemetry;
 
   return (
     <div className="flex flex-col">
       {/* Row 1: Turn Index + Sharp Rounded Play/Stop Capsule (NO aria-pressed per modern-web-guidance) */}
       <div
-        className="px-[18px] py-3.5 border-b flex items-center justify-between gap-2"
+        className="px-[18px] py-3 border-b flex items-center justify-between gap-2"
         style={{ borderColor: 'var(--sv-border)' }}
       >
         <div className="flex items-baseline gap-2 min-w-0">
           <span
-            className="sv-mono sv-tabular text-base leading-none tracking-[-0.02em]"
+            className="sv-mono sv-tabular text-[15px] leading-none tracking-[-0.02em]"
             style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
           >
-            TURN {String(selectedTurnIndex).padStart(2, '0')}
+            T{String(selectedTurnIndex).padStart(2, '0')}
           </span>
           <span
             data-testid="lens-turn-status"
@@ -517,12 +518,12 @@ export function LoopKineticStage({
           {isPlaying ? (
             <>
               <Square size={10} fill="currentColor" aria-hidden="true" />
-              <span>停止演示</span>
+              <span>停止</span>
             </>
           ) : (
             <>
               <Play size={10} fill="currentColor" aria-hidden="true" />
-              <span>演示本轮</span>
+              <span>演示</span>
             </>
           )}
         </button>
@@ -533,15 +534,14 @@ export function LoopKineticStage({
         aria-label="闭环轨道舞台"
         data-testid="loop-kinetic-stage"
         data-active-beat={activeBeat ?? 'settled'}
-        className="px-[18px] py-4 border-b space-y-3"
+        className="px-[18px] py-3.5 border-b space-y-2.5"
         style={{ borderColor: 'var(--sv-border)' }}
       >
         <div
-          className="flex items-center justify-between text-[10.5px] sv-mono uppercase tracking-[0.08em]"
+          className="flex items-center gap-1.5 text-[10px] sv-mono uppercase tracking-[0.09em]"
           style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
         >
-          <span>AGENT LOOP · 闭环演示</span>
-          <span>点节点定格</span>
+          <span>AGENT LOOP</span>
         </div>
 
         <div className="sv-k-canvas">
@@ -716,26 +716,35 @@ export function LoopKineticStage({
                 data-active={isActiveNode ? 'true' : 'false'}
                 data-dimmed={isDimmed ? 'true' : 'false'}
                 aria-pressed={frozenBeat === node.beat}
+                aria-label={`${node.code} ${node.name} · ${node.metric}`}
                 onClick={() => handleClickNode(node.beat)}
                 className="sv-k-node"
                 style={posStyle}
               >
                 <span
-                  className="sv-mono text-[10px] tracking-[0.04em]"
+                  className="sv-mono text-[10.5px] leading-none flex items-center justify-between gap-1.5"
                   style={{
                     color: isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)',
                     fontWeight: isActiveNode ? 600 : 400,
                   }}
                 >
-                  {node.code}
-                </span>
-                <span className="text-xs leading-snug" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                  {node.name}
+                  {node.beat === 1 || node.beat === 4 ? (
+                    <>
+                      <span>{node.code}</span>
+                      <span>{node.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{node.name}</span>
+                      <span>{node.code}</span>
+                    </>
+                  )}
                 </span>
                 <span
-                  className="sv-mono sv-tabular text-[11px]"
+                  className="sv-mono sv-tabular text-[13.5px] leading-tight truncate"
                   style={{
-                    color: isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink-muted)',
+                    color: isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink)',
+                    fontWeight: 600,
                   }}
                 >
                   {node.metric}
@@ -747,13 +756,13 @@ export function LoopKineticStage({
           {/* Center Solid Mask Telemetry (Arcs NEVER cross text) */}
           <div className="sv-k-center" data-testid="kinetic-center-core">
             <div
-              className="sv-mono sv-tabular text-[19px] leading-tight tracking-[-0.03em]"
+              className="sv-mono sv-tabular text-[18px] leading-tight tracking-[-0.03em] whitespace-nowrap"
               style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
             >
               {activeNode ? activeNode.centerBig : model.settledCenterBig}
             </div>
             <div
-              className="sv-mono text-[10px] mt-0.5 tracking-[0.04em] whitespace-nowrap"
+              className="sv-mono text-[10px] mt-0.5 tracking-[0.02em] whitespace-nowrap"
               style={{
                 color:
                   activeBeat === 3 || pendingConfirm ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)',
@@ -765,58 +774,94 @@ export function LoopKineticStage({
           </div>
         </div>
 
-        {/* 1-Line Editorial Caption beneath the Loop */}
-        <p
-          key={`cap-${activeBeat ?? 'settled'}`}
-          data-testid="kinetic-caption"
-          className="m-0 pl-2.5 text-xs leading-[1.5] sv-k-caption-enter"
-          style={{
-            borderInlineStart: `2px solid ${activeBeat || pendingConfirm ? 'var(--sv-amber)' : 'var(--sv-border-strong)'}`,
-            color: 'var(--sv-ink-muted)',
-          }}
-        >
-          {activeNode ? activeNode.caption : model.settledCaption}
-        </p>
+        {/* Minimal 4-Pip Beat Strip + Optional Single-Line Telemetry Tag (zero prose paragraphs) */}
+        <div className="space-y-1.5 pt-0.5">
+          <div
+            className="flex items-center justify-center gap-3.5"
+            data-testid="compact-pips"
+            role="group"
+            aria-label="四拍进度"
+          >
+            {model.nodes.map((node) => {
+              const state =
+                activeBeat === node.beat
+                  ? 'active'
+                  : activeBeat !== null && node.beat < activeBeat
+                    ? 'done'
+                    : activeBeat === null && context.totalTokens > 0 && !node.dimmed
+                      ? 'done'
+                      : 'idle';
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  data-testid={`compact-pip-${node.beat}`}
+                  data-state={state}
+                  data-playing={isPlaying && state === 'active' ? 'true' : 'false'}
+                  aria-label={`第 ${node.beat} 拍 · ${node.name}（点击定格）`}
+                  onClick={() => handleClickNode(node.beat)}
+                  className="sv-pip sv-pip-compact"
+                >
+                  <span
+                    key={`cpip-${node.beat}-${state}-${isPlaying ? 'p' : 's'}`}
+                    className="sv-pip-bar"
+                    aria-hidden="true"
+                  />
+                  <span>{node.code}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {telemetryLine && (
+            <div
+              key={`tel-${activeBeat ?? 'confirm'}`}
+              data-testid="kinetic-telemetry"
+              className="sv-mono text-[11px] leading-snug text-center truncate px-2 sv-k-caption-enter"
+              style={{
+                color:
+                  activeBeat === 3 || (activeBeat === null && pendingConfirm)
+                    ? 'var(--sv-amber-ink)'
+                    : 'var(--sv-ink-muted)',
+              }}
+              title={telemetryLine}
+            >
+              {telemetryLine}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Row 3: PRECISION CONTEXT SPECTRUM + BORDERLESS 4-ROW SWISS LEDGER */}
       <section aria-label="上下文频谱与账本" className="px-[18px] py-4 space-y-3.5">
-        {/* Big Token Hero + Smart Cache Stat */}
-        <div className="flex items-end justify-between gap-2">
+        {/* Big Token Hero + Single Quiet Cache Stat */}
+        <div className="flex items-baseline justify-between gap-2">
           <div className="leading-none">
             <span
-              className="sv-mono sv-tabular text-[25px] tracking-[-0.03em]"
+              className="sv-mono sv-tabular text-[24px] tracking-[-0.03em]"
               style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
             >
               {formatTokensCompact(context.totalTokens)}
             </span>
             <span className="sv-mono sv-tabular text-xs ml-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-              / {formatTokensCompact(context.limitTokens)} · {model.usagePct}%
+              / {formatTokensCompact(context.limitTokens)}
             </span>
           </div>
 
-          <div className="text-right leading-tight" data-testid="lens-cache-chip">
-            <div
-              className="sv-mono sv-tabular text-xs"
-              style={{
-                color: model.cachePct > 0 ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              {context.totalTokens === 0
-                ? '待发送'
-                : model.cachePct > 0
-                  ? `${model.cachePct}% 命中缓存`
-                  : '首轮建缓存'}
-            </div>
-            <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--sv-ink-subtle)' }}>
-              {context.totalTokens === 0
-                ? '发送后装配上下文'
-                : model.cachePct > 0
-                  ? '前置字节零重算'
-                  : '下轮起复用前缀'}
-            </div>
-          </div>
+          <span
+            data-testid="lens-cache-chip"
+            className="sv-mono sv-tabular text-xs shrink-0"
+            style={{
+              color: model.cachePct > 0 ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
+              fontWeight: 600,
+            }}
+          >
+            {context.totalTokens === 0
+              ? '待发送'
+              : model.cachePct > 0
+                ? `${model.cachePct}% 缓存`
+                : '首轮建缓存'}
+          </span>
         </div>
 
         {/* Precision 45° Hatched-Carbon vs Signal-Vermilion Tape Strip */}
@@ -853,7 +898,7 @@ export function LoopKineticStage({
           <div className="flex items-center justify-between gap-2 text-[11px] sv-mono sv-tabular" style={{ color: 'var(--sv-ink-muted)' }}>
             <span className="inline-flex items-center gap-1.5">
               <span className="sv-swatch-hatch" aria-hidden="true" />
-              <span>{model.cachePct > 0 ? `复用缓存 ${model.cachePct}%` : '首轮建缓存'}</span>
+              <span>{model.cachePct > 0 ? `复用 ${model.cachePct}%` : '首轮建缓存'}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
@@ -861,13 +906,30 @@ export function LoopKineticStage({
                 style={{ backgroundColor: 'var(--sv-amber)' }}
                 aria-hidden="true"
               />
-              <span>本轮新算 {model.newPct}%</span>
+              <span>新算 {model.newPct}%</span>
             </span>
             {context.totalTokens > 0 && (
-              <span className="inline-flex items-center gap-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-                <Pin size={10} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
-                <span>尾插 0 击穿</span>
-              </span>
+              <>
+                <button
+                  type="button"
+                  data-testid="compact-tail-pin-btn"
+                  popoverTarget="sv-remember-compact-tip"
+                  popoverTargetAction="show"
+                  aria-expanded={tapeTip.isOpen}
+                  className="sv-remember-compact-trigger inline-flex items-center gap-1 bg-transparent border-0 p-0 sv-mono text-[11px] cursor-pointer hover:underline underline-offset-2"
+                  style={{ color: 'var(--sv-ink-subtle)' }}
+                  {...tapeTip.triggerProps}
+                >
+                  <Pin size={10} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                  <span>尾插</span>
+                </button>
+                <RememberPrinciplePopover
+                  id="sv-remember-compact-tip"
+                  testId="remember-compact-popover"
+                  popoverRef={tapeTip.popoverRef}
+                  {...tapeTip.popoverProps}
+                />
+              </>
             )}
           </div>
         </div>
@@ -989,9 +1051,7 @@ export function LoopKineticStage({
         {/* Inline Minimal Turn Delta Line */}
         {context.turnDeltas.length > 0 && (
           <div className="flex items-center justify-between gap-2 pt-0.5 text-[11.5px] sv-mono">
-            <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-              本轮新增：{context.turnDeltas.map((d) => d.label).join(' · ')}
-            </span>
+            <span style={{ color: 'var(--sv-ink-subtle)' }}>本轮</span>
             <span
               className="sv-tabular shrink-0"
               style={{

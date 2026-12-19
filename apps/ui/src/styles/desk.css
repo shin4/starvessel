@@ -731,9 +731,9 @@ dialog.sv-dialog::backdrop {
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 5px 8px;
-  min-inline-size: 98px;
+  gap: 3px;
+  padding: 6px 9px;
+  min-inline-size: 100px;
   border-radius: 2px;
   background-color: var(--sv-card);
   border: 1px solid var(--sv-border-strong);
@@ -752,7 +752,22 @@ dialog.sv-dialog::backdrop {
 }
 
 .sv-k-node[data-dimmed="true"] {
-  opacity: 0.46;
+  border-color: var(--sv-border);
+}
+
+.sv-k-node[data-dimmed="true"] > * {
+  opacity: 0.55;
+}
+
+:root[data-theme="dark"] .sv-k-node[data-dimmed="true"] > *,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .sv-k-node[data-dimmed="true"] > * {
+  opacity: 0.52;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(:has(> head > meta[name="color-scheme"][content="light"])) .sv-k-node[data-dimmed="true"] > * {
+    opacity: 0.52;
+  }
 }
 
 /* Solid stage mask behind center telemetry so SVG curves NEVER pass through text */
@@ -1158,6 +1173,15 @@ dialog.sv-dialog::backdrop {
   transform: scaleX(1);
 }
 
+.sv-pip.sv-pip-compact {
+  gap: 5px;
+  font-size: 0.6875rem;
+}
+
+.sv-pip-compact .sv-pip-bar {
+  inline-size: 20px;
+}
+
 /* Pure graphic 22px context tape (zero text inside) */
 .sv-tape-pure {
   block-size: 22px;
@@ -1346,7 +1370,7 @@ dialog.sv-dialog::backdrop {
   border-inline-end: 0;
 }
 
-/* Remember principle popovers inside fullscreen (anchored, gated by @supports) */
+/* Remember principle popovers inside lens (anchored, gated by @supports) */
 .sv-remember-fs-trigger {
   anchor-name: --sv-remember-fs;
 }
@@ -1355,9 +1379,14 @@ dialog.sv-dialog::backdrop {
   anchor-name: --sv-remember-fsnotes;
 }
 
+.sv-remember-compact-trigger {
+  anchor-name: --sv-remember-compact;
+}
+
 @supports not (position-area: block-start) {
   #sv-remember-fs-tip,
-  #sv-remember-fsnotes-tip {
+  #sv-remember-fsnotes-tip,
+  #sv-remember-compact-tip {
     position: fixed;
     inset: auto 24px 72px auto;
     margin: 0;
@@ -1382,6 +1411,16 @@ dialog.sv-dialog::backdrop {
     margin: 0;
     margin-block-start: 8px;
     position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  #sv-remember-compact-tip {
+    position: fixed;
+    position-anchor: --sv-remember-compact;
+    inset: auto;
+    margin: 0;
+    margin-block-end: 8px;
+    position-area: block-start span-inline-start;
     position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   }
 }

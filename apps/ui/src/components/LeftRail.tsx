@@ -45,20 +45,20 @@ const TRUST_MODE_OPTIONS: {
   {
     value: 'ask',
     shortLabel: '每次问我',
-    label: '每次问我 (Ask)',
-    desc: '只读自动放行；写文件与运行命令前原地弹窗确认。',
+    label: '每次问我',
+    desc: '只读放行；写文件与命令前确认',
   },
   {
     value: 'workspace',
     shortLabel: '本目录放行',
     label: '本目录放行',
-    desc: '当前目录内文件写入放行；exec 与配置写仍提醒。',
+    desc: '目录内写文件放行；exec 与配置写确认',
   },
   {
     value: 'trust',
     shortLabel: '信任模式',
     label: '信任模式',
-    desc: '常规工具自动放行；配置写与高危命令始终确认。',
+    desc: '常规工具放行；配置写与高危命令确认',
   },
 ];
 
@@ -242,10 +242,10 @@ export function LeftRail({
             ◎
           </span>
           <span
-            className="text-[13px] leading-none tracking-[0.05em] truncate"
+            className="text-[13px] leading-none tracking-[0.04em] truncate"
             style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
           >
-            STARVESSEL
+            星舟
           </span>
         </div>
         <button
@@ -304,7 +304,7 @@ export function LeftRail({
             type="search"
             value={query}
             onChange={(e) => void handleQueryChange(e.target.value)}
-            placeholder="搜索会话…"
+            placeholder="搜索…"
             className="w-full h-[30px] pl-2 pr-1.5 bg-transparent border-0 text-xs outline-none"
             style={{ color: 'var(--sv-ink)' }}
           />
@@ -343,16 +343,7 @@ export function LeftRail({
             ))}
           </div>
         ) : (
-          <div>
-            {sessions.length > 0 && (
-              <div
-                className="px-2 pt-0.5 pb-1.5 text-[10.5px] sv-mono uppercase tracking-[0.08em]"
-                style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-              >
-                SESSIONS
-              </div>
-            )}
-            <ul className="m-0 p-0 list-none space-y-0.5">
+          <ul className="m-0 p-0 list-none space-y-0.5">
               {sessions.map((s) => {
                 const isActive = s.id === activeSessionId;
                 const isConfirmingDelete = confirmDeleteId === s.id;
@@ -463,7 +454,6 @@ export function LeftRail({
                 );
               })}
             </ul>
-          </div>
         )}
       </div>
 
@@ -585,7 +575,7 @@ export function LeftRail({
             className="m-0 pt-2 border-t text-[11px] leading-[1.45]"
             style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
           >
-            内置文件工具严守工作区；本地 exec 以当前用户权限运行，无系统沙箱。
+            文件工具限工作区；exec 以当前用户权限运行，无系统沙箱。
           </p>
         </div>
 

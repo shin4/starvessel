@@ -49,9 +49,10 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(page.getByTestId('pinned-notes-bar')).not.toContainText('仅用标准库与现有依赖');
 
     // 2. Honest Undo (separates StarVessel edit from external exec/Codex changes)
-    await page.getByRole('button', { name: '一键撤回' }).first().click();
+    await page.getByRole('button', { name: '撤回' }).first().click();
     const undoBanner = page.getByTestId('undo-report-banner');
     await expect(undoBanner).toBeVisible();
+    await expect(undoBanner).toContainText('已撤回（仅还原 .undo 备份）');
     await expect(undoBanner).toContainText('src/auth.rs');
     await expect(undoBanner).toContainText('外部改动保持原样');
 
@@ -72,9 +73,8 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await page.getByTestId('rule-argv-input').fill('cargo clippy --workspace');
     await page.getByTestId('save-rule-submit').click();
     await expect(page.getByTestId('luminous-lens-panel')).toContainText('交付前运行 clippy');
-    await expect(page.getByTestId('luminous-lens-panel')).toContainText(
-      'argv: ["cargo", "clippy", "--workspace"]',
-    );
+    await expect(page.getByTestId('luminous-lens-panel')).toContainText('cargo clippy --workspace');
+    await expect(page.getByTestId('luminous-lens-panel')).not.toContainText('argv: [');
   });
 
   test('renders quiet redesigned chrome, native trust popover, shortcut toggletip, 4-step pipeline, and lean Settings dialog', async ({
@@ -105,20 +105,23 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     // Idle composer hides FollowUp button (`排队`)
     await expect(page.getByTestId('composer-followup-btn')).toHaveCount(0);
 
-    // 3. Avant-Garde Closed-Loop Kinetic Stage: click play/stop, node freeze <-> ledger link, hatched tape, hairline drill-down
+    // 3. Avant-Garde Closed-Loop Kinetic Stage: quiet 4-pip bar, click play/stop, node freeze <-> ledger link, hatched tape, hairline drill-down
     const stage = page.getByTestId('loop-kinetic-stage');
     await expect(stage).toBeVisible();
     await expect(stage).toHaveAttribute('data-active-beat', 'settled');
+    await expect(page.getByTestId('kinetic-caption')).toHaveCount(0);
+    await expect(page.getByTestId('compact-pips')).toBeVisible();
+    await expect(stage).not.toContainText('点节点定格');
 
     const playBtn = page.getByTestId('kinetic-play-btn');
-    await expect(playBtn).toContainText('演示本轮');
+    await expect(playBtn).toContainText('演示');
     await expect(playBtn).not.toHaveAttribute('aria-pressed');
     await playBtn.click();
-    await expect(playBtn).toContainText('停止演示');
+    await expect(playBtn).toContainText('停止');
     await expect(stage).toHaveAttribute('data-active-beat', '1');
     await expect(page.getByTestId('lens-turn-status')).toContainText('演示 1/4');
     await playBtn.click();
-    await expect(playBtn).toContainText('演示本轮');
+    await expect(playBtn).toContainText('演示');
     await expect(stage).toHaveAttribute('data-active-beat', 'settled');
 
     // Click node 03 to freeze inspection and verify cross-highlight on Swiss ledger 03 文件与工具
@@ -126,10 +129,15 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(stage).toHaveAttribute('data-active-beat', '3');
     await expect(page.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
 
-    // Hatched cache tape + smart cache stat + borderless hairline drill-down
+    // Hatched cache tape + quiet cache stat + tail-pin popover + borderless hairline drill-down
     await expect(page.getByTestId('cache-tape-strip')).toBeVisible();
     await expect(page.getByTestId('tape-cached-seg')).toBeVisible();
-    await expect(page.getByTestId('lens-cache-chip')).toContainText('命中缓存');
+    await expect(page.getByTestId('lens-cache-chip')).toContainText('78% 缓存');
+    await expect(page.getByTestId('lens-cache-chip')).not.toContainText('前置字节零重算');
+    await page.getByTestId('compact-tail-pin-btn').click();
+    await expect(page.getByTestId('remember-compact-popover')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('remember-compact-popover')).not.toBeVisible();
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toHaveCount(0);
     await page.getByTestId('ctx-bucket-conversation').click();
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toBeVisible();
@@ -165,10 +173,15 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(trustPopover).not.toBeVisible();
     await expect(trustTrigger).toContainText('每次问我');
 
-    // 6. Create pure-chat session (workspace: null) -> shows "纯对话 · + 绑定目录" and search works
+    // 6. Quiet LeftRail wordmark ("星舟", no SESSIONS kicker) + pure-chat session ("+ 绑定目录") + search
+    const leftRail = page.getByRole('navigation', { name: '会话侧栏' });
+    await expect(leftRail).toContainText('星舟');
+    await expect(leftRail).not.toContainText('STARVESSEL');
+    await expect(leftRail).not.toContainText('SESSIONS');
+
     await page.getByTestId('new-chat-session').click();
     await expect(page.getByTestId('desk-toast')).toContainText('纯对话会话');
-    await expect(page.getByText('纯对话 · + 绑定目录')).toBeVisible();
+    await expect(page.getByRole('button', { name: '+ 绑定目录' })).toBeVisible();
 
     const search = page.getByTestId('session-search-input');
     await search.fill('并发');
@@ -182,7 +195,9 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
 
     const emptyState = page.getByTestId('empty-desk-state');
     await expect(emptyState).toBeVisible();
-    await expect(emptyState).toContainText('欢迎来到星舟明窗书桌');
+    await expect(emptyState).toContainText('星舟');
+    await expect(emptyState).toContainText('本地明窗工作台');
+    await expect(emptyState).not.toContainText('100% 本地优先 BYOK');
 
     // Open BYOK Settings directly from empty onboarding
     await page.getByTestId('empty-configure-key-btn').click();

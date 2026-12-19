@@ -73,7 +73,7 @@ export function TopBar({
             }}
             title="绑定本地目录以启用工作区文件读写与工具"
           >
-            纯对话 · + 绑定目录
+            + 绑定目录
           </button>
         )}
       </div>

@@ -54,11 +54,11 @@ export interface LuminousLensProps {
 }
 
 const SLOT_LABELS: Record<RuleSlot, string> = {
-  before_prompt: '① 发给模型前 (before_prompt)',
-  before_tool: '② 调工具前 (before_tool)',
-  after_tool: '③ 调工具后 (after_tool)',
-  on_stuck: '④ 反复卡住时 (on_stuck)',
-  before_stop: '⑤ 交付收尾前 (before_stop)',
+  before_prompt: '01 发给模型前',
+  before_tool: '02 调工具前',
+  after_tool: '03 调工具后',
+  on_stuck: '04 反复卡住时',
+  before_stop: '05 交付收尾前',
 };
 
 /** Frozen 5 Slot × Action matrix from docs/blueprint.md §3.3 */
@@ -435,24 +435,20 @@ export function LuminousLens({
 
         {activeTab === 'branches' && (
           <div className="p-[18px] space-y-3">
-            <div className="sv-card p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs" style={{ fontWeight: 600 }}>
-                  O(1) 无损会话树分叉
-                </span>
-                <button
-                  type="button"
-                  data-testid="lens-fork-btn"
-                  className="sv-btn text-xs"
-                  onClick={onForkCurrent}
-                >
-                  <GitBranch size={12} aria-hidden="true" />
-                  从当前轮分叉
-                </button>
-              </div>
-              <p className="m-0 text-xs leading-[1.5]" style={{ color: 'var(--sv-ink-muted)' }}>
-                点击分叉仅在本地 JSONL v1 会话树上衍生新节点，磁盘文件保持原样；点击下方节点即可跳转定位。
-              </p>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs" style={{ color: 'var(--sv-ink-muted)', fontWeight: 600 }}>
+                会话分叉
+              </span>
+              <button
+                type="button"
+                data-testid="lens-fork-btn"
+                className="sv-btn text-xs"
+                title="从当前轮分叉（磁盘文件保持原样）"
+                onClick={onForkCurrent}
+              >
+                <GitBranch size={12} aria-hidden="true" />
+                分叉
+              </button>
             </div>
 
             <ol className="m-0 p-0 list-none space-y-1.5" aria-label="因果分叉树节点">
@@ -482,7 +478,7 @@ export function LuminousLens({
                           }}
                         >
                           {isForkChild ? '⑂ ' : ''}
-                          {turnNumber > 0 ? `TURN ${String(turnNumber).padStart(2, '0')} · ` : '分叉点 · '}
+                          {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')} · ` : '分叉 · '}
                           {entry.id}
                         </span>
                         {entry.branch_label && (
@@ -495,13 +491,8 @@ export function LuminousLens({
                         )}
                       </div>
                       <div className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                        {entry.text ?? entry.branch_label ?? '会话分叉节点'}
+                        {entry.text ?? entry.branch_label ?? '分叉节点'}
                       </div>
-                      {entry.parent && (
-                        <div className="sv-mono text-[10px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                          parent: {entry.parent}
-                        </div>
-                      )}
                     </button>
                   </li>
                 );
@@ -513,9 +504,9 @@ export function LuminousLens({
         {activeTab === 'rules' && (
           <div className="p-[18px] space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="m-0 text-[11px] leading-[1.5]" style={{ color: 'var(--sv-ink-muted)' }}>
-                5 槽规则（项目级禁用 <code className="sv-mono">allow</code>，<code className="sv-mono">run</code> 严限静态 argv）。
-              </p>
+              <span className="text-xs" style={{ color: 'var(--sv-ink-muted)', fontWeight: 600 }}>
+                规则
+              </span>
               <button
                 type="button"
                 data-testid="add-rule-toggle-btn"
@@ -523,7 +514,7 @@ export function LuminousLens({
                 onClick={() => setCreatingRule((v) => !v)}
               >
                 <Plus size={12} aria-hidden="true" />
-                {creatingRule ? '取消' : '加一条规则'}
+                {creatingRule ? '取消' : '新增'}
               </button>
             </div>
 
@@ -536,7 +527,7 @@ export function LuminousLens({
               >
                 <div className="space-y-1">
                   <label htmlFor="sv-rule-name" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                    规则名称
+                    名称
                   </label>
                   <input
                     id="sv-rule-name"
@@ -557,7 +548,7 @@ export function LuminousLens({
                 <div className="grid grid-cols-1 gap-2">
                   <div className="space-y-1">
                     <label htmlFor="sv-rule-slot" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                      挂点（5 槽）
+                      挂点
                     </label>
                     <select
                       id="sv-rule-slot"
@@ -580,7 +571,7 @@ export function LuminousLens({
 
                   <div className="space-y-1">
                     <label htmlFor="sv-rule-action" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                      合法动作（冻结契约）
+                      动作
                     </label>
                     <select
                       id="sv-rule-action"
@@ -605,7 +596,7 @@ export function LuminousLens({
                 {ruleAction === 'run' ? (
                   <div className="space-y-1">
                     <label htmlFor="sv-rule-argv" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                      静态 argv（空格分词，零 Shell 拼接 · 30s 超时 · 最多 2 次）
+                      静态 argv（零 Shell 拼接 · 30s · ≤2）
                     </label>
                     <input
                       id="sv-rule-argv"
@@ -624,14 +615,14 @@ export function LuminousLens({
                 ) : (
                   <div className="space-y-1">
                     <label htmlFor="sv-rule-desc" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                      规则说明 / 提醒内容
+                      提醒内容
                     </label>
                     <input
                       id="sv-rule-desc"
                       type="text"
                       value={ruleDesc}
                       onChange={(e) => setRuleDesc(e.target.value)}
-                      placeholder="用一句白话告诉模型何时遵循什么约定"
+                      placeholder="规则说明"
                       className="w-full px-2 py-1.5 rounded-[3px] text-xs"
                       style={{
                         backgroundColor: 'var(--sv-bg)',
@@ -653,25 +644,26 @@ export function LuminousLens({
                     取消
                   </button>
                   <button type="submit" data-testid="save-rule-submit" className="sv-btn sv-btn-amber text-xs">
-                    保存为明文规则
+                    保存
                   </button>
                 </div>
               </form>
             )}
 
-            {(Object.keys(SLOT_LABELS) as RuleSlot[]).map((slot) => {
-              const slotRules = rules.filter((r) => r.slot === slot);
-              return (
-                <section key={slot} className="space-y-1.5">
-                  <h2 className="m-0 text-[11px] sv-mono" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>
-                    {SLOT_LABELS[slot]}
-                  </h2>
-                  {slotRules.length === 0 ? (
-                    <div className="text-xs px-2 py-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-                      无挂载规则
-                    </div>
-                  ) : (
-                    slotRules.map((rule) => (
+            {rules.length === 0 ? (
+              <div className="py-6 text-center text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
+                暂无规则
+              </div>
+            ) : (
+              (Object.keys(SLOT_LABELS) as RuleSlot[]).map((slot) => {
+                const slotRules = rules.filter((r) => r.slot === slot);
+                if (slotRules.length === 0) return null;
+                return (
+                  <section key={slot} className="space-y-1.5">
+                    <h2 className="m-0 text-[11px] sv-mono" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>
+                      {SLOT_LABELS[slot]}
+                    </h2>
+                    {slotRules.map((rule) => (
                       <div key={rule.id} className="sv-card p-2.5 space-y-1.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -700,7 +692,7 @@ export function LuminousLens({
                             className="px-1.5 py-0.5 rounded-[2px]"
                             style={{ backgroundColor: 'var(--sv-surface)', color: 'var(--sv-ink-muted)' }}
                           >
-                            {rule.scope === 'global' ? '全局' : '项目 · 哈希已确认'}
+                            {rule.scope === 'global' ? '全局' : '项目 · 已验'}
                           </span>
                           <span
                             className="sv-mono px-1.5 py-0.5 rounded-[2px]"
@@ -717,15 +709,15 @@ export function LuminousLens({
                               color: 'var(--sv-ink)',
                             }}
                           >
-                            argv: [{rule.argv.map((a) => `"${a}"`).join(', ')}]
+                            {rule.argv.join(' ')}
                           </div>
                         )}
                       </div>
-                    ))
-                  )}
-                </section>
-              );
-            })}
+                    ))}
+                  </section>
+                );
+              })
+            )}
           </div>
         )}
       </div>

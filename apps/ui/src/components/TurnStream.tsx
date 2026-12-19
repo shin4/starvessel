@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
-  Check,
   ChevronDown,
   ChevronRight,
   FileText,
@@ -94,7 +93,7 @@ function PeerSubTrackCard({
               fontWeight: 600,
             }}
           >
-            ◈ {track.peerName} · 协同子轨
+            ◈ {track.peerName}
           </span>
           <span className="sv-mono sv-tabular text-xs" style={{ color: 'var(--sv-ink-muted)' }}>
             {track.status === 'running'
@@ -129,13 +128,13 @@ function PeerSubTrackCard({
       </div>
 
       {/* Compact 3-line body (Blueprint View B) */}
-      <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
-        <span style={{ color: 'var(--sv-ink-subtle)' }}>交接内容</span>
+      <div className="grid grid-cols-[54px_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+        <span style={{ color: 'var(--sv-ink-subtle)' }}>任务</span>
         <span className="truncate" style={{ color: 'var(--sv-ink)' }}>
           {track.handoffSummary}
         </span>
 
-        <span style={{ color: 'var(--sv-ink-subtle)' }}>当前进度</span>
+        <span style={{ color: 'var(--sv-ink-subtle)' }}>进度</span>
         <span className="sv-tabular" style={{ color: 'var(--sv-ink-muted)' }}>
           {track.progressText}
         </span>
@@ -163,7 +162,7 @@ function PeerSubTrackCard({
           style={{ borderColor: 'var(--sv-indigo-border)' }}
         >
           <div className="flex items-center justify-between gap-2" style={{ color: 'var(--sv-ink-subtle)' }}>
-            <span>用量分账：{formatPeerUsage(track.usage)}</span>
+            <span>用量：{formatPeerUsage(track.usage)}</span>
             <span className="sv-mono">{track.handoffDir}</span>
           </div>
           <ul className="m-0 pl-4 space-y-0.5 sv-mono text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
@@ -222,14 +221,16 @@ function ChangeCards({
             <span className="sv-mono sv-tabular text-xs" style={{ color: 'var(--sv-danger)' }}>
               -{change.removed}
             </span>
-            <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-              · {change.reverted ? '已撤回至修改前备份' : 'StarVessel 编辑（可一键撤回）'}
-            </span>
+            {change.reverted && (
+              <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
+                · 已撤回
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
             {change.diffPreview && (
               <button type="button" className="sv-btn text-xs" onClick={() => onOpenDiff(change)}>
-                查看 Diff
+                Diff
               </button>
             )}
             <button
@@ -239,7 +240,7 @@ function ChangeCards({
               onClick={() => onUndoTurn(entryId)}
             >
               <RotateCcw size={12} aria-hidden="true" />
-              {change.reverted ? '已撤回' : '一键撤回'}
+              {change.reverted ? '已撤回' : '撤回'}
             </button>
           </div>
         </div>
@@ -260,7 +261,7 @@ function ChangeCards({
             <span className="flex items-center gap-1.5">
               <Terminal size={12} aria-hidden="true" />
               <span>
-                外部改动（exec / 外部协作者，{externalChanges.length} 项，不纳入一键撤回）：
+                外部改动 · 不可撤回：
                 <span className="sv-mono">{externalChanges.map((c) => c.path).join(', ')}</span>
               </span>
             </span>
@@ -270,7 +271,7 @@ function ChangeCards({
                 className="sv-btn sv-btn-ghost text-xs"
                 onClick={() => setShowExternalList((v) => !v)}
               >
-                {showExternalList ? '收起列表' : '查看列表'}
+                {showExternalList ? '收起' : '列表'}
               </button>
               <button
                 type="button"
@@ -654,7 +655,7 @@ export function TurnStream({
             >
               <div className="flex items-center justify-between gap-2">
                 <span style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>
-                  诚实撤回报告（仅还原 StarVessel .undo/ 备份）
+                  已撤回（仅还原 .undo 备份）
                 </span>
                 <button
                   type="button"
@@ -726,7 +727,7 @@ export function TurnStream({
                         >
                           {entry.text}
                         </p>
-                        <div className="flex items-center gap-1.5 shrink-0 opacity-75 group-hover:opacity-100">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {entry.branch_label && (
                             <span
                               className="text-[11px] px-1.5 py-0.5 rounded-[4px]"
@@ -741,7 +742,7 @@ export function TurnStream({
                           )}
                           <button
                             type="button"
-                            className="sv-btn sv-btn-ghost text-xs"
+                            className="sv-btn sv-btn-ghost text-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                             onClick={(e) => {
                               e.stopPropagation();
                               onForkFromEntry(entry.id);
@@ -749,7 +750,7 @@ export function TurnStream({
                             title="从此处分叉试新思路（对话分叉，磁盘文件保持原样）"
                           >
                             <GitBranch size={12} aria-hidden="true" />
-                            换个思路
+                            分叉
                           </button>
                         </div>
                       </div>
@@ -833,7 +834,7 @@ export function TurnStream({
                                 className="px-1.5 py-0.5 rounded-[4px] text-[11px]"
                                 style={{ backgroundColor: 'var(--sv-amber-wash)', color: 'var(--sv-amber-ink)' }}
                               >
-                                中断恢复占位
+                                已中断
                               </span>
                             )}
                             {entry.uncertain && (
@@ -874,7 +875,7 @@ export function TurnStream({
                                 }}
                               >
                                 <FileText size={11} aria-hidden="true" />
-                                查看完整输出
+                                完整输出
                               </button>
                             )}
                           </span>
@@ -928,7 +929,7 @@ export function TurnStream({
                             aria-hidden="true"
                           />
                           <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                            {hook.kind === 'run' ? '规则自动执行' : '规则提醒'}
+                            {hook.kind === 'run' ? '规则' : '提醒'}
                           </span>
                           <span className="sv-mono sv-tabular text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
                             · {hook.summary}
@@ -1027,7 +1028,7 @@ export function TurnStream({
                               aria-hidden="true"
                             />
                             <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                              {hook.kind === 'run' ? '规则自动执行' : '规则提醒'}
+                              {hook.kind === 'run' ? '规则' : '提醒'}
                             </span>
                             <span className="sv-mono sv-tabular text-[11px]" style={{ color: 'var(--sv-ink-muted)' }}>
                               · {hook.summary}
@@ -1088,8 +1089,12 @@ export function TurnStream({
 
                     {isStreamingThis && (
                       <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--sv-amber-ink)' }}>
-                        <Check size={12} aria-hidden="true" />
-                        <span>正在增量写入响应块…</span>
+                        <span
+                          className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--sv-amber)' }}
+                          aria-hidden="true"
+                        />
+                        <span>生成中…</span>
                       </div>
                     )}
                   </div>

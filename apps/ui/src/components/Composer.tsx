@@ -152,10 +152,10 @@ export function Composer({
   };
 
   const placeholderText = isRunning
-    ? '运行中按 Enter 即时插话，⌘Enter 排队续做…'
+    ? '输入插话，⌘Enter 排队…'
     : hasMessages
-      ? '继续追问，或按 Enter 在运行中插话…'
-      : '输入想法，或拖入文件…';
+      ? '继续对话…'
+      : '输入消息…';
 
   return (
     <div
@@ -263,7 +263,7 @@ export function Composer({
               )}
             </div>
             <span className="text-xs shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
-              上屏后处理 · 不抢焦点
+              上屏后确认
             </span>
           </div>
         )}
@@ -295,7 +295,7 @@ export function Composer({
                     }}
                   >
                     <ShieldAlert size={12} aria-hidden="true" />
-                    配置写保护
+                    配置保护
                   </span>
                 )}
               </div>
@@ -422,11 +422,11 @@ export function Composer({
                       onClick={openArgsEditor}
                     >
                       <Pencil size={13} aria-hidden="true" />
-                      改一下再执行
+                      改参数
                     </button>
                   )}
                   <button type="button" className="sv-btn" onClick={() => setSkipping(true)}>
-                    跳过并说明原因
+                    跳过
                   </button>
                   {pendingConfirm.canUpgradeToWorkspace && trustMode === 'ask' && (
                     <button
@@ -439,7 +439,7 @@ export function Composer({
                         })
                       }
                     >
-                      信任此目录并切至「本目录放行」
+                      本目录始终放行
                     </button>
                   )}
                 </div>
