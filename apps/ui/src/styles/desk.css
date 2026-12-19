@@ -483,6 +483,14 @@ dialog.sv-dialog::backdrop {
   anchor-name: --sv-help-trigger;
 }
 
+.sv-remember-composer-trigger {
+  anchor-name: --sv-remember-composer;
+}
+
+.sv-remember-bar-trigger {
+  anchor-name: --sv-remember-bar;
+}
+
 .sv-popover {
   padding: 10px 12px;
   inline-size: min(264px, calc(100vw - 24px));
@@ -494,8 +502,19 @@ dialog.sv-dialog::backdrop {
 }
 
 .sv-popover:not(:popover-open),
-.sv-toggletip:not(:popover-open) {
+.sv-toggletip:not(:popover-open),
+.sv-remember-tip:not(:popover-open) {
   display: none;
+}
+
+.sv-remember-tip {
+  padding: 12px 14px;
+  inline-size: min(352px, calc(100vw - 24px));
+  border-radius: var(--sv-radius-control);
+  border: 1px solid var(--sv-border-strong);
+  background-color: var(--sv-card);
+  color: var(--sv-ink);
+  box-shadow: var(--sv-shadow-float);
 }
 
 .sv-toggletip {
@@ -517,9 +536,17 @@ dialog.sv-dialog::backdrop {
     margin: 0;
   }
 
-  #sv-composer-help {
+  #sv-composer-help,
+  #sv-remember-composer-tip {
     position: fixed;
     inset: auto auto 72px 50%;
+    transform: translateX(-50%);
+    margin: 0;
+  }
+
+  #sv-remember-bar-tip {
+    position: fixed;
+    inset: 68px auto auto 50%;
     transform: translateX(-50%);
     margin: 0;
   }
@@ -543,6 +570,26 @@ dialog.sv-dialog::backdrop {
     margin: 0;
     margin-block-end: 8px;
     position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  #sv-remember-composer-tip {
+    position: fixed;
+    position-anchor: --sv-remember-composer;
+    inset: auto;
+    margin: 0;
+    margin-block-end: 8px;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  #sv-remember-bar-tip {
+    position: fixed;
+    position-anchor: --sv-remember-bar;
+    inset: auto;
+    margin: 0;
+    margin-block-start: 8px;
+    position-area: block-end span-inline-end;
     position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   }
 }

@@ -27,6 +27,7 @@ import {
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
 import { MarkdownBlocks } from './MarkdownBlocks';
+import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
 export interface TurnStreamProps {
   sessionId: string;
@@ -325,6 +326,7 @@ export function TurnStream({
   const [editingNoteText, setEditingNoteText] = useState('');
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
   const [showScrollPill, setShowScrollPill] = useState(false);
+  const barRememberTip = useRememberTipController({ openOnClick: true });
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -514,10 +516,26 @@ export function TurnStream({
                 borderColor: 'var(--sv-border)',
                 color: 'var(--sv-ink-muted)',
               }}
-              title="仅当前会话生效，每轮自动带给 AI 遵守"
             >
-              <Pin size={13} aria-hidden="true" style={{ color: 'var(--sv-ink-subtle)', flexShrink: 0 }} />
-              <span style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>让 AI 记住：</span>
+              <button
+                type="button"
+                data-testid="pinned-notes-title-btn"
+                popoverTarget="sv-remember-bar-tip"
+                popoverTargetAction="show"
+                aria-expanded={barRememberTip.isOpen}
+                className="sv-remember-bar-trigger inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-xs cursor-pointer hover:underline underline-offset-2"
+                style={{ fontWeight: 600, color: 'var(--sv-ink)' }}
+                {...barRememberTip.triggerProps}
+              >
+                <Pin size={13} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)', flexShrink: 0 }} />
+                <span>让 AI 记住：</span>
+              </button>
+              <RememberPrinciplePopover
+                id="sv-remember-bar-tip"
+                testId="remember-bar-popover"
+                popoverRef={barRememberTip.popoverRef}
+                {...barRememberTip.popoverProps}
+              />
               {notes.map((item, idx) =>
                 editingNoteIdx === idx ? (
                   <span key={`edit-${idx}`} className="inline-flex items-center gap-1">

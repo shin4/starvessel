@@ -12,18 +12,13 @@ use ToolEvalContext as Policy;
 config! {
     #[derive(Debug, Clone)]
     pub struct LoopConfig {
-        session_id: String = String::new(),
-        base_system: String = String::new(),
-        has_workspace: bool = false,
-        trust_mode: TrustMode = TrustMode::Ask,
-        max_turns: u32 = 24,
-        context_limit_tokens: u64 = ContextConfig::default().limit_tokens,
+        session_id: String = String::new(), base_system: String = String::new(),
+        has_workspace: bool = false, trust_mode: TrustMode = TrustMode::Ask,
+        max_turns: u32 = 24, context_limit_tokens: u64 = ContextConfig::default().limit_tokens,
         compact_threshold_ratio: f64 = ContextConfig::default().compact_threshold_ratio,
-        stuck_repeat_threshold: u32 = 3,
-        max_length_retries: u32 = 2,
+        stuck_repeat_threshold: u32 = 3, max_length_retries: u32 = 2,
     }
 }
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum FinishReason {
     #[default]
@@ -126,7 +121,6 @@ pub enum LoopInput {
     FollowUp(String),
     Cancel,
 }
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     CompactContext {
@@ -177,7 +171,6 @@ pub enum Effect {
         reason: StopReason,
     },
 }
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum LoopEvent {
     Beat(LoopBeat),
@@ -192,7 +185,6 @@ pub struct StepOutput {
     pub effects: Vec<Effect>,
     pub events: Vec<LoopEvent>,
 }
-
 #[derive(Debug, Default)]
 struct Pending {
     checking: VecDeque<ApprovedToolCall>,
@@ -249,7 +241,6 @@ impl LoopState {
             }
         }
     }
-
     fn reset_from_done(&mut self) {
         if self.phase != Done {
             return;
@@ -264,13 +255,11 @@ impl LoopState {
             next.compaction_summary = self.compaction_summary.take();
         }
         next.lineage = take(&mut self.lineage);
-        next.notes = take(&mut self.notes);
-        next.rules = take(&mut self.rules);
+        (next.notes, next.rules) = (take(&mut self.notes), take(&mut self.rules));
         next.project_hash = self.project_hash.take();
         next.trusted_project = self.trusted_project.take();
         *self = next;
     }
-
     // Local IDs are only for projection. The storage owner assigns durable IDs and timestamps.
     fn append(&mut self, kind: Entry, text: Option<String>) -> &mut SessionEntry {
         let id = (self.lineage.len() as u32..)
@@ -292,7 +281,6 @@ impl LoopState {
         let end = boundary.and_then(|id| self.lineage.iter().position(|e| e.id == *id));
         &self.lineage[end.map_or(0, |i| i + 1)..]
     }
-
     fn policy<'a>(&'a self, paths: &'a [&str], tool: Option<&'a ApprovedToolCall>) -> Policy<'a> {
         Policy {
             tool_name: tool.map_or("", |t| &t.call.name),
@@ -310,8 +298,7 @@ impl LoopState {
     fn hook_rules(&self, slot: RuleSlot, tool: Option<&ApprovedToolCall>) -> VecDeque<Rule> {
         let paths = self.paths();
         let ctx = self.policy(&paths, tool);
-        let hooks = ctx.hooks(slot);
-        hooks.map(|h| h.rule.clone()).collect()
+        ctx.hooks(slot).map(|h| h.rule.clone()).collect()
     }
     fn paths(&self) -> Vec<&str> {
         self.modified_paths.iter().map(String::as_str).collect()
@@ -350,8 +337,7 @@ impl StepOutput {
             Done => (Next, "已结束"),
         };
         let s = &mut self.state;
-        s.phase = state;
-        s.stage = stage;
+        (s.phase, s.stage) = (state, stage);
         s.step_index += 1;
         self.events.push(LoopEvent::Beat(LoopBeat {
             turn_index: s.turn_index,
@@ -368,7 +354,6 @@ impl StepOutput {
         self.beat(Done);
         self.effects.push(CompleteTurn { reason });
     }
-
     fn apply(&mut self, input: LoopInput) {
         use LoopInput::*;
         let s = &mut self.state;
@@ -382,11 +367,8 @@ impl StepOutput {
                 project_hash,
                 trusted_project,
             } if idle => {
-                s.lineage = lineage;
-                s.notes = notes;
-                s.rules = rules;
-                s.project_hash = project_hash;
-                s.trusted_project = trusted_project;
+                (s.lineage, s.notes, s.rules) = (lineage, notes, rules);
+                (s.project_hash, s.trusted_project) = (project_hash, trusted_project);
                 s.reset_from_done();
                 s.turn_index = 1;
                 s.append(Entry::User, Some(text));
@@ -403,8 +385,7 @@ impl StepOutput {
                 trusted_project,
             } => {
                 s.rules = rules;
-                s.project_hash = project_hash;
-                s.trusted_project = trusted_project;
+                (s.project_hash, s.trusted_project) = (project_hash, trusted_project);
                 s.pending.hooks.clear();
                 s.pending.recheck |= !s.pending.ready.is_empty();
             }
@@ -519,7 +500,6 @@ impl StepOutput {
             _ => {}
         }
     }
-
     fn assemble(&mut self) {
         let compacted = self.state.phase == Compacting;
         self.beat(Assembling);
@@ -556,13 +536,11 @@ impl StepOutput {
             entry_context: view.entry_context,
         });
     }
-
     fn compact(&mut self) {
         let s = &mut self.state;
         let tail = s.tail();
-        let Some(plan) =
-            select_compaction_slice(tail, 1).or_else(|| select_compaction_slice(tail, 0))
-        else {
+        let select = |keep| select_compaction_slice(tail, keep);
+        let Some(plan) = select(1).or_else(|| select(0)) else {
             return self.finish(StopReason::ContextOverflow);
         };
         let mut prompt = plan.compaction_prompt;
@@ -573,7 +551,6 @@ impl StepOutput {
         self.beat(Compacting);
         self.effects.push(CompactContext { prompt });
     }
-
     fn model(&mut self, m: ModelOutcome) {
         use FinishReason::*;
         let s = &mut self.state;
@@ -607,8 +584,7 @@ impl StepOutput {
         let context = take(&mut s.pending.context);
         let entry = s.append(Entry::Assistant, Some(m.text));
         entry.context = Some(context);
-        entry.thought = m.thought;
-        entry.usage = m.usage;
+        (entry.thought, entry.usage) = (m.thought, m.usage);
         if calls.is_empty() {
             return self.settle();
         }
@@ -622,7 +598,6 @@ impl StepOutput {
         }
         self.resolve(requests);
     }
-
     fn resolve(&mut self, requests: Vec<PathFactsRequest>) {
         self.beat(Checking);
         if requests.is_empty() {
@@ -672,7 +647,6 @@ impl StepOutput {
         }
         self.advance();
     }
-
     fn confirm(&mut self, req: ConfirmRequest, choice: ConfirmDecision, facts: Option<PathFacts>) {
         use serde_json::{from_str, Value::Object};
         use ConfirmDecision::{Approve, EditAndApprove};
@@ -730,7 +704,6 @@ impl StepOutput {
         let requests = t.request().into_iter().collect();
         self.resolve(requests);
     }
-
     fn results(&mut self, results: Vec<ToolExecutionResult>) {
         let s = &mut self.state;
         let running = &mut s.pending.running;
@@ -746,8 +719,7 @@ impl StepOutput {
             let mut r = results.remove(&t.call.id).unwrap();
             r.tool_name = t.call.name.clone();
             if r.ok {
-                s.consecutive_failures = 0;
-                s.last_failure_sig = None;
+                (s.consecutive_failures, s.last_failure_sig) = (0, None);
                 if r.modified_paths.is_empty() && matches!(r.tool_name.as_str(), "write" | "edit") {
                     let facts = t.path_facts.as_ref();
                     r.modified_paths
@@ -771,7 +743,6 @@ impl StepOutput {
         }
         self.advance();
     }
-
     // Finish hooks before dispatching the next contiguous group of approved calls.
     fn advance(&mut self) {
         let s = &mut self.state;
@@ -821,7 +792,6 @@ impl StepOutput {
         }
         self.settle();
     }
-
     fn rule_done(&mut self, code: i32, stderr: String, ms: u64) {
         let s = &mut self.state;
         let r = s.pending.command.take().unwrap();
@@ -840,7 +810,6 @@ impl StepOutput {
         }
         self.advance();
     }
-
     fn settle(&mut self) {
         if self.state.phase != Settling {
             self.beat(Settling);
@@ -885,11 +854,9 @@ impl StepOutput {
         }
         s.turn_index += 1;
         s.pending = Pending::default();
-        s.length_retries = 0;
-        s.overflow_compacted_this_turn = false;
+        (s.length_retries, s.overflow_compacted_this_turn) = (0, false);
         self.assemble();
     }
-
     fn peer(&mut self, event: PeerEvent) {
         use PeerEvent::*;
         use PeerTrackStatus as Status;
@@ -905,8 +872,7 @@ impl StepOutput {
                 handoff_summary,
                 handoff_dir,
             } if track_id == *id && peer_id == p.peer_id => {
-                p.handoff_summary = handoff_summary;
-                p.handoff_dir = handoff_dir;
+                (p.handoff_summary, p.handoff_dir) = (handoff_summary, handoff_dir);
             }
             Progress {
                 track_id,
@@ -915,8 +881,7 @@ impl StepOutput {
                 files_planned,
             } if track_id == *id => {
                 p.progress_text = message;
-                p.files_touched = files_touched;
-                p.files_planned = files_planned;
+                (p.files_touched, p.files_planned) = (files_touched, files_planned);
             }
             OutputChunk { track_id, text } if track_id == *id => p.logs.push(text),
             ConfirmRequested { track_id, req, .. }
@@ -974,7 +939,6 @@ impl StepOutput {
         }
     }
 }
-
 impl LoopState {
     fn confirmation(&self, name: &str, reason: String) -> ConfirmRequest {
         let session_id = self.config.session_id.clone();
@@ -1000,12 +964,9 @@ impl LoopState {
     }
     fn record(&mut self, effects: &mut Vec<Effect>, r: ToolResultNote) {
         let entry = self.append(Entry::ToolResult, None);
-        entry.call_id = Some(r.call_id.clone());
-        entry.tool_name = Some(r.tool_name.clone());
-        entry.ok = Some(r.ok);
-        entry.output = Some(r.output.clone());
-        entry.duration_ms = Some(r.duration_ms);
-        entry.blob = r.blob.clone();
+        (entry.call_id, entry.tool_name) = (Some(r.call_id.clone()), Some(r.tool_name.clone()));
+        (entry.ok, entry.duration_ms) = (Some(r.ok), Some(r.duration_ms));
+        (entry.output, entry.blob) = (Some(r.output.clone()), r.blob.clone());
         effects.push(RecordToolResult(r));
     }
 }

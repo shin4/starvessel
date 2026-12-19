@@ -15,6 +15,7 @@ import {
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
 import type { DeskError } from '../core/stream-reducer';
 import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
+import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
 export interface ComposerProps {
   draft: string;
@@ -86,6 +87,7 @@ export function Composer({
   const [skipReason, setSkipReason] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const helpPopoverRef = useRef<HTMLDivElement | null>(null);
+  const rememberTip = useRememberTipController({ openOnClick: false });
 
   // Sync aria-expanded for `?` shortcut toggletip
   useEffect(() => {
@@ -512,16 +514,28 @@ export function Composer({
                     </button>
                   )}
                   {onOpenNotes && (
-                    <button
-                      type="button"
-                      data-testid="composer-notes-btn"
-                      className="sv-btn sv-btn-ghost text-xs px-2"
-                      onClick={onOpenNotes}
-                      title="仅当前会话生效，每轮自动带给 AI 遵守"
-                    >
-                      <Pin size={13} aria-hidden="true" />
-                      让 AI 记住
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        data-testid="composer-notes-btn"
+                        aria-describedby="sv-remember-composer-tip"
+                        className="sv-remember-composer-trigger sv-btn sv-btn-ghost text-xs px-2"
+                        {...rememberTip.triggerProps}
+                        onClick={() => {
+                          rememberTip.closeNow();
+                          onOpenNotes();
+                        }}
+                      >
+                        <Pin size={13} aria-hidden="true" />
+                        让 AI 记住
+                      </button>
+                      <RememberPrinciplePopover
+                        id="sv-remember-composer-tip"
+                        testId="remember-composer-popover"
+                        popoverRef={rememberTip.popoverRef}
+                        {...rememberTip.popoverProps}
+                      />
+                    </>
                   )}
                   <button
                     type="button"

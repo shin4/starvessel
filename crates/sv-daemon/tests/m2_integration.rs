@@ -248,6 +248,21 @@ async fn reads_overlap_and_writes_are_serial_and_paired_in_call_order() {
     assert_eq!(fs::read_to_string(d.root.join("data")).unwrap(), "last");
 }
 
+fn assert_cached_prefix(before: &LlmRequest, after: &LlmRequest) {
+    assert_eq!(before.system.len(), after.system.len());
+    for (a, b) in before.system.iter().zip(&after.system) {
+        assert_eq!(a.cacheable, b.cacheable);
+        assert_eq!(a.text.as_bytes(), b.text.as_bytes());
+    }
+    let config = sv_llm::ProvidersConfig::default();
+    let messages = |req| sv_llm::build_request(&config.providers["deepseek"], req).unwrap().body["messages"].take();
+    let (a, b) = (messages(before), messages(after));
+    let prior = a.as_array().unwrap();
+    let next = b.as_array().unwrap();
+    assert!(!prior.is_empty() && next.len() > prior.len());
+    assert_eq!(serde_json::to_vec(prior).unwrap(), serde_json::to_vec(&next[..prior.len()]).unwrap());
+}
+
 #[tokio::test]
 async fn sticky_prefix_usage_thought_and_rule_deltas_survive_turns() {
     let mut d = Desk::new(TrustMode::Ask).await;
@@ -278,27 +293,40 @@ async fn sticky_prefix_usage_thought_and_rule_deltas_survive_turns() {
     assert_eq!(e.usage, Some(usage));
     assert!(e.context.is_some());
     assert_eq!(e.thought, Some(thought.clone()));
+    d.start().await;
+    let (second, tx) = d.next().await;
+    assert_eq!(first.system.len(), 2);
+    assert!(first.system.iter().all(|s| s.cacheable));
+    assert_cached_prefix(&first, &second);
+    assert!(matches!(&second.messages[..], [
+        LlmMessage::User(_), LlmMessage::Assistant { thought: Some(t), .. }, LlmMessage::User(_)
+    ] if t == &thought));
+    answer(tx, "已核对", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+
     d.call(SetNotes { session_id: d.id.clone(), notes: vec!["新备忘".into()] }).await;
     d.rule(
         "id='tip'\nname='提示'\nenabled=true\nslot='before_prompt'\n[action]\nkind='add_context'\ncontent='提示内容'",
     )
     .await;
     d.start().await;
-    let (second, tx) = d.next().await;
-    assert_eq!(first.system.len(), 2);
-    for (a, b) in first.system.iter().zip(&second.system) {
-        assert!(a.cacheable && b.cacheable);
-        assert_eq!(a.text.as_bytes(), b.text.as_bytes());
-    }
-    let delta = &second.system[2..];
-    assert!(delta.iter().all(|x| !x.cacheable));
-    for part in ["新增备忘：新备忘", "移除备忘：原备忘", "提示内容"] {
-        assert_eq!(delta.iter().filter(|s| s.text.contains(part)).count(), 1);
-    }
-    assert!(matches!(&second.messages[1],LlmMessage::Assistant{thought:Some(t),..} if t==&thought));
+    let (third, tx) = d.next().await;
+    assert_cached_prefix(&second, &third);
+    let delta = "更新规则 tip：提示内容\n让 AI 记住（移除）：原备忘\n让 AI 记住（新增）：新备忘";
+    assert!(matches!(&third.messages[second.messages.len()..], [
+        LlmMessage::Assistant { text, .. }, LlmMessage::User(update), LlmMessage::User(prompt)
+    ] if text == "已核对" && update == delta && prompt == "开始"));
     answer(tx, "完成", vec![]).await;
     assert_eq!(d.finish().await.1[0].kind, HookKind::Hint);
     assert_eq!(d.entries().await.last().unwrap().hook_applied.as_ref().unwrap()[0].rule_id, "tip");
+    d.start().await;
+    let (fourth, tx) = d.next().await;
+    assert_cached_prefix(&third, &fourth);
+    assert!(matches!(&fourth.messages[third.messages.len()..], [
+        LlmMessage::Assistant { text, .. }, LlmMessage::User(prompt)
+    ] if text == "完成" && prompt == "开始"));
+    answer(tx, "收到", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
 }
 
 #[tokio::test]
@@ -348,7 +376,7 @@ async fn changed_provider_port_blocks_compaction_before_the_next_stream() {
 async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
     let mut d = Desk::new(TrustMode::Ask).await;
     d.start().await;
-    let (_, tx) = d.next().await;
+    let (first, tx) = d.next().await;
     let mut live = d.exec.events();
     for s in ["半", "句"] {
         tx.send(Event::TextDelta(s.into())).await.unwrap();
@@ -377,12 +405,14 @@ async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
     assert!(disk.iter().all(|e| matches!(e, ServerEvent::Delta { delta: StreamDelta::EntryAdded { .. }, .. })));
     d.call(ResolveConfirm { id: req.id.clone(), decision: ConfirmDecision::Skip { reason: "无关".into() } }).await;
     answer(tx, "", vec![]).await;
-    let (r, tx) = d.next().await;
-    assert!(matches!(r.messages.last(),Some(LlmMessage::User(s)) if s=="纠偏"));
-    assert!(r.system.iter().any(|s| s.text.contains("实时备忘") && !s.cacheable));
-    assert!(!r.messages.iter().any(|m| matches!(m,LlmMessage::User(s) if s=="续做")));
+    let (steered, tx) = d.next().await;
+    assert_cached_prefix(&first, &steered);
+    assert!(matches!(&steered.messages[first.messages.len()..], [
+        LlmMessage::Assistant { text, .. }, LlmMessage::User(update), LlmMessage::User(steer)
+    ] if text == "半句" && update == "让 AI 记住（新增）：实时备忘" && steer == "纠偏"));
     answer(tx, "", vec![]).await;
     let (r, tx) = d.next().await;
+    assert_cached_prefix(&steered, &r);
     assert!(matches!(r.messages.last(),Some(LlmMessage::User(s)) if s=="续做"));
     let mut live = d.exec.events();
     answer(tx, "", vec![tool("skip", "write", json!({"path":"x","text":"no"}))]).await;

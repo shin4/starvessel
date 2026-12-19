@@ -6,13 +6,40 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
   }) => {
     await page.goto('/');
 
-    // 1. Add and remove pinned notes (`让 AI 记住`, setNotes)
-    await expect(page.getByTestId('composer-notes-btn')).toHaveText('让 AI 记住');
-    await expect(page.getByTestId('composer-notes-btn')).toHaveAttribute(
-      'title',
-      '仅当前会话生效，每轮自动带给 AI 遵守',
-    );
+    // 1. Verify 「让 AI 记住」 principle popover (WCAG 1.4.13 hoverable + Escape dismissible + clickable bar toggletip)
+    const notesBtn = page.getByTestId('composer-notes-btn');
+    await expect(notesBtn).toHaveText('让 AI 记住');
+    await expect(notesBtn).not.toHaveAttribute('title');
+
+    const composerTip = page.getByTestId('remember-composer-popover');
+    await expect(composerTip).not.toBeVisible();
+    await notesBtn.hover();
+    await expect(composerTip).toBeVisible();
+    await expect(composerTip).toContainText('让 AI 记住 · 原理与实现');
+    await expect(composerTip).toContainText('锚定追加在消息流尾部');
+    await expect(composerTip).toContainText('KV Cache');
+
+    // WCAG 1.4.13 Hoverable: pointer can move over the popover card without it disappearing
+    await composerTip.hover();
+    await page.waitForTimeout(300);
+    await expect(composerTip).toBeVisible();
+
+    // WCAG 1.4.13 Dismissible: Escape closes without moving pointer
+    await page.keyboard.press('Escape');
+    await expect(composerTip).not.toBeVisible();
+
+    // Pinned bar title button opens anchored principle popover on click & dismisses on Escape
     await expect(page.getByTestId('pinned-notes-bar')).toContainText('让 AI 记住：');
+    const barTitleBtn = page.getByTestId('pinned-notes-title-btn');
+    const barTip = page.getByTestId('remember-bar-popover');
+    await barTitleBtn.click();
+    await expect(barTip).toBeVisible();
+    await expect(barTitleBtn).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(barTip).not.toBeVisible();
+    await expect(barTitleBtn).toHaveAttribute('aria-expanded', 'false');
+
+    // Add and remove pinned notes (setNotes)
     await page.getByTestId('add-note-btn').click();
     const noteInput = page.getByTestId('new-note-input');
     await noteInput.fill('仅用标准库与现有依赖');

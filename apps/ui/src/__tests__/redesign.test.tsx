@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LuminousLens, deriveLoopPipeline } from '../components/LuminousLens';
+import { RememberPrinciplePopover } from '../components/RememberPrinciplePopover';
 import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
 import type { ContextSnapshot, LoopBeat, Rule, SessionEntry, SessionSummary } from '../core/client';
 
@@ -236,5 +237,28 @@ describe('Redesign #3: LuminousLens 4-step pipeline & smart cache chip', () => {
       />,
     );
     expect(screen.getByTestId('lens-cache-chip').textContent).toContain('缓存复用 78%');
+  });
+});
+
+describe('RememberPrinciplePopover (让 AI 记住 · 原理与实现)', () => {
+  it('renders native popover="hint" tooltip semantics with KV Cache principle and Safari fallback marker', () => {
+    render(
+      <RememberPrinciplePopover
+        id="sv-remember-test-tip"
+        testId="remember-test-popover"
+        popoverRef={null}
+        onPointerEnter={vi.fn()}
+        onPointerLeave={vi.fn()}
+      />,
+    );
+
+    const tip = screen.getByTestId('remember-test-popover');
+    expect(tip).toHaveAttribute('popover', 'hint');
+    expect(tip).toHaveAttribute('role', 'tooltip');
+    expect(tip).toHaveAttribute('data-sv-toggletip');
+    expect(tip).toHaveTextContent('让 AI 记住 · 原理与实现');
+    expect(tip).toHaveTextContent('锚定追加在消息流尾部');
+    expect(tip).toHaveTextContent('KV Cache');
+    expect(tip.innerHTML).not.toContain('--sv-indigo');
   });
 });

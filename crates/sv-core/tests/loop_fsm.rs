@@ -665,7 +665,7 @@ fn skipped_calls_pair_with_the_proposal_and_resume_without_acting() {
 #[test]
 fn steer_drains_before_follow_up_and_hot_updates_preserve_frozen_bytes() {
     let o = start(config(Ask), vec![], vec![]);
-    let frozen = prompt(&o).system_segments.clone();
+    let frozen = prompt(&o).clone();
     let mut s = o.state;
     for input in [
         In::FollowUp("排队一".into()),
@@ -698,15 +698,37 @@ fn steer_drains_before_follow_up_and_hot_updates_preserve_frozen_bytes() {
     assert!(o.state.steer_queue.is_empty());
     assert_eq!(o.state.follow_up_queue.len(), 2);
     assert_eq!(o.state.last_snapshot.as_ref().unwrap().cached_tokens, 3);
-    assert_eq!(prompt(&o).system_segments, frozen);
-    assert!(prompt(&o).system_deltas.join("").contains("新备忘"));
-    assert!(prompt(&o).messages.ends_with(&[
-        PromptMessage::User("先做一".into()),
-        PromptMessage::User("先做二".into())
-    ]));
+    let mut previous = prompt(&o).clone();
+    assert_eq!(previous.system_segments, frozen.system_segments);
+    assert!(previous.system().eq(frozen.system()));
+    assert!(previous.messages.starts_with(&frozen.messages));
+    assert_eq!(
+        previous.system_deltas,
+        [
+            "更新规则 new：提示内容",
+            "让 AI 记住（移除）：常驻",
+            "让 AI 记住（新增）：新备忘"
+        ]
+    );
+    assert!(matches!(
+        previous.messages[1],
+        PromptMessage::Assistant { .. }
+    ));
+    assert_eq!(
+        previous.messages[2..],
+        [
+            PromptMessage::User(previous.system_deltas.join("\n")),
+            PromptMessage::User("先做一".into()),
+            PromptMessage::User("先做二".into())
+        ]
+    );
     let mut s = o.state;
     for expected in ["排队一", "排队二"] {
         let o = stop(s);
+        assert!(prompt(&o).system().eq(frozen.system()));
+        assert!(prompt(&o).messages.starts_with(&previous.messages));
+        assert_eq!(prompt(&o).messages.len(), previous.messages.len() + 2);
+        previous = prompt(&o).clone();
         let last = o.state.lineage.last().unwrap();
         assert_eq!(last.text.as_deref(), Some(expected));
         assert_eq!(last.entry_type, Entry::FollowUp);

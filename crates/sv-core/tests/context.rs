@@ -1,3 +1,4 @@
+use serde_json::{json, to_vec};
 use sv_core::{context::*, rules::*, tree::parse_jsonl};
 use sv_types::{ContextBucketKey::*, *};
 
@@ -36,18 +37,80 @@ content="{value}""#
 }
 
 fn view(base: &str, rules: &[Rule], notes: &[&str], previous: Option<&ContextView>) -> ContextView {
+    build(
+        rules,
+        notes,
+        previous,
+        ContextBuildInput {
+            base_system: base,
+            ..Default::default()
+        },
+    )
+}
+
+fn build(
+    rules: &[Rule],
+    notes: &[&str],
+    previous: Option<&ContextView>,
+    input: ContextBuildInput,
+) -> ContextView {
     let ctx = ToolEvalContext {
         rules,
         ..Default::default()
     };
     assemble_context(&ContextBuildInput {
-        base_system: base,
         before_prompt_rules: &evaluate_before_prompt(&ctx),
         pinned_notes: &notes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
         sticky_prefix: previous.map(|v| &v.sticky_prefix),
         previous_snapshot: previous.map(|v| &v.snapshot),
-        ..Default::default()
+        ..input
     })
+}
+
+// One JSON record per segment list / message, so a longer conversation only appends bytes.
+fn prompt_bytes(wire: &WirePrompt) -> Vec<u8> {
+    use PromptMessage::*;
+    let mut bytes = to_vec(&wire.system().collect::<Vec<_>>()).unwrap();
+    for message in &wire.messages {
+        let record = match message {
+            User(text) => json!(["user", text]),
+            Assistant {
+                text,
+                thought,
+                tool_calls,
+            } => json!(["assistant", text, thought, tool_calls]),
+            ToolResult {
+                call_id,
+                tool_name,
+                output,
+            } => json!(["tool", call_id, tool_name, output]),
+        };
+        bytes.push(b'\n');
+        serde_json::to_writer(&mut bytes, &record).unwrap();
+    }
+    bytes
+}
+
+fn assert_prefix(earlier: &ContextView, later: &ContextView) {
+    let (a, b) = (&earlier.wire_prompt, &later.wire_prompt);
+    assert_eq!(a.system_segments, b.system_segments);
+    assert!(a.system().eq(b.system()));
+    assert!(prompt_bytes(b).starts_with(&prompt_bytes(a)));
+    assert!(b.messages.starts_with(&a.messages));
+    assert_eq!(b.system_deltas, later.system_deltas);
+}
+
+fn turns() -> Vec<SessionEntry> {
+    (0..7)
+        .map(|i| {
+            let role = if i % 2 == 0 { "user" } else { "assistant" };
+            serde_json::from_value(json!({
+                "id": format!("e_{i:08x}"), "parent": null, "ts": i, "type": role,
+                "text": format!("{role} \"{i}\"\n中文")
+            }))
+            .unwrap()
+        })
+        .collect()
 }
 
 #[test]
@@ -79,13 +142,8 @@ fn prefix_never_changes_deltas_are_idempotent_even_after_reverting() {
     assert!(d.system_deltas.len() > b.system_deltas.len());
     assert_eq!(d.snapshot.buckets[1].detail_count, Some(2));
     for v in [&b, &c, &d] {
-        assert_eq!(a.wire_prompt.system_segments, v.wire_prompt.system_segments);
-        let segments: Vec<_> = v.wire_prompt.system().collect();
-        assert_eq!(segments.len(), 2 + v.system_deltas.len());
-        assert!(segments.starts_with(&a.wire_prompt.system().collect::<Vec<_>>()));
-        for (segment, delta) in segments[2..].iter().zip(&v.system_deltas) {
-            assert_eq!(*segment, (delta.as_str(), false));
-        }
+        assert_prefix(&a, v);
+        assert_eq!(v.snapshot.buckets[3].tokens, 0);
         assert_eq!(
             v.snapshot.total_tokens,
             a.snapshot.total_tokens
@@ -95,6 +153,270 @@ fn prefix_never_changes_deltas_are_idempotent_even_after_reverting() {
                     .sum::<u64>()
         );
     }
+    assert_eq!(b.wire_prompt.messages, [PromptMessage::User(delta)]);
+    assert_eq!(b.wire_prompt, c.wire_prompt);
+    assert_prefix(&c, &d);
+    assert_eq!(d.wire_prompt.messages.len(), 2);
+    assert_eq!(
+        b.snapshot.buckets[0].tokens,
+        a.snapshot.buckets[0].tokens + estimate_tokens("更新系统设定：系统 B")
+    );
+}
+
+#[test]
+fn four_turns_preserve_every_sent_byte_including_the_reply_and_delta() {
+    let mut h = turns();
+    let run = |entries: &[SessionEntry], rule_text, note, prev: Option<&ContextView>| {
+        build(
+            &[rule("x", rule_text)],
+            &[note],
+            prev,
+            ContextBuildInput {
+                base_system: "系统",
+                lineage: entries,
+                ..Default::default()
+            },
+        )
+    };
+    let a = run(&h[..1], "甲", "旧", None);
+    let b = run(&h[..3], "甲", "旧", Some(&a));
+    assert_prefix(&a, &b);
+    assert!(b.system_deltas.is_empty());
+    let mut with_reply = b.wire_prompt.clone();
+    with_reply.messages.push(PromptMessage::Assistant {
+        text: h[3].text.clone().unwrap(),
+        thought: None,
+        tool_calls: vec![],
+    });
+    let c = run(&h[..5], "乙", "新", Some(&b));
+    assert_prefix(&b, &c);
+    assert!(prompt_bytes(&c.wire_prompt).starts_with(&prompt_bytes(&with_reply)));
+    assert_eq!(
+        c.system_deltas,
+        [
+            "更新规则 x：乙",
+            "让 AI 记住（移除）：旧",
+            "让 AI 记住（新增）：新"
+        ]
+    );
+    assert_eq!(
+        c.wire_prompt.messages[4..],
+        [
+            PromptMessage::User(c.system_deltas.join("\n")),
+            PromptMessage::User(h[4].text.clone().unwrap()),
+        ]
+    );
+    let baseline = run(&h[..5], "甲", "旧", Some(&b));
+    assert_eq!(
+        c.entry_context.buckets[2..],
+        baseline.entry_context.buckets[2..]
+    );
+    assert_eq!(
+        c.entry_context.buckets[1],
+        baseline.entry_context.buckets[1]
+            + c.system_deltas
+                .iter()
+                .map(|s| estimate_tokens(s))
+                .sum::<u64>()
+    );
+    for (i, entry) in h.iter_mut().enumerate() {
+        entry.id = format!("e_{:08x}", i + 100);
+    }
+    let d = run(&h, "乙", "新", Some(&c));
+    assert_prefix(&c, &d);
+    assert_eq!(d.wire_prompt.messages.len(), 8);
+    assert_eq!(c.system_deltas, d.system_deltas);
+}
+
+#[test]
+fn consecutive_steers_only_move_the_new_delta_before_unsent_messages() {
+    let h = history();
+    let run = |end, notes: &[&str], prev: Option<&ContextView>| {
+        build(
+            &[],
+            notes,
+            prev,
+            ContextBuildInput {
+                lineage: &h[..end],
+                ..Default::default()
+            },
+        )
+    };
+    let a = run(7, &[], None);
+    let b = run(8, &["新增"], Some(&a));
+    assert_prefix(&a, &b);
+    assert_eq!(
+        b.wire_prompt.messages[5..],
+        [
+            PromptMessage::User("让 AI 记住（新增）：新增".into()),
+            PromptMessage::User("继续".into()),
+        ]
+    );
+    let c = run(8, &[], Some(&b));
+    assert_prefix(&b, &c);
+    assert_eq!(
+        c.wire_prompt.messages.last(),
+        Some(&PromptMessage::User("让 AI 记住（移除）：新增".into()))
+    );
+}
+
+#[test]
+fn hot_updates_follow_all_paired_results_even_if_results_arrive_later() {
+    use PromptMessage::*;
+    let h = history();
+    let run = |end, notes: &[&str], prev: Option<&ContextView>| {
+        build(
+            &[],
+            notes,
+            prev,
+            ContextBuildInput {
+                lineage: &h[..end],
+                ..Default::default()
+            },
+        )
+    };
+    let a = run(3, &[], None);
+    for end in [4, 5, 6] {
+        let pending = run(end, &["热更新"], Some(&a));
+        let paired = run(6, &["热更新"], Some(&pending));
+        assert_prefix(&a, &paired);
+        assert!(matches!(&paired.wire_prompt.messages[..], [
+            User(_), Assistant { tool_calls, .. }, ToolResult { call_id: first, .. },
+            ToolResult { call_id: second, .. }, User(delta)
+        ] if tool_calls.len() == 2 && first == "r" && second == "f" && delta == "让 AI 记住（新增）：热更新"));
+        let next = run(8, &["热更新"], Some(&paired));
+        assert_prefix(&paired, &next);
+        assert_eq!(next.wire_prompt.messages.len(), 7);
+    }
+}
+
+#[test]
+fn compaction_freezes_current_state_then_accepts_new_edits_in_the_tail() {
+    let h = turns();
+    let a = build(
+        &[rule("old", "旧规则")],
+        &["最初"],
+        None,
+        ContextBuildInput {
+            base_system: "初始系统",
+            lineage: &h[..1],
+            ..Default::default()
+        },
+    );
+    let active = [rule("tip", "保留规则")];
+    let b = build(
+        &active,
+        &["保留甲", "保留乙"],
+        Some(&a),
+        ContextBuildInput {
+            base_system: "新系统",
+            lineage: &h[..3],
+            ..Default::default()
+        },
+    );
+    assert_prefix(&a, &b);
+    for sliced in [false, true] {
+        let input = |end| ContextBuildInput {
+            base_system: "新系统",
+            compaction_summary: Some("进度一"),
+            compacted_before_id: (!sliced).then_some(h[2].id.as_str()),
+            lineage: &h[if sliced { 2 } else { 0 }..end],
+            ..Default::default()
+        };
+        let compact = build(&active, &["保留甲", "保留乙"], Some(&b), input(3));
+        assert!(compact.system_deltas.is_empty());
+        assert_eq!(
+            compact.wire_prompt.messages,
+            [PromptMessage::User(h[2].text.clone().unwrap())]
+        );
+        let system = &compact.wire_prompt.system_segments;
+        assert_eq!(system[..2], a.wire_prompt.system_segments);
+        assert_eq!(system.len(), 3);
+        let recap = &system[2];
+        assert!(!recap.cacheable);
+        assert!(recap.text.starts_with("此前摘要：进度一"));
+        for text in ["新系统", "保留规则", "保留甲", "保留乙"] {
+            assert!(recap.text.contains(text), "{recap:?}");
+        }
+        assert!(!recap.text.contains("最初") && !recap.text.contains("旧规则"));
+        let edit = build(&active, &["保留乙", "新条目"], Some(&compact), input(5));
+        assert_prefix(&compact, &edit);
+        assert_eq!(
+            edit.system_deltas,
+            ["让 AI 记住（移除）：保留甲", "让 AI 记住（新增）：新条目"]
+        );
+        assert_eq!(
+            edit.wire_prompt.messages[2..],
+            [
+                PromptMessage::User(edit.system_deltas.join("\n")),
+                PromptMessage::User(h[4].text.clone().unwrap()),
+            ]
+        );
+        let next = build(&active, &["保留乙", "新条目"], Some(&edit), input(7));
+        assert_prefix(&edit, &next);
+        let again = build(
+            &active,
+            &["保留乙", "新条目"],
+            Some(&next),
+            ContextBuildInput {
+                compaction_summary: Some("进度二"),
+                compacted_before_id: None,
+                lineage: &h[6..],
+                ..input(7)
+            },
+        );
+        assert!(again.system_deltas.is_empty());
+        let text = &again.wire_prompt.system_segments[2].text;
+        assert!(text.contains("保留乙") && text.contains("新条目") && !text.contains("保留甲"));
+    }
+}
+
+#[test]
+fn compaction_shifts_retained_batches_by_projected_messages_only() {
+    let mut h = turns();
+    h.splice(0..0, history().drain(..2));
+    let input = |end| ContextBuildInput {
+        lineage: &h[..end],
+        ..Default::default()
+    };
+    let a = build(&[], &[], None, input(3));
+    let b = build(&[], &["甲"], Some(&a), input(5));
+    let c = build(&[], &["甲", "乙"], Some(&b), input(7));
+    let compact = |end| ContextBuildInput {
+        compacted_before_id: Some(&h[4].id),
+        compaction_summary: Some("已完成"),
+        ..input(end)
+    };
+    let d = build(&[], &["甲", "乙"], Some(&c), compact(7));
+    assert_eq!(d.system_deltas, ["让 AI 记住（新增）：乙"]);
+    assert_eq!(d.wire_prompt.messages, c.wire_prompt.messages[3..]);
+    let e = build(&[], &["甲", "乙"], Some(&d), compact(9));
+    assert_prefix(&d, &e);
+    assert_eq!(e.wire_prompt.messages.len(), 6);
+}
+
+#[test]
+fn emptied_initial_state_is_explicit_in_the_empty_tail_summary() {
+    let a = view("系统", &[rule("x", "不再生效")], &["旧条目"], None);
+    let b = view("系统", &[], &[], Some(&a));
+    let c = build(
+        &[],
+        &[],
+        Some(&b),
+        ContextBuildInput {
+            base_system: "系统",
+            compaction_summary: Some("已结束"),
+            ..Default::default()
+        },
+    );
+    assert!(c.system_deltas.is_empty());
+    assert_eq!(c.wire_prompt.system_segments, a.wire_prompt.system_segments);
+    let [PromptMessage::User(recap)] = &c.wire_prompt.messages[..] else {
+        panic!()
+    };
+    assert!(recap.starts_with("此前摘要：已结束"));
+    assert!(recap.contains("规则") && recap.contains("让 AI 记住") && recap.contains("清空"));
+    assert!(!recap.contains("不再生效") && !recap.contains("旧条目"));
 }
 
 #[test]
