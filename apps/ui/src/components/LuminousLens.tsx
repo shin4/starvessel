@@ -45,6 +45,7 @@ export interface LuminousLensProps {
   onClose: () => void;
   onRevealJsonl: () => void;
   onRevealPath?: (path: string) => void;
+  onUpdateNotes?: (notes: string[]) => void;
   onForkCurrent: () => void;
   onForkFromEntry?: (entryId: string) => void;
   onJumpToEntry: (entry: SessionEntry) => void;
@@ -120,6 +121,7 @@ export function LuminousLens({
   onClose,
   onRevealJsonl,
   onRevealPath,
+  onUpdateNotes,
   onForkCurrent,
   onForkFromEntry,
   onJumpToEntry,
@@ -206,99 +208,69 @@ export function LuminousLens({
         {/* Fullscreen 48px TopBar with macOS Overlay traffic-light clearance & drag region */}
         <header
           data-tauri-drag-region
-          className="h-12 shrink-0 pr-5 border-b grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3"
+          className="h-12 shrink-0 pr-[22px] border-b grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3"
           style={{
             backgroundColor: 'var(--sv-stage)',
             borderColor: 'var(--sv-border)',
-            paddingInlineStart: macOverlay ? '84px' : '18px',
+            paddingInlineStart: macOverlay ? '84px' : '16px',
           }}
         >
-          {/* Left: Crumb + Cross-Turn Switcher */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex items-center gap-2 text-[13px] min-w-0" style={{ color: 'var(--sv-ink-muted)' }}>
+          {/* Left: Brand + Cross-Turn Switcher (←/→ keyboard stepping lives in App) */}
+          <div className="flex items-center gap-4 min-w-0">
+            <span className="inline-flex items-center gap-2 text-[13px] shrink-0" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
               <span
-                className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] sv-mono text-[10px] shrink-0"
+                className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] sv-mono text-[10px]"
                 style={{ backgroundColor: 'var(--sv-ink)', color: 'var(--sv-bg)', fontWeight: 600 }}
                 aria-hidden="true"
               >
                 ◎
               </span>
-              <strong className="shrink-0" style={{ color: 'var(--sv-ink)' }}>
-                明窗全景
-              </strong>
-              <span aria-hidden="true">/</span>
-              <span className="truncate">{session.title}</span>
-            </div>
+              明窗
+            </span>
 
             {onSelectTurn && (
-              <div
-                data-testid="fs-turn-nav"
-                role="group"
-                aria-label="切换轮次"
-                className="inline-flex items-center rounded-[3px] border overflow-hidden sv-mono shrink-0"
-                style={{ borderColor: 'var(--sv-border-strong)', backgroundColor: 'var(--sv-bg)' }}
-              >
-                {turnIndices.map((t) => {
-                  const active = t === selectedTurnIndex;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      data-testid={`fs-turn-btn-${t}`}
-                      aria-pressed={active}
-                      onClick={() => onSelectTurn(t)}
-                      className="px-2.5 py-0.5 text-[11.5px] border-0 border-r last:border-r-0 cursor-pointer sv-tabular"
-                      style={{
-                        borderColor: 'var(--sv-border)',
-                        backgroundColor: active ? 'var(--sv-ink)' : 'transparent',
-                        color: active ? 'var(--sv-bg)' : 'var(--sv-ink-muted)',
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      T{String(t).padStart(2, '0')}
-                      {active ? ' ●' : ''}
-                    </button>
-                  );
-                })}
+              <div data-testid="fs-turn-nav" role="group" aria-label="切换轮次" className="sv-seg sv-mono shrink-0">
+                {turnIndices.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    data-testid={`fs-turn-btn-${t}`}
+                    aria-pressed={t === selectedTurnIndex}
+                    aria-label={`第 ${t} 轮`}
+                    onClick={() => onSelectTurn(t)}
+                    className="sv-seg-btn sv-mono sv-tabular"
+                  >
+                    T{String(t).padStart(2, '0')}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          {/* Center: Swiss Underline Tabs */}
-          <div role="tablist" aria-label="明窗全景视图" className="flex items-center gap-6 h-12">
+          {/* Center: 3 quiet Swiss underline tabs */}
+          <div role="tablist" aria-label="明窗全景视图" className="flex items-center gap-7 h-12">
             {(
               [
-                { id: 'context', label: '循环与上下文', badge: null },
-                { id: 'branches', label: '思路分支', badge: `${branchNodes.length}` },
-                { id: 'rules', label: '规则轨道', badge: '5 槽' },
+                { id: 'context', label: '循环与上下文' },
+                { id: 'branches', label: '分支' },
+                { id: 'rules', label: '规则' },
               ] as const
-            ).map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  data-testid={`lens-tab-${item.id}`}
-                  aria-selected={active}
-                  onClick={() => onChangeTab(item.id)}
-                  className="sv-swiss-tab gap-1.5"
-                >
-                  <span>{item.label}</span>
-                  {item.badge && (
-                    <span
-                      className="sv-mono text-[10px] px-1.5 py-0.5 rounded-[2px]"
-                      style={{ backgroundColor: 'var(--sv-hover)', color: 'var(--sv-ink-muted)' }}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                data-testid={`lens-tab-${item.id}`}
+                aria-selected={activeTab === item.id}
+                onClick={() => onChangeTab(item.id)}
+                className="sv-swiss-tab text-[13px]"
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
-          {/* Right: Play/Stop Capsule + Collapse to Sidebar + Close */}
+          {/* Right: compact Play/Stop pill (no aria-pressed: label toggles) + ⤡ + ✕ */}
           <div className="flex items-center justify-end gap-2 shrink-0">
             {activeTab === 'context' && (
               <button
@@ -311,12 +283,12 @@ export function LuminousLens({
                 {playback.isPlaying ? (
                   <>
                     <Square size={10} fill="currentColor" aria-hidden="true" />
-                    <span>停止演示 · {playback.activeBeat}/4</span>
+                    <span>停止</span>
                   </>
                 ) : (
                   <>
                     <Play size={10} fill="currentColor" aria-hidden="true" />
-                    <span>演示本轮</span>
+                    <span>演示</span>
                   </>
                 )}
               </button>
@@ -326,13 +298,12 @@ export function LuminousLens({
               <button
                 type="button"
                 data-testid="lens-collapse-btn"
-                className="sv-btn text-xs sv-mono"
-                style={{ fontWeight: 600 }}
+                className="sv-btn sv-btn-icon"
+                aria-label="收起为侧栏"
+                title="收起为侧栏 (Esc / ⌘⇧.)"
                 onClick={onToggleExpand}
-                title="收起为 348px 侧栏 (Esc / ⌘⇧.)"
               >
-                <Minimize2 size={12} aria-hidden="true" />
-                收起侧栏
+                <Minimize2 size={13} aria-hidden="true" />
               </button>
             )}
 
@@ -363,6 +334,7 @@ export function LuminousLens({
           onSelectTurn={(t) => onSelectTurn?.(t)}
           onRevealJsonl={onRevealJsonl}
           onRevealPath={(p) => onRevealPath?.(p)}
+          onUpdateNotes={onUpdateNotes}
           onForkCurrent={onForkCurrent}
           onForkFromEntry={(id) => (onForkFromEntry ? onForkFromEntry(id) : onForkCurrent())}
           onJumpToEntry={(entry) => {

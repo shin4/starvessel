@@ -236,7 +236,7 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(page.getByText('已收到你的输入：「验证活流渲染不重复」')).toHaveCount(1);
   });
 
-  test('expands Luminous Lens to Fullscreen Observatory (62/38 inspector, turn nav, 4-beat scrubber, 5-slot Kanban) and exits via Esc', async ({
+  test('expands Luminous Lens to the ultra-quiet Fullscreen Observatory (64/36, single-view inspector, pips, 5-slot Kanban) and exits via Esc', async ({
     page,
   }) => {
     await page.goto('/');
@@ -246,8 +246,13 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     const lens = page.getByTestId('luminous-lens-panel');
     await expect(lens).toHaveAttribute('data-expanded', 'true');
     await expect(page.getByTestId('fs-context-observatory')).toBeVisible();
-    await expect(page.getByTestId('fs-scrubber')).toBeVisible();
+    await expect(page.getByTestId('fs-pips')).toBeVisible();
     await expect(page.getByTestId('cross-turn-cache-trend')).toBeVisible();
+
+    // Ultra-quiet: no narration paragraph, no text scrubber, zero text inside the tape
+    await expect(page.getByTestId('kinetic-caption')).toHaveCount(0);
+    await expect(page.getByTestId('fs-scrubber')).toHaveCount(0);
+    await expect(page.getByTestId('cache-tape-strip')).toHaveText('');
 
     // Cross-turn navigation via T01 button & ArrowRight
     await page.getByTestId('fs-turn-btn-1').click();
@@ -255,22 +260,42 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('fs-turn-btn-2')).toHaveAttribute('aria-pressed', 'true');
 
-    // Click Play in Fullscreen TopBar -> drives 4-beat scrubber & syncs right inspector -> Stop
+    // Compact ▶ 演示 / ■ 停止 pill (label toggles, so no aria-pressed) drives the 4 pips
     const playBtn = page.getByTestId('kinetic-play-btn');
+    await expect(playBtn).not.toHaveAttribute('aria-pressed');
     await playBtn.click();
-    await expect(playBtn).toContainText('停止演示');
-    await expect(page.getByTestId('fs-scrubber-1')).toHaveAttribute('data-state', 'active');
+    await expect(playBtn).toContainText('停止');
+    await expect(page.getByTestId('fs-pip-1')).toHaveAttribute('data-state', 'active');
     await playBtn.click();
-    await expect(playBtn).toContainText('演示本轮');
+    await expect(playBtn).toContainText('演示');
 
-    // Click context bucket 02 -> Right Live Inspector locks to 「让 AI 记住」 cache placement view
-    await page.getByTestId('fs-bucket-rules_and_notes').click();
+    // Clicking a pip freezes that beat; node 03 → inspector syncs to 执行
+    await page.getByTestId('fs-pip-3').click();
+    await expect(page.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
     const inspector = page.getByTestId('fs-live-inspector');
-    await expect(inspector).toHaveAttribute('data-inspecting', 'rules_and_notes');
+    await expect(inspector).toHaveAttribute('data-view', 'exec');
+
+    // Bucket 规则与记住 → single 记住 view with cache placement (one view at a time)
+    await page.getByTestId('fs-bucket-rules_and_notes').click();
+    await expect(inspector).toHaveAttribute('data-view', 'notes');
     await expect(inspector).toContainText('让 AI 记住');
     await expect(inspector).toContainText('0 缓存击穿');
+    await expect(page.getByTestId('fs-jsonl-tail')).toHaveCount(0);
 
-    // Switch to Tab 3 Fullscreen 5-slot horizontal Kanban & add a static argv rule in before_stop
+    // Manual sub-pill switching is free
+    await page.getByTestId('fs-view-jsonl').click();
+    await expect(inspector).toHaveAttribute('data-view', 'jsonl');
+    await expect(page.getByTestId('fs-jsonl-tail')).toBeVisible();
+    await expect(inspector).toContainText('手动');
+
+    // Tape tail-pin trigger reveals the anchored 让 AI 记住 principle popover; Esc dismisses it only
+    await page.getByTestId('fs-tail-pin-btn').click();
+    await expect(page.getByTestId('remember-fs-popover')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('remember-fs-popover')).not.toBeVisible();
+    await expect(lens).toHaveAttribute('data-expanded', 'true');
+
+    // Switch to quiet Tab 3 5-slot Kanban: shell-injection guard + static argv save
     await page.getByTestId('lens-tab-rules').click();
     await expect(page.getByTestId('fs-rules-kanban')).toBeVisible();
     await expect(page.getByTestId('kanban-slot-before_prompt')).toBeVisible();
@@ -279,11 +304,15 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await page.getByTestId('kanban-add-rule-before_stop').click();
     await page.getByTestId('rule-name-input').fill('看板新增 fmt 校验');
     await page.getByTestId('rule-action-select').selectOption('run');
+    await page.getByTestId('rule-argv-input').fill('cargo fmt && rm -rf /');
+    await page.getByTestId('save-rule-submit').click();
+    await expect(page.getByTestId('create-rule-form')).toContainText('禁止 Shell 拼接符');
     await page.getByTestId('rule-argv-input').fill('cargo fmt --check');
     await page.getByTestId('save-rule-submit').click();
     await expect(page.getByTestId('kanban-slot-before_stop')).toContainText('看板新增 fmt 校验');
 
     // Press Escape -> smoothly collapses back to 348px sidebar & 3-column desk
+    await page.locator('body').click({ position: { x: 5, y: 600 } });
     await page.keyboard.press('Escape');
     await expect(lens).toHaveAttribute('data-expanded', 'false');
     await expect(page.getByTestId('composer-textarea')).toBeVisible();

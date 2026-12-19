@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { extractContextFilePath } from '../components/FullscreenLensBody';
+import { extractContextFilePath, parseContextFileMeta } from '../components/FullscreenLensBody';
 import { LoopKineticStage, deriveCrossTurnCacheTrend, deriveKineticLoopModel } from '../components/LoopKineticStage';
 import { LuminousLens } from '../components/LuminousLens';
 import { RememberPrinciplePopover } from '../components/RememberPrinciplePopover';
@@ -307,6 +307,7 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     expect(trend[1].isCurrent).toBe(true);
 
     const onSaveRule = vi.fn();
+    const onUpdateNotes = vi.fn();
     const { rerender } = render(
       <LuminousLens
         session={BASE_SESSION}
@@ -341,19 +342,43 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
         onForkCurrent={vi.fn()}
         onJumpToEntry={vi.fn()}
         onSaveRule={onSaveRule}
+        onUpdateNotes={onUpdateNotes}
       />,
     );
 
     expect(screen.getByTestId('fs-context-observatory')).toBeInTheDocument();
-    expect(screen.getByTestId('fs-scrubber')).toBeInTheDocument();
+    expect(screen.getByTestId('fs-pips')).toBeInTheDocument();
     expect(screen.getByTestId('cross-turn-cache-trend')).toBeInTheDocument();
+    // Ultra-quiet: verbose narration + 4-column text scrubber are gone
+    expect(screen.queryByTestId('kinetic-caption')).toBeNull();
+    expect(screen.queryByTestId('fs-scrubber')).toBeNull();
+    // Pure graphic tape carries zero text inside the bar
+    expect(screen.getByTestId('cache-tape-strip').textContent).toBe('');
 
-    // Clicking bucket 02 switches right live inspector to 「让 AI 记住」 cache placement perspective
+    // Clicking bucket 「规则与记住」 syncs the right inspector to the single 「记住」 view
     fireEvent.click(screen.getByTestId('fs-bucket-rules_and_notes'));
     const inspector = screen.getByTestId('fs-live-inspector');
-    expect(inspector).toHaveAttribute('data-inspecting', 'rules_and_notes');
+    expect(inspector).toHaveAttribute('data-view', 'notes');
     expect(inspector).toHaveTextContent('第 1 轮冻结前缀');
     expect(inspector).toHaveTextContent('尾部锚定追加');
+    expect(screen.getByTestId('fs-view-notes')).toHaveAttribute('aria-selected', 'true');
+
+    // Strictly one view at a time: JSONL tail is not rendered while 「记住」 is active
+    expect(screen.queryByTestId('fs-jsonl-tail')).toBeNull();
+    fireEvent.change(screen.getByTestId('fs-note-input'), { target: { value: '保留类型签名' } });
+    fireEvent.keyDown(screen.getByTestId('fs-note-input'), { key: 'Enter' });
+    expect(onUpdateNotes).toHaveBeenCalledWith(['不引入新 crate', '保持错误码兼容', '保留类型签名']);
+
+    // Manual sub-pill switch is free and flips the indicator to 手动
+    fireEvent.click(screen.getByTestId('fs-view-jsonl'));
+    expect(inspector).toHaveAttribute('data-view', 'jsonl');
+    expect(screen.getByTestId('fs-jsonl-tail')).toBeInTheDocument();
+    expect(inspector).toHaveTextContent('手动');
+
+    // Clicking a left bucket re-syncs
+    fireEvent.click(screen.getByTestId('fs-bucket-files_and_tools'));
+    expect(inspector).toHaveAttribute('data-view', 'files');
+    expect(inspector).toHaveTextContent('联动');
 
     // Switch to Tab 3 Fullscreen 5-slot Kanban and add a static argv rule in after_tool
     rerender(
@@ -393,6 +418,11 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     expect(extractContextFilePath('write apps/ui/src/App.tsx')).toBe('apps/ui/src/App.tsx');
     expect(extractContextFilePath('src/auth.rs (214 行 · +1.9k)')).toBe('src/auth.rs');
     expect(extractContextFilePath('cargo check --quiet (exit 0 · 1.2s)')).toBeNull();
+    expect(parseContextFileMeta('src/auth.rs (214 行 · +1.9k)', 'src/auth.rs')).toEqual({ meta: '214 行', size: '+1.9k' });
+    expect(parseContextFileMeta('tests/auth_test.rs (214 行 · 14ms)', 'tests/auth_test.rs')).toEqual({
+      meta: '214 行 · 14ms',
+      size: null,
+    });
   });
 });
 

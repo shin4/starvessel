@@ -491,6 +491,14 @@ export function App({ clientOverride }: AppProps) {
           return;
         }
         if (e.key === 'Escape' && !isRunning) {
+          // Let an open popover/toggletip consume Esc first (WCAG 1.4.13 dismiss) instead of collapsing the lens
+          let popoverOpen = false;
+          try {
+            popoverOpen = document.querySelector(':popover-open') !== null;
+          } catch {
+            popoverOpen = false;
+          }
+          if (popoverOpen) return;
           e.preventDefault();
           setLensExpandedWithTransition(false);
           return;
@@ -918,6 +926,7 @@ export function App({ clientOverride }: AppProps) {
                 .then(() => notify(`已定位本地会话文件：${activeSession.jsonlPath}`))
                 .catch((err: unknown) => setDeskError(classifyClientError(err, '定位会话文件失败')));
             }}
+            onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
             onRevealPath={(path) => {
               void client.host
                 .revealPath(path)
