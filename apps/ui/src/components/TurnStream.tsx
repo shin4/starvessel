@@ -16,6 +16,7 @@ import {
   resolveBlobPath,
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
+import { getT, useT } from '../i18n';
 import { MarkdownBlocks } from './MarkdownBlocks';
 import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
@@ -49,13 +50,14 @@ function formatElapsed(secs: number): string {
 }
 
 function formatPeerUsage(usage: PeerTrackUpdate['usage']): string {
+  const t = getT().turnStream;
   switch (usage.kind) {
     case 'exact':
-      return `输入 ${usage.inputTokens.toLocaleString()} · 输出 ${usage.outputTokens.toLocaleString()} tokens`;
+      return t.usageExact(usage.inputTokens.toLocaleString(), usage.outputTokens.toLocaleString());
     case 'external_subscription':
-      return `外部订阅计费（${usage.label}）`;
+      return t.usageSubscription(usage.label);
     case 'unknown':
-      return '外部引擎未上报（不伪装为 $0）';
+      return t.usageUnknown;
   }
 }
 
@@ -69,11 +71,12 @@ function describeToolArgs(args: Record<string, unknown>): string {
 }
 
 function HookRows({ entryId, hooks }: { entryId: string; hooks: HookApplied[] }) {
+  const t = useT().turnStream;
   return (
     <>
       {hooks.map((hook) => (
         <div key={`${entryId}-${hook.ruleId}`} className="sv-step" data-testid="hook-applied-row">
-          <span className="sv-step-kind">{hook.kind === 'run' ? '规则' : '提醒'}</span>
+          <span className="sv-step-kind">{hook.kind === 'run' ? t.kindRule : t.kindHint}</span>
           <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
             {hook.ruleName}
             {hook.summary && hook.summary !== hook.ruleName && (
@@ -102,20 +105,21 @@ function PeerSubTrackCard({
   track: PeerTrackUpdate;
   onAction: (track: PeerTrackUpdate, action: 'confirm' | 'stop') => void;
 }) {
+  const t = useT().turnStream;
   const [expanded, setExpanded] = useState(false);
   const live = track.status === 'running' || track.status === 'needs_confirm';
   const statusText =
     track.status === 'running'
-      ? `进行中 ${formatElapsed(track.elapsedSecs)}`
+      ? t.peerRunning(formatElapsed(track.elapsedSecs))
       : track.status === 'needs_confirm'
-        ? `等待确认 ${formatElapsed(track.elapsedSecs)}`
+        ? t.peerWaiting(formatElapsed(track.elapsedSecs))
         : track.status === 'done'
-          ? '已完成'
-          : '已停止';
+          ? t.peerDone
+          : t.peerStopped;
 
   return (
     <section
-      aria-label={`${track.peerName} 外部协同子轨`}
+      aria-label={t.peerTrackAria(track.peerName)}
       className="sv-steps mt-3"
       data-external="true"
       data-testid="peer-subtrack-card"
@@ -125,46 +129,46 @@ function PeerSubTrackCard({
           {track.peerName}
         </span>
         <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
-          外部协作者{'　'}
+          {t.externalAgent}{'　'}
           {track.handoffSummary}
         </span>
         <span className="sv-step-side">
           <span className="sv-num">{statusText}</span>
           <button type="button" className="sv-link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            {expanded ? '收起' : '展开'}
+            {expanded ? t.collapse : t.expand}
           </button>
         </span>
       </div>
       <div className="sv-step">
-        <span className="sv-step-kind">进度</span>
+        <span className="sv-step-kind">{t.kindProgress}</span>
         <span className="sv-step-body sv-tabular" style={{ color: 'var(--sv-ink-muted)' }}>
           {track.progressText}
         </span>
         <span className="sv-step-side">
           {live && (
             <button type="button" className="sv-link" onClick={() => onAction(track, 'stop')}>
-              停止
+              {t.stop}
             </button>
           )}
         </span>
       </div>
       {track.pendingConfirmLabel && (
         <div className="sv-step">
-          <span className="sv-step-kind">请求</span>
+          <span className="sv-step-kind">{t.kindRequest}</span>
           <span className="sv-step-body">{track.pendingConfirmLabel}</span>
           <span className="sv-step-side">
             <button type="button" className="sv-link" data-strong="true" onClick={() => onAction(track, 'confirm')}>
-              去处理 ↵
+              {t.handle}
             </button>
           </span>
         </div>
       )}
       {expanded && (
         <div className="sv-step">
-          <span className="sv-step-kind">记录</span>
+          <span className="sv-step-kind">{t.kindLog}</span>
           <div className="sv-step-detail" style={{ gridColumn: '2 / -1', paddingBlock: 4 }}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>用量：{formatPeerUsage(track.usage)}</span>
+              <span>{t.usage(formatPeerUsage(track.usage))}</span>
               <span className="sv-mono">{track.handoffDir}</span>
             </div>
             <ul className="m-0 mt-1 p-0 list-none sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
@@ -192,12 +196,13 @@ function ChangeCards({
   onUndoTurn: (entryId: string) => void;
   onNotify: (msg: string) => void;
 }) {
+  const t = useT().turnStream;
   const svChanges = changes.filter((c) => c.source === 'starvessel');
   const externalChanges = changes.filter((c) => c.source !== 'starvessel');
   const [showExternalList, setShowExternalList] = useState(false);
   const fromExec = externalChanges.some((c) => c.source === 'external_exec');
   const fromPeer = externalChanges.some((c) => c.source === 'external_peer');
-  const externalOrigin = fromExec && fromPeer ? 'exec 与外部协作者' : fromPeer ? '外部协作者' : 'exec';
+  const externalOrigin = fromExec && fromPeer ? t.originExecAndPeer : fromPeer ? t.originPeer : 'exec';
 
   return (
     <div className="sv-steps mt-3">
@@ -209,7 +214,7 @@ function ChangeCards({
             <span className="sv-tabular" style={{ color: 'var(--sv-ink-muted)' }}>
               {'　'}+{change.added} −{change.removed}
             </span>
-            {change.reverted && <span style={{ color: 'var(--sv-ink-subtle)' }}>{'　'}已撤回</span>}
+            {change.reverted && <span style={{ color: 'var(--sv-ink-subtle)' }}>{'　'}{t.reverted}</span>}
           </span>
           <span className="sv-step-side">
             {change.diffPreview && (
@@ -218,7 +223,7 @@ function ChangeCards({
               </button>
             )}
             <button type="button" className="sv-link" disabled={change.reverted} onClick={() => onUndoTurn(entryId)}>
-              {change.reverted ? '已撤回' : '撤回'}
+              {change.reverted ? t.reverted : t.undo}
             </button>
           </span>
         </div>
@@ -227,10 +232,10 @@ function ChangeCards({
       {/* Honest external change disclosure — never pretends exec/peer edits are one-click undoable */}
       {externalChanges.length > 0 && (
         <div className="sv-step" data-testid="external-changes-row">
-          <span className="sv-step-kind">外部</span>
+          <span className="sv-step-kind">{t.kindExternal}</span>
           <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
             <span className="sv-mono">{externalChanges.map((c) => c.path).join(', ')}</span>
-            {'　'}由 {externalOrigin} 产生，不可撤回
+            {'　'}{t.externalNote(externalOrigin)}
           </span>
           <span className="sv-step-side">
             <button
@@ -239,12 +244,12 @@ function ChangeCards({
               aria-expanded={showExternalList}
               onClick={() => setShowExternalList((v) => !v)}
             >
-              {showExternalList ? '收起' : '列表'}
+              {showExternalList ? t.collapse : t.list}
             </button>
             <button
               type="button"
               className="sv-link sv-mono"
-              onClick={() => onNotify('请在终端执行 git diff 审阅外部命令改动')}
+              onClick={() => onNotify(t.gitDiffHint)}
             >
               git diff
             </button>
@@ -253,7 +258,7 @@ function ChangeCards({
             <ul className="sv-step-detail m-0 p-0 list-none sv-mono text-[11.5px]">
               {externalChanges.map((c) => (
                 <li key={c.path}>
-                  {c.path}（{c.source === 'external_peer' ? '外部协作者' : 'exec'}）
+                  {t.externalListItem(c.path, c.source === 'external_peer')}
                 </li>
               ))}
             </ul>
@@ -286,6 +291,7 @@ export function TurnStream({
   onNotify,
   onError,
 }: TurnStreamProps) {
+  const t = useT().turnStream;
   const [addingNote, setAddingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [editingNoteIdx, setEditingNoteIdx] = useState<number | null>(null);
@@ -474,7 +480,7 @@ export function TurnStream({
           {/* Session notes line — shown quietly only when notes exist or one is being added */}
           {showNotesBar && (
             <section
-              aria-label="让 AI 记住（仅当前会话生效）"
+              aria-label={t.notesAria}
               data-testid="pinned-notes-bar"
               className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pb-3 mb-4 border-b text-[13px]"
               style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink)' }}
@@ -489,7 +495,7 @@ export function TurnStream({
                 {...barRememberTip.triggerProps}
               >
                 <Pin size={12} aria-hidden="true" style={{ flexShrink: 0 }} />
-                <span>让 AI 记住：</span>
+                <span>{t.notesTitle}</span>
               </button>
               <RememberPrinciplePopover
                 id="sv-remember-bar-tip"
@@ -501,7 +507,7 @@ export function TurnStream({
                 editingNoteIdx === idx ? (
                   <span key={`edit-${idx}`} className="inline-flex items-center">
                     <label htmlFor={`sv-edit-note-${idx}`} className="sv-sr-only">
-                      编辑「让 AI 记住」条目
+                      {t.editNoteLabel}
                     </label>
                     <input
                       id={`sv-edit-note-${idx}`}
@@ -531,7 +537,7 @@ export function TurnStream({
                         setEditingNoteIdx(idx);
                         setEditingNoteText(item);
                       }}
-                      title="点击编辑此条要求"
+                      title={t.editNoteTitle}
                       className="bg-transparent border-0 p-0 text-inherit cursor-pointer"
                       style={{ fontWeight: 600 }}
                     >
@@ -539,7 +545,7 @@ export function TurnStream({
                     </button>
                     <button
                       type="button"
-                      aria-label={`移除要求 ${item}`}
+                      aria-label={t.removeNote(item)}
                       onClick={() => handleRemoveNote(idx)}
                       className="inline-flex items-center justify-center w-5 h-5 bg-transparent border-0 p-0 cursor-pointer"
                       style={{ color: 'var(--sv-ink-subtle)' }}
@@ -552,7 +558,7 @@ export function TurnStream({
               {addingNote ? (
                 <span className="inline-flex items-center gap-3 flex-1 min-w-[260px]">
                   <label htmlFor="sv-new-note" className="sv-sr-only">
-                    新增「让 AI 记住」条目
+                    {t.newNoteLabel}
                   </label>
                   <input
                     id="sv-new-note"
@@ -569,13 +575,13 @@ export function TurnStream({
                         setAddingNote(false);
                       }
                     }}
-                    placeholder="例如：输出保留原有类型签名（仅当前会话生效）"
+                    placeholder={t.notePlaceholder}
                     className="sv-input-line"
                     style={{ blockSize: 24 }}
                     autoFocus
                   />
                   <button type="button" className="sv-link" data-strong="true" onClick={handleAddNote}>
-                    添加
+                    {t.add}
                   </button>
                 </span>
               ) : (
@@ -586,7 +592,7 @@ export function TurnStream({
                   onClick={() => setAddingNote(true)}
                 >
                   <Plus size={12} aria-hidden="true" />
-                  加一条
+                  {t.addNote}
                 </button>
               )}
             </section>
@@ -596,26 +602,26 @@ export function TurnStream({
           {lastUndoReport && (
             <section
               data-testid="undo-report-banner"
-              aria-label="撤回结果明细"
+              aria-label={t.undoReportAria}
               className="sv-card mb-4 pl-4 pr-2 py-2.5 text-[13px] grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-start"
             >
               <div className="flex flex-col gap-1 min-w-0">
-                <span style={{ fontWeight: 600 }}>已撤回（仅还原 .undo 备份）</span>
+                <span style={{ fontWeight: 600 }}>{t.undoReportTitle}</span>
                 <span style={{ color: 'var(--sv-ink-muted)' }}>
-                  已一键撤回（{lastUndoReport.restoredFiles.length} 个文件）{'　'}
+                  {t.restoredFiles(lastUndoReport.restoredFiles.length)}{'　'}
                   <span className="sv-mono text-xs" style={{ color: 'var(--sv-ink)' }}>
-                    {lastUndoReport.restoredFiles.join(', ') || '无'}
+                    {lastUndoReport.restoredFiles.join(', ') || t.none}
                   </span>
                 </span>
                 <span style={{ color: 'var(--sv-ink-muted)' }}>
-                  外部改动保持原样（{lastUndoReport.skippedExternal.length} 项）{'　'}
-                  <span className="sv-mono text-xs">{lastUndoReport.skippedExternal.join(', ') || '无'}</span>
+                  {t.skippedExternal(lastUndoReport.skippedExternal.length)}{'　'}
+                  <span className="sv-mono text-xs">{lastUndoReport.skippedExternal.join(', ') || t.none}</span>
                 </span>
               </div>
               <button
                 type="button"
                 className="sv-btn sv-btn-ghost sv-btn-icon"
-                aria-label="关闭撤回报告"
+                aria-label={t.closeUndoReport}
                 onClick={onDismissUndoReport}
               >
                 <X size={14} aria-hidden="true" />
@@ -644,7 +650,7 @@ export function TurnStream({
                       type="button"
                       className="sv-turn-no"
                       data-selected={isSelected ? 'true' : 'false'}
-                      aria-label={`选择第 ${turnNum} 轮查看上下文`}
+                      aria-label={t.selectTurn(turnNum)}
                     >
                       {turnNum}
                     </button>
@@ -661,10 +667,10 @@ export function TurnStream({
                             e.stopPropagation();
                             onForkFromEntry(entry.id);
                           }}
-                          title="从此处分叉试新思路（对话分叉，磁盘文件保持原样）"
+                          title={t.forkTitle}
                         >
                           <GitBranch size={12} aria-hidden="true" />
-                          分叉
+                          {t.fork}
                         </button>
                       </div>
                     </div>
@@ -679,12 +685,12 @@ export function TurnStream({
                     <div className="sv-steps">
                       <div className="sv-step">
                         <span className="sv-step-kind" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                          {entry.type === 'steer' ? '插话' : '排队'}
+                          {entry.type === 'steer' ? t.kindSteer : t.kindQueued}
                         </span>
                         <span className="sv-step-body">{entry.text}</span>
                         <span className="sv-step-side">
                           <button type="button" className="sv-link" onClick={() => onSaveSteerAsRule(entry.text ?? '')}>
-                            存为规则
+                            {t.saveAsRule}
                           </button>
                         </span>
                       </div>
@@ -707,11 +713,11 @@ export function TurnStream({
                     <div className="min-w-0">
                       <div className="sv-steps">
                         <div className="sv-step">
-                          <span className="sv-step-kind sv-mono">{entry.tool_name ?? '工具'}</span>
+                          <span className="sv-step-kind sv-mono">{entry.tool_name ?? t.toolFallback}</span>
                           <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
                             {failed && (
                               <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                                {entry.interrupted ? '已中断' : entry.uncertain ? '结果不确定' : '未成功'}
+                                {entry.interrupted ? t.interrupted : entry.uncertain ? t.uncertain : t.failed}
                                 {'　'}
                               </span>
                             )}
@@ -728,16 +734,16 @@ export function TurnStream({
                                   const target = resolveBlobPath(sessionJsonlPath, entry.blob!);
                                   void client.host
                                     .revealPath(target)
-                                    .then(() => onNotify(`已定位溢出输出文件：${target}`))
+                                    .then(() => onNotify(t.blobRevealed(target)))
                                     .catch((err: unknown) =>
                                       onError
-                                        ? onError(err, '无法定位溢出输出文件')
-                                        : onNotify('无法定位溢出输出文件'),
+                                        ? onError(err, t.blobRevealFailed)
+                                        : onNotify(t.blobRevealFailed),
                                     );
                                 }}
                               >
                                 <FileText size={11} aria-hidden="true" />
-                                完整输出
+                                {t.fullOutput}
                               </button>
                             )}
                           </span>
@@ -792,9 +798,9 @@ export function TurnStream({
                       <div className="sv-steps mb-3">
                         {entry.thought?.summary && (
                           <div className="sv-step">
-                            <span className="sv-step-kind">思考</span>
+                            <span className="sv-step-kind">{t.kindThinking}</span>
                             <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
-                              摘要 {entry.thought.summary.length} 字
+                              {t.thoughtSummary(entry.thought.summary.length)}
                               {entry.thought.opaque && (
                                 <span className="sv-mono" style={{ color: 'var(--sv-ink-subtle)' }}>
                                   {'　'}
@@ -807,13 +813,13 @@ export function TurnStream({
                                 type="button"
                                 className="sv-link"
                                 aria-expanded={thoughtOpen}
-                                aria-label={thoughtOpen ? '收起思考摘要' : '展开思考摘要'}
+                                aria-label={thoughtOpen ? t.collapseThought : t.expandThought}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setExpandedThoughts((prev) => ({ ...prev, [entry.id]: !thoughtOpen }));
                                 }}
                               >
-                                {thoughtOpen ? '收起' : '展开'}
+                                {thoughtOpen ? t.collapse : t.expand}
                               </button>
                             </span>
                             {thoughtOpen && <div className="sv-step-detail">{entry.thought.summary}</div>}
@@ -869,7 +875,7 @@ export function TurnStream({
                           style={{ backgroundColor: 'var(--sv-ink)' }}
                           aria-hidden="true"
                         />
-                        <span>生成中…</span>
+                        <span>{t.generating}</span>
                       </div>
                     )}
                   </div>
@@ -893,9 +899,9 @@ export function TurnStream({
             onClick={handleJumpToLatest}
           >
             {isRunning && <span className="sv-mark" data-kind="run" aria-hidden="true" />}
-            <span>{isRunning ? '正在生成 · ' : ''}</span>
+            <span>{isRunning ? t.generatingPrefix : ''}</span>
             <ArrowDown size={12} aria-hidden="true" />
-            <span>回到最新</span>
+            <span>{t.backToLatest}</span>
           </button>
         </div>
       )}

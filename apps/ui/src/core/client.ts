@@ -5,6 +5,7 @@
  * - No file under `apps/ui/src/` except `apps/ui/src/core/tauri-bridge.ts` may import `@tauri-apps/*`.
  * - `host.keychain` NEVER exposes `get()`. Plaintext secrets must never enter WebView JS.
  */
+import { getT } from '../i18n';
 import type {
   ConfirmDecision,
   KeychainStatus,
@@ -112,7 +113,7 @@ export interface CoreClient {
 export function assertSafeExternalUrl(rawUrl: string): string {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error(`仅允许打开 http/https 外部链接，已拦截协议: ${parsed.protocol}`);
+    throw new Error(getT().errors.unsafeExternalUrl(parsed.protocol));
   }
   return parsed.toString();
 }

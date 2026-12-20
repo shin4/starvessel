@@ -1,3 +1,4 @@
+import { getT } from '../i18n';
 import type { LoopBeat, SessionEntry, StreamDelta } from './bindings';
 
 export type ClientErrorKind = 'host_mismatch' | 'keychain' | 'offline' | 'busy' | 'invalid' | 'generic';
@@ -9,10 +10,13 @@ export interface DeskError {
 }
 
 /**
- * Classifies real `sv-daemon` / Tauri host error strings into actionable Chinese UI feedback.
+ * Classifies real `sv-daemon` / Tauri host error strings into actionable UI feedback in the active locale.
+ * The daemon reports errors in Chinese, so the matching below stays on the Chinese source strings.
  * Matches `crates/sv-daemon/src/lib.rs` (`DaemonError`) and `apps/desktop-tauri/src-tauri/src/daemon.rs`.
  */
-export function classifyClientError(err: unknown, fallback = '操作未能完成'): DeskError {
+export function classifyClientError(err: unknown, fallbackMessage?: string): DeskError {
+  const t = getT().errors;
+  const fallback = fallbackMessage ?? t.fallback;
   const raw =
     typeof err === 'string'
       ? err
@@ -28,7 +32,7 @@ export function classifyClientError(err: unknown, fallback = '操作未能完成
   if (msg.includes('主机或端口已变化') || lower.includes('host_mismatch') || lower.includes('host mismatch')) {
     return {
       kind: 'host_mismatch',
-      message: '模型服务主机或端口已变化，请重新授权后再发送',
+      message: t.hostMismatch,
     };
   }
 
@@ -40,21 +44,21 @@ export function classifyClientError(err: unknown, fallback = '操作未能完成
   ) {
     return {
       kind: 'keychain',
-      message: '尚未配置当前模型的 BYOK API Key，或系统钥匙串暂不可访问',
+      message: t.keychain,
     };
   }
 
   if (msg.includes('星舟服务未连接') || lower.includes('offline') || lower.includes('broken pipe')) {
     return {
       kind: 'offline',
-      message: '本地星舟守护进程未连接，请稍后重试或重新打开桌面端',
+      message: t.offline,
     };
   }
 
   if (msg.includes('会话仍在运行') || lower.includes('busy')) {
     return {
       kind: 'busy',
-      message: '当前会话仍在执行中，可按 Enter 即时插话或按 Esc Esc 急停',
+      message: t.busy,
     };
   }
 
@@ -325,13 +329,13 @@ export function shouldUnpinAutoFollow(params: {
 }
 
 /**
- * Formats a unix timestamp (seconds) into a quiet compact Chinese/HH:MM timestamp for the session list.
+ * Formats a unix timestamp (seconds) into a quiet compact relative/HH:MM timestamp for the session list.
  */
 export function formatSessionTime(updatedAtSec: number, nowMs: number = Date.now()): string {
   if (!updatedAtSec || updatedAtSec <= 0) return '';
   const diffSec = Math.max(0, Math.floor(nowMs / 1000) - updatedAtSec);
-  if (diffSec < 90) return '刚刚';
-  if (diffSec < 3600) return `${Math.max(1, Math.floor(diffSec / 60))} 分钟前`;
+  if (diffSec < 90) return getT().common.justNow;
+  if (diffSec < 3600) return getT().common.minutesAgo(Math.max(1, Math.floor(diffSec / 60)));
   const d = new Date(updatedAtSec * 1000);
   const now = new Date(nowMs);
   const sameDay =

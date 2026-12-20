@@ -1,11 +1,12 @@
 import type { ConfirmRequest, ContextBucketKey, ContextSnapshot, LoopBeat } from '../core/client';
+import { getT } from '../i18n';
 
 /** Canonical bucket order of the wire prompt: frozen prefix first, conversation last. */
-export const BUCKET_SPEC: { key: ContextBucketKey; num: string; shortLabel: string }[] = [
-  { key: 'system', num: '01', shortLabel: '系统' },
-  { key: 'rules_and_notes', num: '02', shortLabel: '规则与记住' },
-  { key: 'files_and_tools', num: '03', shortLabel: '文件与工具' },
-  { key: 'conversation', num: '04', shortLabel: '对话' },
+export const BUCKET_SPEC: { key: ContextBucketKey; num: string }[] = [
+  { key: 'system', num: '01' },
+  { key: 'rules_and_notes', num: '02' },
+  { key: 'files_and_tools', num: '03' },
+  { key: 'conversation', num: '04' },
 ];
 
 export function formatTokensCompact(tokens: number): string {
@@ -30,11 +31,12 @@ export interface BucketSplit {
  */
 export function splitBucketsByCache(context: ContextSnapshot): BucketSplit[] {
   let remainingCached = Math.max(0, Math.min(context.cachedTokens, context.totalTokens));
+  const labels = getT().common.buckets;
   return BUCKET_SPEC.map((spec) => {
     const tokens = Math.max(0, context.buckets.find((b) => b.key === spec.key)?.tokens ?? 0);
     const cached = Math.min(tokens, remainingCached);
     remainingCached -= cached;
-    return { ...spec, tokens, cached, fresh: tokens - cached };
+    return { ...spec, shortLabel: labels[spec.key], tokens, cached, fresh: tokens - cached };
   });
 }
 
@@ -50,7 +52,7 @@ export function usedPercent(context: ContextSnapshot): number {
 
 export type BeatMark = 'done' | 'run' | 'wait' | 'todo';
 
-/** State of the four loop beats (上下文 / 思考 / 工具 / 答复) for the live turn. */
+/** State of the four loop beats (context / thinking / tool / answer) for the live turn. */
 export function deriveBeatMarks(
   beat: LoopBeat,
   context: ContextSnapshot,
@@ -68,4 +70,7 @@ export function deriveBeatMarks(
   return ['todo', 'todo', 'todo', 'todo'];
 }
 
-export const BEAT_NAMES = ['上下文', '思考', '工具', '答复'] as const;
+/** Names of the four loop beats in the active locale. */
+export function beatNames(): string[] {
+  return getT().common.beats;
+}

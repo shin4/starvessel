@@ -11,6 +11,7 @@ import type {
   SessionSummary,
 } from '../core/client';
 import { computeTurnNumbers, formatTokenDelta, getLatestNotes } from '../core/stream-reducer';
+import { getT, useT } from '../i18n';
 import {
   deriveCrossTurnCacheTrend,
   deriveKineticLoopModel,
@@ -56,12 +57,12 @@ export interface FullscreenLensBodyProps {
   allowedActionsBySlot: Record<RuleSlot, { value: RuleActionKind; label: string }[]>;
 }
 
-const KANBAN_SLOTS: { slot: RuleSlot; code: string; name: string }[] = [
-  { slot: 'before_prompt', code: '01', name: '发给模型前' },
-  { slot: 'before_tool', code: '02', name: '调工具前' },
-  { slot: 'after_tool', code: '03', name: '调工具后' },
-  { slot: 'on_stuck', code: '04', name: '反复卡住时' },
-  { slot: 'before_stop', code: '05', name: '交付收尾前' },
+const KANBAN_SLOTS: { slot: RuleSlot; code: string }[] = [
+  { slot: 'before_prompt', code: '01' },
+  { slot: 'before_tool', code: '02' },
+  { slot: 'after_tool', code: '03' },
+  { slot: 'on_stuck', code: '04' },
+  { slot: 'before_stop', code: '05' },
 ];
 
 const SLOT_SHORT: Record<RuleSlot, string> = {
@@ -72,13 +73,6 @@ const SLOT_SHORT: Record<RuleSlot, string> = {
   before_stop: '05',
 };
 
-const PIP_LABEL: Record<KineticBeatNum, string> = {
-  1: '装填上下文',
-  2: '模型思考',
-  3: '工具与规则',
-  4: '输出答复',
-};
-
 const BUCKET_VIEW: Record<BucketKey, InspectorView> = {
   system: 'notes',
   rules_and_notes: 'notes',
@@ -87,19 +81,20 @@ const BUCKET_VIEW: Record<BucketKey, InspectorView> = {
 };
 
 function ruleActionBadge(kind: RuleActionKind): string {
+  const badge = getT().lens.actionBadge;
   switch (kind) {
     case 'run':
-      return '执行';
+      return badge.run;
     case 'ask':
-      return '确认';
+      return badge.ask;
     case 'skip':
-      return '跳过';
+      return badge.skip;
     case 'allow':
-      return '放行';
+      return badge.allow;
     case 'pause':
-      return '暂停';
+      return badge.pause;
     default:
-      return '提醒';
+      return badge.hint;
   }
 }
 
@@ -181,6 +176,8 @@ export function FullscreenLensBody({
   onSaveRule,
   allowedActionsBySlot,
 }: FullscreenLensBodyProps) {
+  const messages = useT();
+  const t = messages.lens;
   const [selectedBucket, setSelectedBucket] = useState<BucketKey | null>(null);
   const [manualView, setManualView] = useState<InspectorView | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
@@ -210,8 +207,9 @@ export function FullscreenLensBody({
         rules,
         isRunning,
         pendingConfirm,
+        messages,
       }),
-    [beat, context, entries, selectedTurnIndex, session.workspace, rules, isRunning, pendingConfirm],
+    [beat, context, entries, selectedTurnIndex, session.workspace, rules, isRunning, pendingConfirm, messages],
   );
 
   const cacheTrend = useMemo(
@@ -294,10 +292,10 @@ export function FullscreenLensBody({
     if (runHook) {
       chain.push(`${runHook.summary.split(/\s+/).slice(0, 2).join(' ')} ${(runHook.exitCode ?? 0) === 0 ? '✓' : '✗'}`);
     } else if (turnHooks[0]) {
-      chain.push('规则提醒');
+      chain.push(t.ruleReminder);
     }
     return chain.join(' → ');
-  }, [svEdited, turnToolResults, turnHooks]);
+  }, [svEdited, turnToolResults, turnHooks, t]);
 
   // ---------- Left → Right sync ----------
   const beatBucket = (b: KineticBeatNum): BucketKey =>
@@ -376,18 +374,18 @@ export function FullscreenLensBody({
     if (!creatingSlot) return;
     const name = ruleName.trim();
     if (!name) {
-      setRuleError('请填写规则名称');
+      setRuleError(t.ruleNameRequired);
       return;
     }
     let argv: string[] | undefined;
     if (ruleAction === 'run') {
       const raw = ruleArgvText.trim();
       if (!raw) {
-        setRuleError('确定性 run 规则必须提供静态 argv 参数数组');
+        setRuleError(t.ruleArgvRequired);
         return;
       }
       if (/[|&;`$()<>]/.test(raw)) {
-        setRuleError('安全红线：禁止 Shell 拼接符（| && ; $()），请仅填静态命令参数');
+        setRuleError(t.ruleShellForbidden);
         return;
       }
       argv = raw.split(/\s+/).filter(Boolean);
@@ -399,7 +397,7 @@ export function FullscreenLensBody({
       scope: 'global',
       enabled: true,
       actionKind: ruleAction,
-      description: ruleDesc.trim() || (argv ? `静态执行 ${argv.join(' ')}` : name),
+      description: ruleDesc.trim() || (argv ? t.staticRun(argv.join(' ')) : name),
       argv,
       timeoutSecs: ruleAction === 'run' ? 30 : undefined,
       maxTriggersPerRun: ruleAction === 'run' ? 2 : undefined,
@@ -416,40 +414,40 @@ export function FullscreenLensBody({
 
     const cells: Record<KineticBeatNum, { name: string; value: string; tag: string }> = {
       1: {
-        name: '上下文',
+        name: messages.common.beats[0],
         value: formatTokensCompact(context.totalTokens),
         tag:
           context.totalTokens === 0
-            ? '待发送'
+            ? t.pendingSend
             : model.cachePct > 0
-              ? `装配 4 桶 · ${model.cachePct}% 复用缓存`
-              : '装配 4 桶 · 首轮建缓存',
+              ? t.assembledReused(model.cachePct)
+              : t.assembledFirstTurn,
       },
       2: {
-        name: '思考',
-        value: isRunning && beat.stage === 'reason' ? '…' : thinkElapsed ?? (latestThought ? '已推理' : '–'),
-        tag: latestThought?.summary ? `摘要 ${latestThought.summary.length} 字` : '直接答复',
+        name: messages.common.beats[1],
+        value: isRunning && beat.stage === 'reason' ? '…' : thinkElapsed ?? (latestThought ? t.reasoned : '–'),
+        tag: latestThought?.summary ? t.thoughtSummary(latestThought.summary.length) : t.directAnswer,
       },
       3: {
-        name: '工具',
-        value: pendingConfirm ? '待确认' : model.hasTools ? `${model.toolActivityCount} 步` : '直通',
+        name: messages.common.beats[2],
+        value: pendingConfirm ? t.waitingValue : model.hasTools ? t.steps(model.toolActivityCount) : t.passThrough,
         tag: pendingConfirm
           ? `${pendingConfirm.toolName} · ${pendingConfirm.commandOrPath}`
           : model.hasTools
             ? toolChain || toolTags.join(' · ')
-            : '未调用',
+            : t.notCalled,
       },
       4: {
-        name: '答复',
+        name: messages.common.beats[3],
         value: model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '–',
-        tag: pendingConfirm ? '待收口' : isRunning ? '输出中' : firstAssistant?.text ? '已写入 .jsonl' : '–',
+        tag: pendingConfirm ? t.answerPending : isRunning ? t.answerStreaming : firstAssistant?.text ? t.answerWritten : '–',
       },
     };
 
     const views: { id: InspectorView; label: string; count: number | null }[] = [
-      { id: 'exec', label: '执行', count: execCount },
-      { id: 'files', label: '文件', count: contextFiles.length },
-      { id: 'notes', label: '记住', count: notesInsight.length },
+      { id: 'exec', label: t.viewExec, count: execCount },
+      { id: 'files', label: t.viewFiles, count: contextFiles.length },
+      { id: 'notes', label: t.viewNotes, count: notesInsight.length },
       { id: 'jsonl', label: 'JSONL', count: null },
     ];
 
@@ -466,15 +464,15 @@ export function FullscreenLensBody({
 
     return (
       <div className="sv-fs-body flex-1 min-h-0" data-testid="fs-context-observatory">
-        <section className="sv-fs-stage sv-scroll border-r" style={{ borderColor: 'var(--sv-border)' }} aria-label="循环与上下文">
-          {/* The loop: four beats on one track. Static until 演示 is pressed. */}
+        <section className="sv-fs-stage sv-scroll border-r" style={{ borderColor: 'var(--sv-border)' }} aria-label={t.stageAria}>
+          {/* The loop: four beats on one track. Static until the demo button is pressed. */}
           <div data-testid="loop-kinetic-stage" data-active-beat={activeBeat ?? 'settled'}>
             <div className="sv-label flex items-center justify-between pb-4">
-              <span>循环 · {turnLabel}</span>
-              {turnElapsed && <span style={{ letterSpacing: 0 }}>已用 {turnElapsed}</span>}
+              <span>{t.loopOf(turnLabel)}</span>
+              {turnElapsed && <span style={{ letterSpacing: 0 }}>{t.elapsed(turnElapsed)}</span>}
             </div>
 
-            <div className="sv-track" data-testid="fs-pips" role="group" aria-label="四拍进度">
+            <div className="sv-track" data-testid="fs-pips" role="group" aria-label={t.pipsAria}>
               {model.nodes.map((node) => {
                 const state =
                   activeBeat === node.beat
@@ -494,7 +492,7 @@ export function FullscreenLensBody({
                     data-state={state}
                     data-wait={isWait ? 'true' : 'false'}
                     data-playing={isPlaying && state === 'active' ? 'true' : 'false'}
-                    aria-label={`第 ${node.beat} 拍 · ${PIP_LABEL[node.beat]}（点击定格）`}
+                    aria-label={t.pipAria(node.beat, t.pip[node.beat])}
                     onClick={() => handleSelectStageBeat(node.beat)}
                     className="sv-track-cell"
                   >
@@ -513,12 +511,12 @@ export function FullscreenLensBody({
               <>
                 <div className="sv-track-return" aria-hidden="true" />
                 <p className="m-0 pt-2 text-[12.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                  回流：工具结果写回「文件与工具」桶，再回到 01 进入下一拍
+                  {t.returnFlow}
                 </p>
               </>
             ) : (
               <p className="m-0 pt-3 text-[12.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                {context.totalTokens > 0 ? '本轮未调用工具，直接从 02 思考走到 04 答复' : '等待首轮发送'}
+                {context.totalTokens > 0 ? t.noToolsThisTurn : t.awaitingFirstSend}
               </p>
             )}
           </div>
@@ -526,15 +524,15 @@ export function FullscreenLensBody({
           {/* The context window: one ruler against the limit, one tape for what was reused vs computed */}
           <div className="pt-12">
             <div className="flex items-center justify-between gap-4">
-              <span className="sv-label">上下文窗口</span>
+              <span className="sv-label">{t.contextWindow}</span>
               <div className="flex items-center gap-[18px] text-[12.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
                 <span className="inline-flex items-center gap-1.5" data-testid="lens-cache-chip">
                   <span className="sv-swatch sv-hatch" aria-hidden="true" />
-                  {model.cachePct > 0 ? `${model.cachePct}% 缓存复用` : '首轮建缓存'}
+                  {model.cachePct > 0 ? t.cacheReused(model.cachePct) : t.firstTurnCache}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="sv-swatch" data-kind="new" aria-hidden="true" />
-                  新算 <span className="sv-num">{model.newPct}%</span>
+                  {t.fresh} <span className="sv-num">{model.newPct}%</span>
                 </span>
                 {context.totalTokens > 0 && (
                   <>
@@ -546,7 +544,7 @@ export function FullscreenLensBody({
                       {...tapeTip.triggerProps}
                     >
                       <Pin size={11} aria-hidden="true" />
-                      尾插 0 击穿
+                      {t.tailPin}
                     </button>
                     <RememberPrinciplePopover
                       id="sv-remember-fs-tip"
@@ -568,16 +566,16 @@ export function FullscreenLensBody({
               </div>
               <div className="flex items-end gap-6">
                 <span className="sv-num text-[13px] pb-0.5" style={{ color: 'var(--sv-ink-muted)' }}>
-                  本轮 {model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '+0'}
+                  {t.thisTurn(model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '+0')}
                 </span>
-                <div className="sv-trend" data-testid="cross-turn-cache-trend" aria-label="跨轮缓存命中趋势">
+                <div className="sv-trend" data-testid="cross-turn-cache-trend" aria-label={t.trendAria}>
                   {cacheTrend.map((pt) => (
                     <button
                       key={pt.turnIndex}
                       type="button"
                       onClick={() => onSelectTurn(pt.turnIndex)}
-                      title={`${pt.label} · 缓存命中 ${pt.cachePct}%`}
-                      aria-label={`${pt.label} 缓存命中 ${pt.cachePct}%`}
+                      title={t.trendPointTitle(pt.label, pt.cachePct)}
+                      aria-label={t.trendPointAria(pt.label, pt.cachePct)}
                       data-current={pt.isCurrent ? 'true' : 'false'}
                       style={{ blockSize: `${Math.max(3, Math.round((pt.cachePct / 100) * 28))}px` }}
                     />
@@ -607,7 +605,7 @@ export function FullscreenLensBody({
               data-beat={activeBeat ?? 'settled'}
               className="sv-tape sv-tape-lg mt-3"
               role="img"
-              aria-label={`缓存复用 ${model.cachePct}%，本轮新算 ${model.newPct}%`}
+              aria-label={t.tapeAria(model.cachePct, model.newPct)}
             >
               {cachedPct > 0 && <div data-testid="tape-cached-seg" className="sv-hatch" style={{ width: `${cachedPct}%` }} />}
               {newPct > 0 && <div data-testid="tape-new-seg" data-kind="new" style={{ width: `${newPct}%` }} />}
@@ -626,11 +624,11 @@ export function FullscreenLensBody({
 
             <div className="sv-table mt-7" data-testid="fs-bucket-grid">
               <div className="sv-table-head">
-                <span>桶</span>
-                <span>名称</span>
-                <span>里面有什么</span>
+                <span>{t.colBucket}</span>
+                <span>{t.colName}</span>
+                <span>{t.colContents}</span>
                 <span className="text-right">tokens</span>
-                <span className="text-right">占比</span>
+                <span className="text-right">{t.colShare}</span>
               </div>
               {bucketRows.map((row) => {
                 const tokens = Math.max(0, row.bucket?.tokens ?? 0);
@@ -648,9 +646,9 @@ export function FullscreenLensBody({
                     <span className="sv-num" style={{ color: 'var(--sv-ink-subtle)' }}>
                       {row.num}
                     </span>
-                    <span style={{ fontWeight: 600 }}>{row.shortLabel}</span>
+                    <span style={{ fontWeight: 600 }}>{messages.common.buckets[row.key]}</span>
                     <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                      {preview.length > 0 ? preview.slice(0, 2).join(' · ') : tokens > 0 ? '—' : '空'}
+                      {preview.length > 0 ? preview.slice(0, 2).join(' · ') : tokens > 0 ? '—' : t.bucketEmpty}
                     </span>
                     <span className="sv-num text-right" style={{ fontWeight: 600 }}>
                       {formatTokensCompact(tokens)}
@@ -666,9 +664,9 @@ export function FullscreenLensBody({
         </section>
 
         {/* 36% inspector — strictly one view at a time */}
-        <aside data-testid="fs-live-inspector" data-view={view} aria-label="检视器" className="flex flex-col min-h-0">
+        <aside data-testid="fs-live-inspector" data-view={view} aria-label={t.inspectorAria} className="flex flex-col min-h-0">
           <div className="px-10 pt-7 flex items-end justify-between gap-3">
-            <div role="tablist" aria-label="检视内容" className="flex items-center gap-5" onKeyDown={handleTabListKeyDown}>
+            <div role="tablist" aria-label={t.inspectorTabsAria} className="flex items-center gap-5" onKeyDown={handleTabListKeyDown}>
               {views.map((v) => (
                 <button
                   key={v.id}
@@ -688,7 +686,7 @@ export function FullscreenLensBody({
               ))}
             </div>
             <span className="sv-label shrink-0 pb-2" style={{ letterSpacing: 0 }}>
-              {synced ? `联动 ${turnLabel}` : '手动'}
+              {synced ? t.synced(turnLabel) : t.manual}
             </span>
           </div>
 
@@ -702,7 +700,7 @@ export function FullscreenLensBody({
           >
             {view === 'exec' && (
               <div className="sv-rows sv-rows-top">
-                {execCount === 0 && <p className="sv-empty">本轮未调用工具</p>}
+                {execCount === 0 && <p className="sv-empty">{t.noToolsCalled}</p>}
 
                 {pendingConfirm && (
                   <div className="sv-fact">
@@ -714,7 +712,7 @@ export function FullscreenLensBody({
                       </span>
                       <span className="sv-wait shrink-0">
                         <span className="sv-mark" data-kind="wait" aria-hidden="true" />
-                        待确认
+                        {t.waitingBadge}
                       </span>
                     </div>
                     <p className="sv-fact-note">{pendingConfirm.reason || pendingConfirm.title}</p>
@@ -733,7 +731,7 @@ export function FullscreenLensBody({
                         +{change.added} −{change.removed}
                       </span>
                     </div>
-                    <p className="sv-fact-note">已过路径安检 · {change.reverted ? '已撤回' : '可撤回 .undo'}</p>
+                    <p className="sv-fact-note">{t.pathChecked} · {change.reverted ? t.reverted : t.undoable}</p>
                     {change.diffPreview && (
                       <pre className="sv-diff">
                         {diffContentLines(change.diffPreview)
@@ -753,7 +751,7 @@ export function FullscreenLensBody({
                       <div className="sv-fact-head">
                         <span className="sv-mono truncate">{tr.tool_name ?? 'tool'}</span>
                         <span className="sv-num shrink-0" style={{ color: 'var(--sv-ink-muted)', fontWeight: failed ? 600 : 400 }}>
-                          {tr.interrupted ? '中断' : tr.uncertain ? '不确定' : failed ? '失败' : '通过'}
+                          {tr.interrupted ? t.toolInterrupted : tr.uncertain ? t.toolUncertain : failed ? t.toolFailed : t.toolPassed}
                           {tr.duration_ms !== undefined ? ` · ${tr.duration_ms}ms` : ''}
                         </span>
                       </div>
@@ -773,11 +771,18 @@ export function FullscreenLensBody({
                     <p className="sv-fact-note">
                       {hook.kind === 'run' ? (
                         <>
-                          规则 · 执行　<span className="sv-mono">{hook.summary}</span>　exit {hook.exitCode ?? 0}
+                          {t.hookRun}
+                          {'　'}
+                          <span className="sv-mono">{hook.summary}</span>
+                          {'　'}exit {hook.exitCode ?? 0}
                           {hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''}
                         </>
                       ) : (
-                        <>规则 · 提醒　{hook.summary !== hook.ruleName ? hook.summary : ''}</>
+                        <>
+                          {t.hookHint}
+                          {'　'}
+                          {hook.summary !== hook.ruleName ? hook.summary : ''}
+                        </>
                       )}
                     </p>
                   </div>
@@ -788,7 +793,7 @@ export function FullscreenLensBody({
             {view === 'files' && (
               <div className="sv-rows sv-rows-top">
                 {contextFiles.length === 0 ? (
-                  <p className="sv-empty">上下文中暂无文件</p>
+                  <p className="sv-empty">{t.noFiles}</p>
                 ) : (
                   contextFiles.map((f) => (
                     <div key={f.line} data-testid="fs-file-row" className="sv-fact">
@@ -805,11 +810,11 @@ export function FullscreenLensBody({
                               type="button"
                               className="sv-link"
                               style={{ fontWeight: 400 }}
-                              aria-label={`在文件管理器定位 ${f.path}`}
-                              title={`定位 ${f.path}`}
+                              aria-label={t.revealAria(f.path)}
+                              title={t.revealTitle(f.path)}
                               onClick={() => onRevealPath(`${session.workspace}/${f.path}`)}
                             >
-                              定位 ↗
+                              {t.reveal}
                             </button>
                           )}
                         </span>
@@ -825,17 +830,17 @@ export function FullscreenLensBody({
               <>
                 <section>
                   <div className="sv-label flex items-center justify-between gap-2 pt-5 pb-2">
-                    <span>让 AI 记住 · {notesInsight.length}</span>
+                    <span>{t.notesHeading(notesInsight.length)}</span>
                     <span className="inline-flex items-center gap-3" style={{ letterSpacing: 0 }}>
-                      <span>0 缓存击穿</span>
+                      <span>{t.zeroBusts}</span>
                       <button
                         type="button"
-                        aria-label="让 AI 记住 · 原理与实现"
+                        aria-label={messages.remember.title}
                         aria-describedby="sv-remember-fsnotes-tip"
                         className="sv-remember-fsnotes-trigger sv-link"
                         {...notesTip.triggerProps}
                       >
-                        原理
+                        {t.principle}
                       </button>
                       <RememberPrinciplePopover
                         id="sv-remember-fsnotes-tip"
@@ -853,13 +858,13 @@ export function FullscreenLensBody({
                           <span className="truncate">{item.text}</span>
                           <span className="inline-flex items-center gap-3 shrink-0" style={{ fontWeight: 400 }}>
                             <span className="text-[11.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                              {item.placement === 'prefix' ? '第 1 轮冻结前缀' : '尾部锚定追加'}
+                              {item.placement === 'prefix' ? t.placementPrefix : t.placementTail}
                             </span>
                             {onUpdateNotes && (
                               <button
                                 type="button"
                                 className="sv-link inline-flex"
-                                aria-label={`移除记住 ${item.text}`}
+                                aria-label={t.removeNote(item.text)}
                                 onClick={() => onUpdateNotes(latestNoteTexts.filter((_, idx) => idx !== i))}
                               >
                                 <X size={12} aria-hidden="true" />
@@ -874,7 +879,7 @@ export function FullscreenLensBody({
                   {onUpdateNotes && (
                     <div className="flex items-center gap-3 pt-1">
                       <label htmlFor="sv-fs-note-input" className="sv-sr-only">
-                        新增让 AI 记住
+                        {t.addNoteLabel}
                       </label>
                       <input
                         id="sv-fs-note-input"
@@ -883,11 +888,11 @@ export function FullscreenLensBody({
                         value={noteDraft}
                         onChange={(e) => setNoteDraft(e.target.value)}
                         onKeyDown={handleNoteKeyDown}
-                        placeholder="新增一条…"
+                        placeholder={t.addNotePlaceholder}
                         className="sv-input-line"
                       />
                       <button type="button" className="sv-link text-[13px]" data-strong="true" disabled={!noteDraft.trim()} onClick={handleAddNote}>
-                        添加
+                        {t.addNote}
                       </button>
                     </div>
                   )}
@@ -895,7 +900,7 @@ export function FullscreenLensBody({
 
                 {enabledRules.length > 0 && (
                   <section>
-                    <div className="sv-label pt-7 pb-2">规则 · {enabledRules.length}</div>
+                    <div className="sv-label pt-7 pb-2">{t.rulesHeading(enabledRules.length)}</div>
                     <div className="sv-rows">
                       {enabledRules.map((r) => (
                         <div key={r.id} className="sv-fact">
@@ -913,7 +918,7 @@ export function FullscreenLensBody({
 
                 {systemBucket && systemBucket.preview.length > 0 && (
                   <section>
-                    <div className="sv-label pt-7 pb-2">固定前缀 · {formatTokensCompact(systemBucket.tokens)}</div>
+                    <div className="sv-label pt-7 pb-2">{t.fixedPrefix(formatTokensCompact(systemBucket.tokens))}</div>
                     <ul className="m-0 p-0 list-none text-[12.5px] leading-[1.7]" style={{ color: 'var(--sv-ink-muted)' }}>
                       {systemBucket.preview.map((line, i) => (
                         <li key={i} className="truncate">
@@ -946,10 +951,10 @@ export function FullscreenLensBody({
                   </div>
                 )}
 
-                <div className="sv-label pt-6 pb-2">本轮落盘</div>
+                <div className="sv-label pt-6 pb-2">{t.writtenThisTurn}</div>
                 <div className="sv-jsonl" data-testid="fs-jsonl-tail">
                   {jsonlTail.length === 0 ? (
-                    <span style={{ color: 'var(--sv-ink-subtle)' }}>等待首轮写入</span>
+                    <span style={{ color: 'var(--sv-ink-subtle)' }}>{t.awaitingFirstWrite}</span>
                   ) : (
                     jsonlTail.map((e) => (
                       <div key={e.id}>
@@ -978,7 +983,7 @@ export function FullscreenLensBody({
               {session.model}
             </span>
             <button type="button" data-testid="fs-open-jsonl-btn" className="sv-link shrink-0" data-strong="true" onClick={onRevealJsonl}>
-              打开 .jsonl ↗
+              {t.openJsonl}
             </button>
           </div>
         </aside>
@@ -998,14 +1003,14 @@ export function FullscreenLensBody({
       <div className="sv-fs-body flex-1 min-h-0" data-testid="fs-branches-split">
         <section className="sv-fs-stage sv-scroll border-r" style={{ borderColor: 'var(--sv-border)' }}>
           <div className="flex items-center justify-between gap-2 pb-3">
-            <span className="sv-label">因果树 · {branchNodes.length}</span>
+            <span className="sv-label">{t.causalTree(branchNodes.length)}</span>
             <button type="button" data-testid="lens-fork-btn" className="sv-btn sv-btn-line" onClick={onForkCurrent}>
               <GitBranch size={12} aria-hidden="true" />
-              从当前轮分叉
+              {t.forkCurrent}
             </button>
           </div>
 
-          <ol className="sv-rows m-0 p-0 list-none" aria-label="因果分叉树节点">
+          <ol className="sv-rows m-0 p-0 list-none" aria-label={t.treeAria}>
             {branchNodes.map(({ entry, turnNumber, depth, isForkChild }) => {
               const active = selectedBranch?.entry.id === entry.id;
               return (
@@ -1020,10 +1025,10 @@ export function FullscreenLensBody({
                     <span className="sv-mark" data-kind="ink" style={{ visibility: active ? 'visible' : 'hidden' }} aria-hidden="true" />
                     <span className="sv-num" style={{ paddingInlineStart: depth > 0 ? 20 : 0, fontWeight: active ? 600 : 400 }}>
                       {isForkChild ? '⑂ ' : ''}
-                      {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : '分叉点'}
+                      {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : t.forkPointShort}
                     </span>
                     <span className="truncate" style={{ color: active ? 'var(--sv-ink)' : 'var(--sv-ink-muted)', fontWeight: active ? 600 : 400 }}>
-                      {entry.text ?? entry.branch_label ?? '会话分叉节点'}
+                      {entry.text ?? entry.branch_label ?? t.forkNode}
                     </span>
                     <span className="text-xs text-right truncate" style={{ color: 'var(--sv-ink-muted)' }}>
                       {entry.branch_label ?? ''}
@@ -1034,7 +1039,7 @@ export function FullscreenLensBody({
             })}
           </ol>
           <p className="m-0 pt-4 text-[12.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-            分叉只复制对话，磁盘文件保持原样。
+            {t.forkNote}
           </p>
         </section>
 
@@ -1043,22 +1048,22 @@ export function FullscreenLensBody({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--sv-ink)' }}>
                 <span className="sv-num text-[13px]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                  {selectedBranch.turnNumber > 0 ? `T${String(selectedBranch.turnNumber).padStart(2, '0')}` : '分叉点'}
+                  {selectedBranch.turnNumber > 0 ? `T${String(selectedBranch.turnNumber).padStart(2, '0')}` : t.forkPoint}
                   <span style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}> · {selectedBranch.entry.id}</span>
                 </span>
                 <div className="flex items-center gap-2">
                   <button type="button" className="sv-btn sv-btn-ghost" onClick={() => onForkFromEntry(selectedBranch.entry.id)}>
                     <GitBranch size={12} aria-hidden="true" />
-                    从此处分叉
+                    {t.forkHere}
                   </button>
                   <button type="button" className="sv-btn sv-btn-ink" onClick={() => onJumpToEntry(selectedBranch.entry)}>
-                    跳转
+                    {t.jump}
                   </button>
                 </div>
               </div>
 
               <p className="m-0 pt-4 text-[17px] leading-[1.5]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                {selectedBranch.entry.text ?? selectedBranch.entry.branch_label ?? '分叉起点'}
+                {selectedBranch.entry.text ?? selectedBranch.entry.branch_label ?? t.forkOrigin}
               </p>
 
               <div className="sv-rows mt-5">
@@ -1068,14 +1073,14 @@ export function FullscreenLensBody({
                       {rep.id}
                     </span>
                     <p className="sv-fact-note whitespace-pre-wrap" style={{ lineHeight: 1.65 }}>
-                      {rep.text?.slice(0, 420) ?? '（无正文）'}
+                      {rep.text?.slice(0, 420) ?? t.noText}
                     </p>
                   </div>
                 ))}
               </div>
             </>
           ) : (
-            <p className="sv-empty">暂无分支</p>
+            <p className="sv-empty">{t.noBranches}</p>
           )}
         </aside>
       </div>
@@ -1087,13 +1092,14 @@ export function FullscreenLensBody({
     <div data-testid="fs-rules-kanban" className="sv-scroll flex-1 min-h-0 px-12 py-8">
       <div className="max-w-[1100px] mx-auto">
         <div className="flex items-baseline justify-between gap-2 pb-4">
-          <span className="sv-label">规则 · 5 个挂点</span>
+          <span className="sv-label">{t.slotsHeading}</span>
           <span className="sv-label" style={{ letterSpacing: 0 }}>
-            run 只接受静态 argv · 30s 超时 · 每轮最多触发 2 次
+            {t.runConstraints}
           </span>
         </div>
 
-        {KANBAN_SLOTS.map(({ slot, code, name }) => {
+        {KANBAN_SLOTS.map(({ slot, code }) => {
+          const name = t.slots[slot];
           const slotRules = rules.filter((r) => r.slot === slot);
           return (
             <section key={slot} data-testid={`kanban-slot-${slot}`} className="sv-slot" aria-label={`${code} ${name}`}>
@@ -1114,7 +1120,7 @@ export function FullscreenLensBody({
                   className="sv-link inline-flex items-center gap-1 text-[13px]"
                 >
                   <Plus size={12} aria-hidden="true" />
-                  新增
+                  {t.addRule}
                 </button>
               </div>
 
@@ -1122,7 +1128,7 @@ export function FullscreenLensBody({
                 <form onSubmit={handleSubmitKanbanRule} data-testid="create-rule-form" className="sv-slot-form">
                   <div className="grid grid-cols-1 md:grid-cols-[1fr_220px_1.2fr] gap-x-6 gap-y-2">
                     <div className="sv-form">
-                      <label htmlFor="sv-kb-name">名称</label>
+                      <label htmlFor="sv-kb-name">{t.fieldName}</label>
                       <input
                         id="sv-kb-name"
                         data-testid="rule-name-input"
@@ -1134,7 +1140,7 @@ export function FullscreenLensBody({
                       />
                     </div>
                     <div className="sv-form">
-                      <label htmlFor="sv-kb-action">动作</label>
+                      <label htmlFor="sv-kb-action">{t.fieldAction}</label>
                       <select
                         id="sv-kb-action"
                         data-testid="rule-action-select"
@@ -1150,7 +1156,7 @@ export function FullscreenLensBody({
                       </select>
                     </div>
                     <div className="sv-form">
-                      <label htmlFor="sv-kb-payload">{ruleAction === 'run' ? '静态 argv' : '内容'}</label>
+                      <label htmlFor="sv-kb-payload">{ruleAction === 'run' ? t.fieldArgv : t.fieldContent}</label>
                       <input
                         id="sv-kb-payload"
                         data-testid={ruleAction === 'run' ? 'rule-argv-input' : 'rule-desc-input'}
@@ -1171,17 +1177,17 @@ export function FullscreenLensBody({
 
                   <div className="flex justify-end gap-2 pt-3">
                     <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setCreatingSlot(null)}>
-                      取消
+                      {t.cancel}
                     </button>
                     <button type="submit" data-testid="save-rule-submit" className="sv-btn sv-btn-ink">
-                      保存
+                      {t.save}
                     </button>
                   </div>
                 </form>
               )}
 
               {slotRules.length === 0 && creatingSlot !== slot ? (
-                <p className="sv-slot-empty">这个挂点还没有规则</p>
+                <p className="sv-slot-empty">{t.slotEmpty}</p>
               ) : (
                 slotRules.map((rule) => (
                   <div key={rule.id} className="sv-slot-row" data-enabled={rule.enabled ? 'true' : 'false'}>
@@ -1195,11 +1201,11 @@ export function FullscreenLensBody({
                       {rule.argv ? <span className="sv-mono">{rule.argv.join(' ')}</span> : rule.description}
                     </span>
                     <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-                      {rule.scope === 'global' ? '全局' : '项目 · 哈希确认'}
+                      {rule.scope === 'global' ? t.scopeGlobal : t.scopeProject}
                     </span>
                     <label className="inline-flex items-center justify-end gap-1.5 cursor-pointer text-xs">
                       <input type="checkbox" checked={rule.enabled} onChange={() => onSaveRule({ ...rule, enabled: !rule.enabled })} />
-                      <span style={{ color: 'var(--sv-ink-muted)' }}>{rule.enabled ? '启用' : '停用'}</span>
+                      <span style={{ color: 'var(--sv-ink-muted)' }}>{rule.enabled ? t.ruleEnabled : t.ruleDisabled}</span>
                     </label>
                   </div>
                 ))

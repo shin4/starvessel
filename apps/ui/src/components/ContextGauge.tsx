@@ -1,6 +1,7 @@
 import type { ConfirmRequest, ContextSnapshot, LoopBeat } from '../core/client';
+import { useT } from '../i18n';
 import {
-  BEAT_NAMES,
+  beatNames,
   deriveBeatMarks,
   formatTokensCompact,
   rulerScaleMarks,
@@ -22,6 +23,7 @@ export interface ContextGaugeProps {
  * bucket sizes and the live loop beat. Static; ⌘. or a click opens the Lens.
  */
 export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenLens }: ContextGaugeProps) {
+  const t = useT().gauge;
   const limit = Math.max(1, context.limitTokens);
   const buckets = splitBucketsByCache(context);
   const marks = rulerScaleMarks(limit);
@@ -33,17 +35,17 @@ export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenL
   const hasLoop = context.totalTokens > 0 || isRunning || Boolean(pendingConfirm);
 
   return (
-    <aside className="sv-gauge" aria-label="明窗刻度" data-testid="context-gauge">
+    <aside className="sv-gauge" aria-label={t.aria} data-testid="context-gauge">
       <button
         type="button"
         data-testid="toggle-luminous-lens"
         className="sv-gauge-head"
         aria-expanded={false}
-        aria-label="展开明窗 (⌘.)"
-        title="展开明窗 (⌘.)"
+        aria-label={t.openLens}
+        title={t.openLens}
         onClick={onOpenLens}
       >
-        <span>明窗</span>
+        <span>{t.lens}</span>
         <span className="sv-label" style={{ letterSpacing: 0 }}>
           ⌘.
         </span>
@@ -57,9 +59,7 @@ export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenL
       <div
         className="sv-ruler-v"
         role="img"
-        aria-label={`上下文窗口刻度：已用 ${formatTokensCompact(context.totalTokens)}，上限 ${formatTokensCompact(limit)}${
-          cachePct > 0 ? `，其中 ${cachePct}% 复用缓存` : ''
-        }`}
+        aria-label={t.rulerAria(formatTokensCompact(context.totalTokens), formatTokensCompact(limit), cachePct)}
       >
         <div className="sv-ruler-scale">
           {marks.slice(0, 4).map((m) => (
@@ -91,7 +91,7 @@ export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenL
                 paddingBlockStart: 3,
               }}
             >
-              复用
+              {t.reused}
               <br />
               <span className="sv-num" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
                 {cachePct}%
@@ -109,7 +109,7 @@ export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenL
                 paddingBlockStart: 1,
               }}
             >
-              新算
+              {t.fresh}
             </span>
           )}
         </div>
@@ -129,17 +129,17 @@ export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenL
 
       <div className="mt-auto pt-4">
         <div className="sv-label pb-2">
-          {hasLoop ? `T${String(Math.max(1, beat.turnIndex)).padStart(2, '0')} 循环` : '循环'}
+          {hasLoop ? t.loopOfTurn(`T${String(Math.max(1, beat.turnIndex)).padStart(2, '0')}`) : t.loop}
         </div>
         {hasLoop ? (
           <ul className="sv-beat-list">
-            {BEAT_NAMES.map((name, i) => {
+            {beatNames().map((name, i) => {
               const state = beatMarks[i];
               return (
                 <li key={name} data-state={state}>
                   <span className="sv-mark" data-kind={state === 'done' ? 'ink' : state} aria-hidden="true" />
                   {name}
-                  {state === 'wait' ? ' · 待确认' : state === 'run' ? ' · 运行中' : ''}
+                  {state === 'wait' ? ` · ${t.waiting}` : state === 'run' ? ` · ${t.running}` : ''}
                 </li>
               );
             })}
@@ -148,7 +148,7 @@ export function ContextGauge({ context, beat, isRunning, pendingConfirm, onOpenL
           <ul className="sv-beat-list">
             <li>
               <span className="sv-mark" data-kind="todo" aria-hidden="true" />
-              就绪
+              {t.ready}
             </li>
           </ul>
         )}

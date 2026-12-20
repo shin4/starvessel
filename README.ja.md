@@ -33,7 +33,7 @@
 <br>
 
 > [!NOTE]
-> StarVessel の UI は中国語ファーストのため、以下のスクリーンショットは中国語 UI のものです。UI 上のラベルは原文のまま引用し、初出時に日本語の説明を添えています。
+> UI は中国語と英語に対応しています。中国語のシステムでは中国語、それ以外のシステム言語では英語で表示され、設定でどちらかに固定することもできます（日本語 UI はまだありません）。以下のスクリーンショットは中国語 UI とそのデモ内容です。本文中の UI ラベルは英語 UI の表記で示しています。ローカルデーモンが出すエラーとルールの注意喚起は、現時点では中国語のままです。
 
 ## ターンをひとつ追ってみる
 
@@ -53,7 +53,7 @@
   <img src="docs/assets/context-light.png" width="832" alt="コンテキスト定規と 4 バケット表：24.6k / 128k、キャッシュ再利用 78%、末尾挿入によるキャッシュ破壊 0">
 </picture>
 
-システムプロンプトに一時的な指示をつい書き足してしまい、プレフィックスの KV キャッシュを丸ごと無効にしてしまう人は少なくありません。遅くなり、コストも上がります。StarVessel のシステムプレフィックスは最初のターン以降、永久に凍結されます。セッション途中に **让 AI 记住**（「AI に覚えさせる」）で追加した取り決めはメッセージの末尾にアンカーされ、計算済みのキャッシュは **1 バイトも壊れません**。
+システムプロンプトに一時的な指示をつい書き足してしまい、プレフィックスの KV キャッシュを丸ごと無効にしてしまう人は少なくありません。遅くなり、コストも上がります。StarVessel のシステムプレフィックスは最初のターン以降、永久に凍結されます。セッション途中に **Have AI remember**（AI に覚えさせる）で追加した取り決めはメッセージの末尾にアンカーされ、計算済みのキャッシュは **1 バイトも壊れません**。
 
 <details>
 <summary><b>コンテキストに関する 3 つの保証</b>（プレフィックス凍結 · 末尾アンカー · ツールのペアを分断しない）</summary>
@@ -63,7 +63,7 @@
 | | 保証 |
 | :-- | :-- |
 | **システムプレフィックスは永久凍結** | `WirePrompt::system()` は最初のターンの組み立て後に読み取り専用となり、セッション途中で先頭のバイト列を書き換えることは決してありません |
-| **末尾アンカーでキャッシュ破壊ゼロ** | セッション途中に **让 AI 记住** で追加・変更した取り決めは、単調な投影インデックスに従ってメッセージ末尾にアンカーして送信されます。モデルは通常どおりそれに従い、計算済みの KV キャッシュは **一切壊れません** |
+| **末尾アンカーでキャッシュ破壊ゼロ** | セッション途中に **Have AI remember** で追加・変更した取り決めは、単調な投影インデックスに従ってメッセージ末尾にアンカーして送信されます。モデルは通常どおりそれに従い、計算済みの KV キャッシュは **一切壊れません** |
 | **ツールのペアは決して分断しない** | アンカー位置は `Assistant(tool_calls)` と `ToolResult` の間を厳密に避け、自動圧縮 `compact()` をまたいでも保持されます |
 
 </details>
@@ -135,7 +135,7 @@ argv = ["cargo", "check", "--quiet"]
   <img src="docs/assets/desk-light.png" width="832" alt="StarVessel の Luminous Studio Desk メイン画面：ヘアラインのステップ行、下部の決定ゾーン、右側の 156px コンテキスト定規">
 </picture>
 
-定規には 3 段階の開き方があります。普段は静かに待機して邪魔をせず、見たいときにだけ開きます。**演示**（「デモ」）をクリックしたときだけ 4 拍のループを 1 マスずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
+定規には 3 段階の開き方があります。普段は静かに待機して邪魔をせず、見たいときにだけ開きます。**Demo**（デモ）をクリックしたときだけ 4 拍のループを 1 マスずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
@@ -165,7 +165,7 @@ argv = ["cargo", "check", "--quiet"]
 | | |
 | :-- | :-- |
 | **4 マスのループトラック、クリックした場所で止まる** | `01 コンテキスト · 02 思考 · 03 ツール · 04 回答` の 4 マスはいつでもクリックして任意の拍で止められます。`←` / `→` でターンをまたいでキャッシュとツールの変化を見比べられます |
-| **右側はひとつのビューに集中** | 上部の `执行`（実行）· `文件`（ファイル）· `记住`（記憶）· `JSONL` の 4 つのタブで、一度に見るのはひとつだけ。左側の任意の拍や 4 バケット表の行をクリックすると、タブが連動して切り替わります |
+| **右側はひとつのビューに集中** | 上部の `Run`（実行）· `Files`（ファイル）· `Notes`（記憶）· `JSONL` の 4 つのタブで、一度に見るのはひとつだけ。左側の任意の拍や 4 バケット表の行をクリックすると、タブが連動して切り替わります |
 | **完全なキーボードアクセシビリティ** | すべての Tablist が `←`/`→`、`Home`/`End` によるフォーカス移動に対応し、グローバルなターン切り替えと衝突しません |
 
 </details>
@@ -278,7 +278,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
 | [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 19/19 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 12,320 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 36/36 + Playwright 18/18 |
+| [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 14,090 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 40/40 + Playwright 22/22 |
 
 </details>
 
@@ -306,7 +306,7 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 現在の進捗
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、「刻度」メイン画面、64/36 の全画面 Lens。
-- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（36/36）/ Playwright Chromium & WebKit（18/18）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（40/40）/ Playwright Chromium & WebKit（22/22）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名付きパッケージ準備完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）、および Keychain ACL のスモークテストに合格。
 - [ ] **v2.0 リリースの仕上げ**：Apple の公証（Notarization）、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 

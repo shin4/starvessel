@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+
+const CJK = /[\u3400-\u9fff]/;
+
+test.describe('StarVessel v2 English interface', () => {
+  test.use({ locale: 'en-US' });
+
+  test('follows an English system language and leaves no Chinese in the empty desk', async ({ page }) => {
+    await page.goto('/?empty=1');
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page).toHaveTitle('StarVessel — Luminous Studio Desk');
+    await expect(page.getByTestId('empty-desk-state')).toContainText('The easiest Agent Harness to understand');
+    await expect(page.getByTestId('context-gauge')).toContainText('Rules & notes');
+    await expect(page.getByTestId('open-command-palette')).toHaveAttribute('aria-label', 'Open command palette (⌘K)');
+
+    // The empty desk holds no session content, so everything on screen is interface text.
+    expect(await page.locator('body').innerText()).not.toMatch(CJK);
+
+    // Same for the settings page, apart from the language's own name on its button.
+    await page.getByTestId('empty-configure-key-btn').click();
+    const settings = page.getByTestId('settings-dialog');
+    await expect(settings).toContainText('Models & keys');
+    expect((await settings.innerText()).replace('中文', '')).not.toMatch(CJK);
+  });
+
+  test('switches language live from settings and remembers a pinned choice', async ({ page }) => {
+    await page.goto('/?empty=1');
+    await page.getByTestId('empty-configure-key-btn').click();
+    const settings = page.getByTestId('settings-dialog');
+    await expect(page.getByTestId('settings-locale-system')).toHaveAttribute('aria-pressed', 'true');
+
+    // Pin Chinese: the open page re-renders in place, no reload
+    await page.getByTestId('settings-locale-zh').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(settings).toContainText('模型与密钥');
+    await expect(page.getByTestId('settings-locale-zh')).toHaveAttribute('aria-pressed', 'true');
+
+    // The pin survives a reload even though the system language is English
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(page.getByTestId('empty-desk-state')).toContainText('最容易理解的 Agent Harness');
+
+    // Back to following the system
+    await page.getByTestId('empty-configure-key-btn').click();
+    await page.getByTestId('settings-locale-system').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(settings).toContainText('Models & keys');
+    expect(await page.evaluate(() => window.localStorage.getItem('sv-locale'))).toBeNull();
+  });
+});

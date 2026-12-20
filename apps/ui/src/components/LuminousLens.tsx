@@ -11,6 +11,7 @@ import type {
   SessionSummary,
 } from '../core/client';
 import { computeTurnNumbers } from '../core/stream-reducer';
+import { useT } from '../i18n';
 import { FullscreenLensBody, type BranchNodeItem } from './FullscreenLensBody';
 import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
 import { StarVesselMark } from './StarVesselMark';
@@ -43,36 +44,18 @@ export interface LuminousLensProps {
   onSaveRule: (rule: Rule) => void;
 }
 
-const SLOT_LABELS: Record<RuleSlot, string> = {
-  before_prompt: '01 发给模型前',
-  before_tool: '02 调工具前',
-  after_tool: '03 调工具后',
-  on_stuck: '04 反复卡住时',
-  before_stop: '05 交付收尾前',
-};
+const RULE_SLOTS: RuleSlot[] = ['before_prompt', 'before_tool', 'after_tool', 'on_stuck', 'before_stop'];
 
-/** Frozen 5 Slot × Action matrix from docs/blueprint.md §3.3 */
-const ALLOWED_ACTIONS_BY_SLOT: Record<RuleSlot, { value: RuleActionKind; label: string }[]> = {
-  before_prompt: [{ value: 'add_context', label: '追加上下文提醒 (add_context)' }],
-  before_tool: [
-    { value: 'ask', label: '先问我再执行 (ask)' },
-    { value: 'skip', label: '跳过工具调用 (skip)' },
-    { value: 'allow', label: '全局自动放行 (allow · 仅全局)' },
-    { value: 'edit_args', label: '修改参数重验 (edit_args)' },
-  ],
-  after_tool: [
-    { value: 'add_hint', label: '追加提醒 (add_hint)' },
-    { value: 'run', label: '确定性静态命令 (run · argv)' },
-  ],
-  on_stuck: [
-    { value: 'continue_with_hint', label: '提醒换思路继续 (continue_with_hint)' },
-    { value: 'pause', label: '暂停等待点拨 (pause)' },
-  ],
-  before_stop: [
-    { value: 'continue_with_hint', label: '收尾前自检提醒 (continue_with_hint)' },
-    { value: 'run', label: '确定性静态校验 (run · argv)' },
-    { value: 'pause', label: '交付前暂停确认 (pause)' },
-  ],
+/**
+ * Frozen 5 Slot × Action matrix from docs/blueprint.md §3.3. The display labels live in the
+ * `luminousLens.actions` dictionary, index-parallel to each slot's list here.
+ */
+const ACTION_KINDS_BY_SLOT: Record<RuleSlot, RuleActionKind[]> = {
+  before_prompt: ['add_context'],
+  before_tool: ['ask', 'skip', 'allow', 'edit_args'],
+  after_tool: ['add_hint', 'run'],
+  on_stuck: ['continue_with_hint', 'pause'],
+  before_stop: ['continue_with_hint', 'run', 'pause'],
 };
 
 function buildBranchTree(entries: SessionEntry[]): BranchNodeItem[] {
@@ -118,6 +101,7 @@ export function LuminousLens({
   onJumpToEntry,
   onSaveRule,
 }: LuminousLensProps) {
+  const t = useT().luminousLens;
   const [creatingRule, setCreatingRule] = useState(false);
   const [ruleName, setRuleName] = useState('');
   const [ruleSlot, setRuleSlot] = useState<RuleSlot>('before_stop');
@@ -125,6 +109,14 @@ export function LuminousLens({
   const [ruleDesc, setRuleDesc] = useState('');
   const [ruleArgvText, setRuleArgvText] = useState('cargo check --quiet');
   const [ruleError, setRuleError] = useState<string | null>(null);
+
+  const allowedActionsBySlot = useMemo(() => {
+    const matrix = {} as Record<RuleSlot, { value: RuleActionKind; label: string }[]>;
+    for (const slot of RULE_SLOTS) {
+      matrix[slot] = ACTION_KINDS_BY_SLOT[slot].map((value, i) => ({ value, label: t.actions[slot][i] }));
+    }
+    return matrix;
+  }, [t]);
 
   const playback = useKineticPlayback(session.id, selectedTurnIndex);
   const branchNodes = useMemo(() => buildBranchTree(entries), [entries]);
@@ -139,7 +131,7 @@ export function LuminousLens({
 
   const handleSlotChange = (nextSlot: RuleSlot) => {
     setRuleSlot(nextSlot);
-    const firstAllowed = ALLOWED_ACTIONS_BY_SLOT[nextSlot][0].value;
+    const firstAllowed = ACTION_KINDS_BY_SLOT[nextSlot][0];
     setRuleAction(firstAllowed);
     setRuleError(null);
   };
@@ -148,7 +140,7 @@ export function LuminousLens({
     e.preventDefault();
     const name = ruleName.trim();
     if (!name) {
-      setRuleError('请填写规则名称');
+      setRuleError(t.errorNameRequired);
       return;
     }
 
@@ -156,11 +148,11 @@ export function LuminousLens({
     if (ruleAction === 'run') {
       const raw = ruleArgvText.trim();
       if (!raw) {
-        setRuleError('确定性 run 规则必须提供静态 argv 参数数组');
+        setRuleError(t.errorArgvRequired);
         return;
       }
       if (/[|&;`$()<>]/.test(raw)) {
-        setRuleError('安全红线：禁止 Shell 拼接符（| && ; $()），请仅填静态命令参数');
+        setRuleError(t.errorShellOperators);
         return;
       }
       argv = raw.split(/\s+/).filter(Boolean);
@@ -173,7 +165,7 @@ export function LuminousLens({
       scope: 'global',
       enabled: true,
       actionKind: ruleAction,
-      description: ruleDesc.trim() || (argv ? `静态执行 ${argv.join(' ')}` : name),
+      description: ruleDesc.trim() || (argv ? t.defaultRunDescription(argv.join(' ')) : name),
       argv,
       timeoutSecs: ruleAction === 'run' ? 30 : undefined,
       maxTriggersPerRun: ruleAction === 'run' ? 2 : undefined,
@@ -187,9 +179,9 @@ export function LuminousLens({
   };
 
   const tabs = [
-    { id: 'context', label: '循环与上下文' },
-    { id: 'branches', label: '分支' },
-    { id: 'rules', label: '规则' },
+    { id: 'context', label: t.tabs.context },
+    { id: 'branches', label: t.tabs.branches },
+    { id: 'rules', label: t.tabs.rules },
   ] as const;
 
   const playPill = (
@@ -203,12 +195,12 @@ export function LuminousLens({
       {playback.isPlaying ? (
         <>
           <Square size={9} fill="currentColor" aria-hidden="true" />
-          <span>停止</span>
+          <span>{t.stop}</span>
         </>
       ) : (
         <>
           <Play size={9} fill="currentColor" aria-hidden="true" />
-          <span>演示</span>
+          <span>{t.demo}</span>
         </>
       )}
     </button>
@@ -218,7 +210,7 @@ export function LuminousLens({
   if (expanded) {
     return (
       <section
-        aria-label="明窗全窗口全景模式"
+        aria-label={t.fullscreenAria}
         data-testid="luminous-lens-panel"
         data-expanded="true"
         className="sv-lens-shell flex flex-col min-h-0 min-w-0"
@@ -236,29 +228,29 @@ export function LuminousLens({
               style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
             >
               <StarVesselMark size={19} className="shrink-0" />
-              明窗
+              {t.lens}
             </span>
 
             {onSelectTurn && (
-              <div data-testid="fs-turn-nav" role="group" aria-label="切换轮次" className="sv-seg shrink-0" data-quiet="true">
-                {turnIndices.map((t) => (
+              <div data-testid="fs-turn-nav" role="group" aria-label={t.turnNavAria} className="sv-seg shrink-0" data-quiet="true">
+                {turnIndices.map((turn) => (
                   <button
-                    key={t}
+                    key={turn}
                     type="button"
-                    data-testid={`fs-turn-btn-${t}`}
-                    aria-pressed={t === selectedTurnIndex}
-                    aria-label={`第 ${t} 轮`}
-                    onClick={() => onSelectTurn(t)}
+                    data-testid={`fs-turn-btn-${turn}`}
+                    aria-pressed={turn === selectedTurnIndex}
+                    aria-label={t.turnAria(turn)}
+                    onClick={() => onSelectTurn(turn)}
                     className="sv-seg-btn sv-num"
                   >
-                    T{String(t).padStart(2, '0')}
+                    T{String(turn).padStart(2, '0')}
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          <div role="tablist" aria-label="明窗全景视图" className="flex items-center gap-7 h-12" onKeyDown={handleTabListKeyDown}>
+          <div role="tablist" aria-label={t.fullscreenTabsAria} className="flex items-center gap-7 h-12" onKeyDown={handleTabListKeyDown}>
             {tabs.map((item) => (
               <button
                 key={item.id}
@@ -282,8 +274,8 @@ export function LuminousLens({
                 type="button"
                 data-testid="lens-collapse-btn"
                 className="sv-btn sv-btn-ghost sv-btn-icon"
-                aria-label="收起为侧栏"
-                title="收起为侧栏 (Esc / ⌘⇧.)"
+                aria-label={t.collapseToPanel}
+                title={t.collapseToPanelTitle}
                 onClick={onToggleExpand}
               >
                 <Minimize2 size={13} aria-hidden="true" />
@@ -292,8 +284,8 @@ export function LuminousLens({
             <button
               type="button"
               className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label="关闭明窗透视"
-              title="关闭明窗透视 (⌘.)"
+              aria-label={t.closeLens}
+              title={t.closeLensTitle}
               onClick={onClose}
             >
               <X size={14} aria-hidden="true" />
@@ -313,7 +305,7 @@ export function LuminousLens({
           pendingConfirm={pendingConfirm}
           playback={playback}
           branchNodes={branchNodes}
-          onSelectTurn={(t) => onSelectTurn?.(t)}
+          onSelectTurn={(turn) => onSelectTurn?.(turn)}
           onRevealJsonl={onRevealJsonl}
           onRevealPath={(p) => onRevealPath?.(p)}
           onUpdateNotes={onUpdateNotes}
@@ -324,7 +316,7 @@ export function LuminousLens({
             onJumpToEntry(entry);
           }}
           onSaveRule={onSaveRule}
-          allowedActionsBySlot={ALLOWED_ACTIONS_BY_SLOT}
+          allowedActionsBySlot={allowedActionsBySlot}
         />
       </section>
     );
@@ -333,7 +325,7 @@ export function LuminousLens({
   /* ================= 348PX SIDE PANEL ================= */
   return (
     <aside
-      aria-label="明窗透视面板"
+      aria-label={t.panelAria}
       data-testid="luminous-lens-panel"
       data-expanded="false"
       className="sv-lens-shell flex flex-col min-h-0 border-l"
@@ -343,7 +335,7 @@ export function LuminousLens({
         className="h-12 shrink-0 px-5 border-b flex items-center justify-between gap-2"
         style={{ borderColor: 'var(--sv-border)' }}
       >
-        <div role="tablist" aria-label="明窗透视视图" className="flex items-center gap-[18px] h-full" onKeyDown={handleTabListKeyDown}>
+        <div role="tablist" aria-label={t.panelTabsAria} className="flex items-center gap-[18px] h-full" onKeyDown={handleTabListKeyDown}>
           {tabs.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -369,8 +361,8 @@ export function LuminousLens({
               type="button"
               data-testid="lens-expand-btn"
               className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label="展开明窗全景 (⌘⇧.)"
-              title="展开全窗口 (⌘⇧.)"
+              aria-label={t.expandAria}
+              title={t.expandTitle}
               onClick={onToggleExpand}
             >
               <Maximize2 size={13} aria-hidden="true" />
@@ -380,9 +372,9 @@ export function LuminousLens({
             type="button"
             data-testid="toggle-luminous-lens"
             className="sv-btn sv-btn-ghost sv-btn-icon"
-            aria-label="关闭明窗透视"
+            aria-label={t.closeLens}
             aria-expanded={true}
-            title="收起为刻度 (⌘.)"
+            title={t.collapseToRulerTitle}
             onClick={onClose}
           >
             <X size={14} aria-hidden="true" />
@@ -408,21 +400,21 @@ export function LuminousLens({
         {activeTab === 'branches' && (
           <div className="sv-lens-sec">
             <div className="flex items-center justify-between gap-2 pb-2.5">
-              <span className="sv-label">会话分叉 · {branchNodes.length}</span>
+              <span className="sv-label">{t.forksCount(branchNodes.length)}</span>
               <button
                 type="button"
                 data-testid="lens-fork-btn"
                 className="sv-link inline-flex items-center gap-1 text-xs"
                 data-strong="true"
-                title="从当前轮分叉（磁盘文件保持原样）"
+                title={t.forkTitle}
                 onClick={onForkCurrent}
               >
                 <GitBranch size={12} aria-hidden="true" />
-                分叉
+                {t.fork}
               </button>
             </div>
 
-            <ol className="sv-rows m-0 p-0 list-none" aria-label="因果分叉树节点">
+            <ol className="sv-rows m-0 p-0 list-none" aria-label={t.forkTreeAria}>
               {branchNodes.map(({ entry, turnNumber, depth, isForkChild }) => {
                 const isSelected = turnNumber > 0 && turnNumber === selectedTurnIndex;
                 return (
@@ -437,7 +429,7 @@ export function LuminousLens({
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="sv-num" style={{ color: 'var(--sv-ink)', fontWeight: isSelected ? 600 : 400 }}>
                           {isForkChild ? '⑂ ' : ''}
-                          {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : '分叉'}
+                          {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : t.fork}
                           <span style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}> · {entry.id}</span>
                         </span>
                         {entry.branch_label && (
@@ -447,7 +439,7 @@ export function LuminousLens({
                         )}
                       </span>
                       <span className="block truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                        {entry.text ?? entry.branch_label ?? '分叉节点'}
+                        {entry.text ?? entry.branch_label ?? t.forkNode}
                       </span>
                     </button>
                   </li>
@@ -455,7 +447,7 @@ export function LuminousLens({
               })}
             </ol>
             <p className="m-0 pt-3 text-[11.5px] leading-[1.6]" style={{ color: 'var(--sv-ink-subtle)' }}>
-              分叉只复制对话，磁盘文件保持原样。
+              {t.forkNote}
             </p>
           </div>
         )}
@@ -463,7 +455,7 @@ export function LuminousLens({
         {activeTab === 'rules' && (
           <div className="sv-lens-sec">
             <div className="flex items-center justify-between gap-2 pb-2.5">
-              <span className="sv-label">规则 · {rules.length}</span>
+              <span className="sv-label">{t.rulesCount(rules.length)}</span>
               <button
                 type="button"
                 data-testid="add-rule-toggle-btn"
@@ -472,45 +464,45 @@ export function LuminousLens({
                 onClick={() => setCreatingRule((v) => !v)}
               >
                 {!creatingRule && <Plus size={12} aria-hidden="true" />}
-                {creatingRule ? '取消' : '新增'}
+                {creatingRule ? t.cancel : t.add}
               </button>
             </div>
 
             {creatingRule && (
               <form onSubmit={handleCreateRule} data-testid="create-rule-form" className="sv-form mb-4">
-                <label htmlFor="sv-rule-name">名称</label>
+                <label htmlFor="sv-rule-name">{t.name}</label>
                 <input
                   id="sv-rule-name"
                   data-testid="rule-name-input"
                   type="text"
                   value={ruleName}
                   onChange={(e) => setRuleName(e.target.value)}
-                  placeholder="例如：提交前运行 cargo clippy"
+                  placeholder={t.namePlaceholder}
                   className="sv-input-line"
                 />
 
-                <label htmlFor="sv-rule-slot">挂点</label>
+                <label htmlFor="sv-rule-slot">{t.slot}</label>
                 <select
                   id="sv-rule-slot"
                   value={ruleSlot}
                   onChange={(e) => handleSlotChange(e.target.value as RuleSlot)}
                   className="sv-input-line"
                 >
-                  {(Object.keys(SLOT_LABELS) as RuleSlot[]).map((slot) => (
+                  {RULE_SLOTS.map((slot) => (
                     <option key={slot} value={slot}>
-                      {SLOT_LABELS[slot]}
+                      {t.slots[slot]}
                     </option>
                   ))}
                 </select>
 
-                <label htmlFor="sv-rule-action">动作</label>
+                <label htmlFor="sv-rule-action">{t.action}</label>
                 <select
                   id="sv-rule-action"
                   value={ruleAction}
                   onChange={(e) => setRuleAction(e.target.value as RuleActionKind)}
                   className="sv-input-line"
                 >
-                  {ALLOWED_ACTIONS_BY_SLOT[ruleSlot].map((act) => (
+                  {allowedActionsBySlot[ruleSlot].map((act) => (
                     <option key={act.value} value={act.value}>
                       {act.label}
                     </option>
@@ -519,7 +511,7 @@ export function LuminousLens({
 
                 {ruleAction === 'run' ? (
                   <>
-                    <label htmlFor="sv-rule-argv">静态 argv（零 Shell 拼接 · 30s · ≤2）</label>
+                    <label htmlFor="sv-rule-argv">{t.argvLabel}</label>
                     <input
                       id="sv-rule-argv"
                       data-testid="rule-argv-input"
@@ -531,13 +523,13 @@ export function LuminousLens({
                   </>
                 ) : (
                   <>
-                    <label htmlFor="sv-rule-desc">提醒内容</label>
+                    <label htmlFor="sv-rule-desc">{t.reminderText}</label>
                     <input
                       id="sv-rule-desc"
                       type="text"
                       value={ruleDesc}
                       onChange={(e) => setRuleDesc(e.target.value)}
-                      placeholder="规则说明"
+                      placeholder={t.reminderPlaceholder}
                       className="sv-input-line"
                     />
                   </>
@@ -551,10 +543,10 @@ export function LuminousLens({
 
                 <div className="flex justify-end gap-2 pt-3">
                   <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setCreatingRule(false)}>
-                    取消
+                    {t.cancel}
                   </button>
                   <button type="submit" data-testid="save-rule-submit" className="sv-btn sv-btn-ink">
-                    保存
+                    {t.save}
                   </button>
                 </div>
               </form>
@@ -562,16 +554,16 @@ export function LuminousLens({
 
             {rules.length === 0 ? (
               <div className="py-3 border-t text-[12.5px]" style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}>
-                暂无规则
+                {t.noRules}
               </div>
             ) : (
-              (Object.keys(SLOT_LABELS) as RuleSlot[]).map((slot) => {
+              RULE_SLOTS.map((slot) => {
                 const slotRules = rules.filter((r) => r.slot === slot);
                 if (slotRules.length === 0) return null;
                 return (
                   <section key={slot} className="pb-4">
                     <h2 className="sv-label m-0 pb-1.5" style={{ color: 'var(--sv-ink-muted)' }}>
-                      {SLOT_LABELS[slot]}
+                      {t.slots[slot]}
                     </h2>
                     <div className="sv-rows">
                       {slotRules.map((rule) => (
@@ -586,11 +578,11 @@ export function LuminousLens({
                                 checked={rule.enabled}
                                 onChange={() => onSaveRule({ ...rule, enabled: !rule.enabled })}
                               />
-                              <span style={{ color: 'var(--sv-ink-muted)' }}>{rule.enabled ? '启用' : '停用'}</span>
+                              <span style={{ color: 'var(--sv-ink-muted)' }}>{rule.enabled ? t.enabled : t.disabled}</span>
                             </label>
                           </div>
                           <div className="sv-num text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                            {rule.scope === 'global' ? '全局' : '项目 · 已验'} · {rule.actionKind}
+                            {rule.scope === 'global' ? t.scopeGlobal : t.scopeProject} · {rule.actionKind}
                           </div>
                           {rule.argv && (
                             <div className="sv-mono text-[11.5px] truncate" style={{ color: 'var(--sv-ink)' }}>
@@ -616,7 +608,7 @@ export function LuminousLens({
           {session.model}
         </span>
         <button type="button" className="sv-link shrink-0" data-strong="true" onClick={onRevealJsonl}>
-          打开 .jsonl ↗
+          {t.openJsonl}
         </button>
       </div>
     </aside>

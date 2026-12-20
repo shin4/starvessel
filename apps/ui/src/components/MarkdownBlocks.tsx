@@ -1,6 +1,7 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { ExternalLink, FileImage, ShieldAlert } from 'lucide-react';
 import type { CoreClient } from '../core/client';
+import { useT, type Messages } from '../i18n';
 
 /**
  * Safe incremental block-level Markdown renderer.
@@ -162,6 +163,7 @@ export function isDisallowedUriScheme(url: string): boolean {
 }
 
 function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
+  const t = useT().markdown;
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -178,13 +180,13 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
       <span className="my-2 block sv-block p-2">
         <img
           src={url}
-          alt={alt || '远程图片'}
+          alt={alt || t.remoteImage}
           className="block max-w-full rounded-[2px]"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
         />
         <span className="mt-1.5 block text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-          远程图片（{host}）{alt ? ` · ${alt}` : ''}
+          {t.remoteImageCaption(host, alt)}
         </span>
       </span>
     );
@@ -204,8 +206,8 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
         />
         <span className="text-xs min-w-0 truncate" style={{ color: 'var(--sv-ink-muted)' }}>
           {failed
-            ? `远程图片已被严格 CSP 策略拦截（${host}）`
-            : `已拦截远程图片自动加载 · ${host}${alt ? `（${alt}）` : ''}`}
+            ? t.remoteBlockedByCsp(host)
+            : t.remoteAutoLoadBlocked(host, alt)}
         </span>
       </span>
       <button
@@ -216,7 +218,7 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
           setLoaded(true);
         }}
       >
-        {failed ? '重试加载远程图片' : '点击加载远程图片'}
+        {failed ? t.retryRemote : t.loadRemote}
       </button>
     </span>
   );
@@ -233,6 +235,7 @@ function LocalAssetImage({
   client: CoreClient;
   onNotify?: (msg: string) => void;
 }) {
+  const t = useT().markdown;
   const [imgError, setImgError] = useState(false);
   const resolvedUrl = client.host.assetUrl(localPath);
   const isBlocked = resolvedUrl.startsWith('sv-asset://blocked-out-of-scope/');
@@ -257,7 +260,7 @@ function LocalAssetImage({
               fontWeight: isBlocked ? 600 : 400,
             }}
           >
-            {isBlocked ? '越界已拦截' : 'sv-asset://'}
+            {isBlocked ? t.outOfScope : 'sv-asset://'}
           </span>
         </span>
         {!isBlocked && (
@@ -266,10 +269,10 @@ function LocalAssetImage({
             className="sv-btn sv-btn-ghost text-xs"
             onClick={() => {
               void client.host.revealPath(localPath);
-              onNotify?.(`已在文件管理器定位 ${localPath}`);
+              onNotify?.(t.revealedInFileManager(localPath));
             }}
           >
-            定位文件
+            {t.revealFile}
           </button>
         )}
       </span>
@@ -284,8 +287,8 @@ function LocalAssetImage({
       {(isBlocked || imgError) && (
         <span className="text-xs" style={{ color: isBlocked ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)' }}>
           {isBlocked
-            ? '路径超出已授权工作区与当前会话 .blobs/，已被 sv-asset:// 域隔离拦截。'
-            : `本地工作区预览通道已映射（${resolvedUrl}），Tauri 宿主运行时直接流式读取。`}
+            ? t.outOfScopeNote
+            : t.assetChannelNote(resolvedUrl)}
         </span>
       )}
     </span>
@@ -299,6 +302,7 @@ function LocalAssetImage({
 function renderInline(
   text: string,
   client: CoreClient,
+  t: Messages['markdown'],
   onNotify?: (msg: string) => void,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -324,7 +328,7 @@ function renderInline(
       } else if (isDisallowedUriScheme(src)) {
         nodes.push(
           <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-ink-muted)', textDecoration: 'line-through' }}>
-            [已拦截不安全图片协议: {src}]
+            {t.unsafeImageScheme(src)}
           </span>,
         );
       } else {
@@ -345,7 +349,7 @@ function renderInline(
             style={{ color: 'var(--sv-ink)' }}
             onClick={() => {
               void client.host.openExternal(href).catch((err: unknown) => {
-                onNotify?.(err instanceof Error ? err.message : '外部链接打开失败');
+                onNotify?.(err instanceof Error ? err.message : t.openExternalFailed);
               });
             }}
           >
@@ -356,7 +360,7 @@ function renderInline(
       } else if (isDisallowedUriScheme(href)) {
         nodes.push(
           <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-ink-muted)', textDecoration: 'line-through' }}>
-            [已拦截链接: {label}]
+            {t.blockedLink(label)}
           </span>,
         );
       } else {
@@ -369,7 +373,7 @@ function renderInline(
             style={{ color: 'var(--sv-ink)' }}
             onClick={() => {
               void client.host.revealPath(href);
-              onNotify?.(`已定位本地文件：${href}`);
+              onNotify?.(t.revealedLocalFile(href));
             }}
           >
             {label}
@@ -463,6 +467,8 @@ const MarkdownBlockView = memo(
     blockIndex,
   }: MarkdownBlockViewProps) {
     onBlockRender?.(blockIndex);
+    // Subscribes the memoized block to language switches (blocked-link text is localized)
+    const t = useT().markdown;
     const wrapperClass = deferred ? 'sv-deferred-block' : undefined;
 
   switch (block.kind) {
@@ -480,7 +486,7 @@ const MarkdownBlockView = memo(
           className={`${sizeClass} ${wrapperClass ?? ''}`}
           style={{ fontWeight: 600, color: 'var(--sv-ink)' }}
         >
-          {renderInline(block.text, client, onNotify)}
+          {renderInline(block.text, client, t, onNotify)}
         </div>
       );
     }
@@ -516,7 +522,7 @@ const MarkdownBlockView = memo(
         >
           {block.lines.map((ln, idx) => (
             <p key={idx} className="my-0.5">
-              {renderInline(ln, client, onNotify)}
+              {renderInline(ln, client, t, onNotify)}
             </p>
           ))}
         </blockquote>
@@ -529,7 +535,7 @@ const MarkdownBlockView = memo(
           className={`my-2 pl-5 space-y-1 text-[0.9375rem] ${block.ordered ? 'list-decimal' : 'list-disc'} ${wrapperClass ?? ''}`}
         >
           {block.items.map((item, idx) => (
-            <li key={idx}>{renderInline(item, client, onNotify)}</li>
+            <li key={idx}>{renderInline(item, client, t, onNotify)}</li>
           ))}
         </ListTag>
       );
@@ -551,7 +557,7 @@ const MarkdownBlockView = memo(
                       fontWeight: 600,
                     }}
                   >
-                    {renderInline(h, client, onNotify)}
+                    {renderInline(h, client, t, onNotify)}
                   </th>
                 ))}
               </tr>
@@ -561,7 +567,7 @@ const MarkdownBlockView = memo(
                 <tr key={rIdx} className="border-b last:border-b-0" style={{ borderColor: 'var(--sv-border)' }}>
                   {row.map((cell, cIdx) => (
                     <td key={cIdx} className="px-3 py-1.5 align-top">
-                      {renderInline(cell, client, onNotify)}
+                      {renderInline(cell, client, t, onNotify)}
                     </td>
                   ))}
                 </tr>
@@ -574,7 +580,7 @@ const MarkdownBlockView = memo(
     case 'paragraph':
       return (
         <p className={`my-1.5 text-[0.9375rem] leading-[1.6] ${wrapperClass ?? ''}`}>
-          {renderInline(block.text, client, onNotify)}
+          {renderInline(block.text, client, t, onNotify)}
         </p>
       );
   }

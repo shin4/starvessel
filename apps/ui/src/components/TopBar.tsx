@@ -1,4 +1,5 @@
 import type { SessionSummary } from '../core/client';
+import { useT } from '../i18n';
 
 export interface TopBarProps {
   session: SessionSummary;
@@ -12,6 +13,7 @@ export interface TopBarProps {
  * The context readout lives on the ruler at the right edge, not here.
  */
 export function TopBar({ session, onOpenCommandPalette, onRevealWorkspace, onPickWorkspace }: TopBarProps) {
+  const t = useT().topBar;
   const workspaceDirName = session.workspace
     ? session.workspace.split(/[\\/]/).filter(Boolean).pop() ?? session.workspace
     : null;
@@ -32,7 +34,7 @@ export function TopBar({ session, onOpenCommandPalette, onRevealWorkspace, onPic
             type="button"
             onClick={onRevealWorkspace}
             className="sv-link sv-mono hidden sm:inline text-xs truncate max-w-[220px]"
-            title={`在文件管理器定位 ${session.workspace}`}
+            title={t.revealWorkspace(session.workspace)}
           >
             {workspaceDirName}
           </button>
@@ -41,9 +43,9 @@ export function TopBar({ session, onOpenCommandPalette, onRevealWorkspace, onPic
             type="button"
             onClick={onPickWorkspace}
             className="sv-link text-xs whitespace-nowrap"
-            title="绑定本地目录以启用工作区文件读写与工具"
+            title={t.bindHint}
           >
-            + 绑定目录
+            {t.bind}
           </button>
         )}
       </div>
@@ -60,8 +62,8 @@ export function TopBar({ session, onOpenCommandPalette, onRevealWorkspace, onPic
           className="sv-btn sv-mono h-[26px] min-h-[26px] px-2 text-[11.5px]"
           style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-muted)' }}
           onClick={onOpenCommandPalette}
-          aria-label="打开命令面板 (⌘K)"
-          title="命令面板 (⌘K)"
+          aria-label={t.openPalette}
+          title={t.palette}
         >
           ⌘K
         </button>

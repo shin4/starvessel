@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { CompositionEvent, KeyboardEvent } from 'react';
+import { getT } from '../i18n';
 
 export interface ImeTelemetryEvent {
   id: number;
@@ -104,7 +105,7 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
       composingRef.current = true;
       setIsComposing(true);
       setCompositionBuffer(e.data || '');
-      pushTelemetry('compositionstart', `开始组字 "${e.data || ''}"`, e.timeStamp);
+      pushTelemetry('compositionstart', getT().ime.compositionStart(e.data || ''), e.timeStamp);
     },
     [pushTelemetry],
   );
@@ -112,7 +113,7 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
   const handleCompositionUpdate = useCallback(
     (e: CompositionEvent<HTMLTextAreaElement>) => {
       setCompositionBuffer(e.data || '');
-      pushTelemetry('compositionupdate', `候选 "${e.data || ''}"`, e.timeStamp);
+      pushTelemetry('compositionupdate', getT().ime.candidate(e.data || ''), e.timeStamp);
     },
     [pushTelemetry],
   );
@@ -124,7 +125,7 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
       lastCompEndTsRef.current = e.timeStamp;
       setIsComposing(false);
       setCompositionBuffer('');
-      pushTelemetry('compositionend', `上屏 "${e.data || ''}"`, e.timeStamp);
+      pushTelemetry('compositionend', getT().ime.committed(e.data || ''), e.timeStamp);
     },
     [pushTelemetry],
   );
@@ -151,16 +152,16 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
         // Per modern-web-guidance/ime-safe-enter-submit: prevent stray newline in textarea
         // while keeping IME confirmation intact and blocking premature submit.
         e.preventDefault();
-        pushTelemetry('enter_blocked', `拦截 Enter (${decision.reason})`, e.timeStamp);
+        pushTelemetry('enter_blocked', getT().ime.enterBlocked(decision.reason), e.timeStamp);
         return;
       }
 
       e.preventDefault();
       if (decision.action === 'follow_up') {
-        pushTelemetry('followup_submit', '⌘Enter 排队续做', e.timeStamp);
+        pushTelemetry('followup_submit', getT().ime.followUp, e.timeStamp);
         onFollowUp?.();
       } else {
-        pushTelemetry('enter_submit', 'Enter 安全提交', e.timeStamp);
+        pushTelemetry('enter_submit', getT().ime.submit, e.timeStamp);
         onSubmit();
       }
     },
@@ -175,10 +176,10 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
       setIsComposing(active);
       setCompositionBuffer(active ? sample : '');
       if (active) {
-        pushTelemetry('compositionstart', `[模拟组字] "${sample}"`, ts);
+        pushTelemetry('compositionstart', getT().ime.simulatedStart(sample), ts);
       } else {
         lastCompEndTsRef.current = ts;
-        pushTelemetry('compositionend', '[模拟组字结束]', ts);
+        pushTelemetry('compositionend', getT().ime.simulatedEnd, ts);
       }
     },
     [pushTelemetry],

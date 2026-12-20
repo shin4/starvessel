@@ -33,7 +33,7 @@ What went into the context this turn, how much the cache saved, how tools and ru
 <br>
 
 > [!NOTE]
-> StarVessel's interface is Chinese-first, so the screenshots below show the Chinese UI. UI labels are quoted in their original form with an English gloss on first mention.
+> The interface ships in Chinese and English: Chinese systems get Chinese, every other system language gets English, and you can pin either in Settings. The screenshots below show the Chinese UI and its demo content. Errors and rule reminders produced by the local daemon are still in Chinese for now.
 
 ## Follow one turn
 
@@ -46,14 +46,14 @@ You say one sentence; behind the scenes the Harness does four things, then goes 
 
 ### 01 · Assemble the context
 
-A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & Remembered / Files & Tools / Conversation** — and draws them on a single ruler: hatching is reused cache, solid is computed this turn, and the hollow cell at the end is the tail anchor.
+A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & notes / Files & tools / Conversation** — and draws them on a single ruler: hatching is reused cache, solid is computed this turn, and the hollow cell at the end is the tail anchor.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/context-dark.png">
   <img src="docs/assets/context-light.png" width="832" alt="The context ruler and four-bucket table: 24.6k / 128k, 78% cache reuse, zero cache busts from tail anchoring">
 </picture>
 
-Many people casually drop a temporary instruction into the system prompt and bust the entire prefix KV cache — slower and more expensive. StarVessel's system prefix is frozen for good after the first turn; anything you add mid-session with **让 AI 记住** ("have the AI remember") is anchored at the tail of the messages, so the cache already computed takes **zero busts**.
+Many people casually drop a temporary instruction into the system prompt and bust the entire prefix KV cache — slower and more expensive. StarVessel's system prefix is frozen for good after the first turn; anything you add mid-session with **Have AI remember** is anchored at the tail of the messages, so the cache already computed takes **zero busts**.
 
 <details>
 <summary><b>Three guarantees about context</b> (frozen prefix · tail anchoring · tool pairs never split)</summary>
@@ -63,7 +63,7 @@ Many people casually drop a temporary instruction into the system prompt and bus
 | | Guarantee |
 | :-- | :-- |
 | **System prefix frozen for good** | `WirePrompt::system()` becomes read-only after first-turn assembly; the leading bytes are never rewritten mid-session |
-| **Tail-anchored, zero cache busts** | Notes added or changed mid-session through **让 AI 记住** are sent anchored at the message tail by a monotonic projection index — the model still follows them, and the KV cache computed so far takes **zero busts** |
+| **Tail-anchored, zero cache busts** | Notes added or changed mid-session through **Have AI remember** are sent anchored at the message tail by a monotonic projection index — the model still follows them, and the KV cache computed so far takes **zero busts** |
 | **Tool pairs are never split** | The anchor position strictly avoids the gap between an `Assistant(tool_calls)` and its `ToolResult`, and survives automatic `compact()` |
 
 </details>
@@ -81,7 +81,7 @@ The model only does the reasoning. What it thought and which rule nudged it befo
 
 ### 03 · Call a tool ↺ flow back
 
-When the model wants to call a tool, the call passes the rules first, then you. Confirmation and input share one decision zone at the bottom; vermilion means exactly one thing across the whole interface: **waiting on you**. The tool result is written back to the "Files & Tools" bucket, and the loop returns to 01 for the next beat.
+When the model wants to call a tool, the call passes the rules first, then you. Confirmation and input share one decision zone at the bottom; vermilion means exactly one thing across the whole interface: **waiting on you**. The tool result is written back to the "Files & tools" bucket, and the loop returns to 01 for the next beat.
 
 <p align="center">
 <picture>
@@ -135,7 +135,7 @@ The main workbench uses the 「刻度」 ("graduation") layout: no cards, no sha
   <img src="docs/assets/desk-light.png" width="832" alt="The StarVessel Luminous Studio Desk: hairline step rows, the bottom decision zone, and the 156px context ruler on the right">
 </picture>
 
-The ruler has three apertures. It rests quietly by default and opens only when you want to look; it steps through the 4-beat loop only when you click **演示** ("Demo"), then settles and stays still, strictly honoring `prefers-reduced-motion`.
+The ruler has three apertures. It rests quietly by default and opens only when you want to look; it steps through the 4-beat loop only when you click **Demo**, then settles and stays still, strictly honoring `prefers-reduced-motion`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
@@ -165,7 +165,7 @@ The ruler has three apertures. It rests quietly by default and opens only when y
 | | |
 | :-- | :-- |
 | **4-cell loop track, stop wherever you click** | Click any of `01 Context · 02 Thinking · 03 Tool · 04 Answer` to freeze on that beat; press `←` / `→` to compare cache and tool changes across turns |
-| **One focused view on the right** | Four tabs at the top — `执行` (Run) · `文件` (Files) · `记住` (Remembered) · `JSONL` — show one thing at a time; clicking any beat on the left or any row of the four-bucket table switches the tab for you |
+| **One focused view on the right** | Four tabs at the top — `Run` · `Files` · `Notes` · `JSONL` — show one thing at a time; clicking any beat on the left or any row of the four-bucket table switches the tab for you |
 | **Full keyboard accessibility** | Every tablist supports `←`/`→` and `Home`/`End` roving focus without clashing with global turn switching |
 
 </details>
@@ -197,7 +197,7 @@ StarVessel puts the whole machine out in the open:
 
 If you want to understand **how AI and a Harness work together**, care about a transparent process you can steer at any moment, and enjoy shaping the workbench step by step into your own, it is for you. If you need unattended, ultra-long-horizon tasks, or just want a cloud-hosted black box that takes care of everything without showing the process, you do not need StarVessel.
 
-Supports **macOS 14+ (`arm64`)** and **Windows 11 (`x64`)** (Windows `arm64` is experimental). 100% local-first BYOK, shipped as a desktop app and the `sv` command line.
+Supports **macOS 14+ (`arm64`)** and **Windows 11 (`x64`)** (Windows `arm64` is experimental). 100% local-first BYOK, shipped as a desktop app and the `sv` command line. The interface is available in Chinese and English.
 
 ## Quick start
 
@@ -278,7 +278,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,056 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
 | [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 19/19 `m0_5` security tests |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
-| [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 12,320 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 36/36 + Playwright 18/18 |
+| [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 14,090 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 40/40 + Playwright 22/22 |
 
 </details>
 
@@ -306,7 +306,7 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the 「刻度」 main interface, and the 64/36 fullscreen Lens.
-- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (36/36) / Playwright Chromium & WebKit (18/18) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (40/40) / Playwright Chromium & WebKit (22/22) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signed packaging ready**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), with the Keychain ACL smoke test passing.
 - [ ] **v2.0 release wrap-up**: Apple notarization, plus real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 

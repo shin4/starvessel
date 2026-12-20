@@ -9,6 +9,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:1420',
     viewport: { width: 1440, height: 900 },
+    // The suite asserts the Chinese source strings; English specs opt in with test.use({ locale }).
+    locale: 'zh-CN',
     trace: 'on-first-retry',
   },
   projects: [

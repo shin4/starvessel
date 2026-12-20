@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import type { FileChangeItem } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
+import { useT } from '../i18n';
 
 export interface DiffDialogProps {
   change: FileChangeItem | null;
@@ -38,6 +39,7 @@ export function DiffLine({ line, inset }: { line: string; inset?: number }) {
 }
 
 export function DiffDialog({ change, onClose }: DiffDialogProps) {
+  const t = useT().diffDialog;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   useDialogLightDismiss(dialogRef);
 
@@ -76,7 +78,7 @@ export function DiffDialog({ change, onClose }: DiffDialogProps) {
                 +{change.added} −{change.removed}
               </span>
             </div>
-            <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label="关闭 Diff 预览" onClick={onClose}>
+            <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label={t.close} onClick={onClose}>
               <X size={15} aria-hidden="true" />
             </button>
           </div>
@@ -87,7 +89,7 @@ export function DiffDialog({ change, onClose }: DiffDialogProps) {
             ))}
           </pre>
           <p className="m-0 px-4 py-2.5 border-t text-[11.5px]" style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}>
-            改动前的版本已存入 .undo
+            {t.undoNote}
           </p>
         </div>
       )}

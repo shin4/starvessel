@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { CoreClient, KeychainStatus, PeerInfo } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
 import type { ThemePreference } from '../hooks/useTheme';
+import { useLocale, useT } from '../i18n';
 import { StarVesselMark } from './StarVesselMark';
 
 export interface SettingsDialogProps {
@@ -16,13 +17,14 @@ export interface SettingsDialogProps {
 
 interface ProviderPreset {
   id: string;
-  label: string;
+  /** `null` = a localized label resolved at render time. */
+  label: string | null;
   defaultHost: string;
   wireLabel: string;
 }
 
 const PROVIDER_PRESETS: ProviderPreset[] = [
-  { id: 'local-magpie', label: '局域网 Magpie', defaultHost: '127.0.0.1:3425', wireLabel: 'openai_chat / anthropic' },
+  { id: 'local-magpie', label: null, defaultHost: '127.0.0.1:3425', wireLabel: 'openai_chat / anthropic' },
   { id: 'deepseek', label: 'DeepSeek', defaultHost: 'api.deepseek.com', wireLabel: 'openai_chat' },
   { id: 'anthropic', label: 'Anthropic Claude', defaultHost: 'api.anthropic.com', wireLabel: 'anthropic_messages' },
   { id: 'openai', label: 'OpenAI', defaultHost: 'api.openai.com', wireLabel: 'openai_responses' },
@@ -59,6 +61,9 @@ export function SettingsDialog({
   onSetTheme,
   onNotify,
 }: SettingsDialogProps) {
+  const t = useT().settings;
+  const { preference: localePreference, setPreference: setLocalePreference } = useLocale();
+  const providerLabel = (preset: ProviderPreset) => preset.label ?? t.localMagpie;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   useDialogLightDismiss(dialogRef);
 
@@ -115,7 +120,7 @@ export function SettingsDialog({
     const host = allowedHostInput.trim();
     if (!key) return;
     if (!isValidAllowedHost(host)) {
-      setHostError('请输入合法的绑定域名（如 api.deepseek.com 或 127.0.0.1:3425，勿带 https:// 或路径）');
+      setHostError(t.hostInvalid);
       return;
     }
     setHostError(null);
@@ -125,9 +130,9 @@ export function SettingsDialog({
       setApiKeyInput(''); // Immediately clear plaintext from React memory
       const updated = await client.host.keychain.status(selectedProvider);
       setStatuses((prev) => ({ ...prev, [selectedProvider]: updated }));
-      onNotify(`已保存至系统钥匙串并绑定 ${host}`);
+      onNotify(t.saved(host));
     } catch (err: unknown) {
-      setHostError(err instanceof Error ? err.message : '写入钥匙串失败');
+      setHostError(err instanceof Error ? err.message : t.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -136,7 +141,7 @@ export function SettingsDialog({
   const handleDeleteKey = async (providerId: string) => {
     await client.host.keychain.delete(providerId);
     setStatuses((prev) => ({ ...prev, [providerId]: { configured: false } }));
-    onNotify(`已从系统钥匙串清除 ${providerId} 凭据`);
+    onNotify(t.cleared(providerId));
   };
 
   const activePreset = PROVIDER_PRESETS.find((p) => p.id === selectedProvider) ?? PROVIDER_PRESETS[0];
@@ -144,10 +149,11 @@ export function SettingsDialog({
   const hasForbiddenGet = 'get' in client.host.keychain;
 
   const sections = [
-    { id: 'sv-settings-keys', num: '01', label: '模型与密钥' },
-    { id: 'sv-settings-peers', num: '02', label: '外部协作者' },
-    { id: 'sv-settings-theme', num: '03', label: '外观' },
-  ] as const;
+    { id: 'sv-settings-keys', num: '01', label: t.keysTitle },
+    { id: 'sv-settings-peers', num: '02', label: t.peersTitle },
+    { id: 'sv-settings-theme', num: '03', label: t.themeTitle },
+    { id: 'sv-settings-language', num: '04', label: t.languageTitle },
+  ];
 
   return (
     <dialog
@@ -170,14 +176,14 @@ export function SettingsDialog({
         <div className="flex items-center gap-2">
           <StarVesselMark size={19} className="shrink-0" />
           <h1 id="sv-settings-title" className="m-0 text-[15px]" style={{ fontWeight: 600 }}>
-            设置
+            {t.title}
           </h1>
         </div>
         <div className="flex items-center gap-3">
           <span className="sv-label" style={{ letterSpacing: 0 }}>
-            Esc 返回书桌
+            {t.escHint}
           </span>
-          <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label="关闭设置" onClick={onClose}>
+          <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label={t.close} onClick={onClose}>
             <X size={15} aria-hidden="true" />
           </button>
         </div>
@@ -185,7 +191,7 @@ export function SettingsDialog({
 
       <div className="flex-1 min-h-0 grid grid-cols-[232px_minmax(0,1fr)] max-[880px]:grid-cols-1">
         <nav
-          aria-label="设置分区"
+          aria-label={t.navAria}
           className="px-4 py-6 border-r flex flex-col justify-between max-[880px]:hidden"
           style={{ borderColor: 'var(--sv-border)' }}
         >
@@ -207,30 +213,30 @@ export function SettingsDialog({
             ))}
           </ol>
           <p className="m-0 text-[11.5px] leading-[1.6]" style={{ color: 'var(--sv-ink-subtle)' }}>
-            零遥测 · 零云账号 · 零云同步。
+            {t.pledge}
             <br />
-            配置明文存于 <span className="sv-mono">~/.starvessel/</span>，密钥只进系统钥匙串。
+            {t.configPathBefore}<span className="sv-mono">~/.starvessel/</span>{t.configPathAfter}
           </p>
         </nav>
 
         <div className="sv-scroll min-h-0 px-12 py-7 max-[880px]:px-6">
           <div className="max-w-[940px] flex flex-col gap-10">
             {/* Section 1: BYOK keychain (status / set / delete ONLY — zero get()) */}
-            <section id="sv-settings-keys" className="sv-set-sec" aria-label="模型凭据与域名绑定">
+            <section id="sv-settings-keys" className="sv-set-sec" aria-label={t.keysAria}>
               <div>
-                <h2 className="sv-set-title">模型与密钥</h2>
+                <h2 className="sv-set-title">{t.keysTitle}</h2>
                 <p className="sv-set-note" style={hasForbiddenGet ? { color: 'var(--sv-amber-ink)', fontWeight: 600 } : undefined}>
-                  {hasForbiddenGet ? '警告：检测到 keychain.get' : '仅存系统钥匙串 · 零明文回读。界面只见尾号。'}
+                  {hasForbiddenGet ? t.forbiddenGet : t.keysNote}
                 </p>
               </div>
 
               <div className="min-w-0">
                 <div className="sv-set-table">
                   <div className="sv-set-row sv-set-head">
-                    <span>提供方</span>
-                    <span>协议</span>
-                    <span>绑定域名 · 密钥</span>
-                    <span className="text-right">操作</span>
+                    <span>{t.colProvider}</span>
+                    <span>{t.colProtocol}</span>
+                    <span>{t.colHostKey}</span>
+                    <span className="text-right">{t.colAction}</span>
                   </div>
                   {PROVIDER_PRESETS.map((preset) => {
                     const st = statuses[preset.id];
@@ -248,7 +254,7 @@ export function SettingsDialog({
                         <span className="inline-flex items-center gap-2 min-w-0">
                           {isSelected && <span className="sv-mark" data-kind="ink" aria-hidden="true" />}
                           <span className="truncate" style={{ fontWeight: isSelected ? 600 : 400 }}>
-                            {preset.label}
+                            {providerLabel(preset)}
                           </span>
                         </span>
                         <span className="sv-mono truncate" style={{ color: 'var(--sv-ink-muted)' }}>
@@ -258,7 +264,7 @@ export function SettingsDialog({
                           {st?.hint ?? preset.defaultHost}
                         </span>
                         <span className="text-right" style={{ color: st?.configured ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)', fontWeight: isSelected ? 600 : 400 }}>
-                          {isSelected ? '编辑中' : st?.configured ? '已配置' : '未配置'}
+                          {isSelected ? t.editing : st?.configured ? t.configured : t.notConfigured}
                         </span>
                       </button>
                     );
@@ -269,7 +275,7 @@ export function SettingsDialog({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                     <div className="sv-form">
                       <label htmlFor="sv-keychain-apikey" style={{ paddingBlockStart: 0 }}>
-                        {activePreset.label} API Key
+                        {t.apiKeyLabel(providerLabel(activePreset))}
                       </label>
                       <input
                         id="sv-keychain-apikey"
@@ -278,13 +284,13 @@ export function SettingsDialog({
                         autoComplete="off"
                         value={apiKeyInput}
                         onChange={(e) => setApiKeyInput(e.target.value)}
-                        placeholder="输入新密钥以更新…"
+                        placeholder={t.apiKeyPlaceholder}
                         className="sv-input-line sv-mono"
                       />
                     </div>
                     <div className="sv-form">
                       <label htmlFor="sv-keychain-host" style={{ paddingBlockStart: 0 }}>
-                        绑定域名（换域名须重授权）
+                        {t.hostLabel}
                       </label>
                       <input
                         id="sv-keychain-host"
@@ -296,7 +302,7 @@ export function SettingsDialog({
                           setAllowedHostInput(e.target.value);
                           setHostError(null);
                         }}
-                        placeholder="api.deepseek.com 或 127.0.0.1:3425"
+                        placeholder={t.hostPlaceholder}
                         className="sv-input-line sv-mono"
                       />
                     </div>
@@ -316,7 +322,7 @@ export function SettingsDialog({
                         className="sv-btn sv-btn-ghost"
                         onClick={() => void handleDeleteKey(selectedProvider)}
                       >
-                        清除当前密钥
+                        {t.clearKey}
                       </button>
                     )}
                     <button
@@ -325,7 +331,7 @@ export function SettingsDialog({
                       className="sv-btn sv-btn-ink"
                       disabled={saving || !apiKeyInput.trim() || !allowedHostInput.trim()}
                     >
-                      保存至钥匙串
+                      {t.saveKey}
                     </button>
                   </div>
                 </form>
@@ -333,15 +339,15 @@ export function SettingsDialog({
             </section>
 
             {/* Section 2: Direction-B external peers */}
-            <section id="sv-settings-peers" className="sv-set-sec" aria-label="外部协同引擎">
+            <section id="sv-settings-peers" className="sv-set-sec" aria-label={t.peersAria}>
               <div>
-                <h2 className="sv-set-title">外部协作者</h2>
-                <p className="sv-set-note">它们的每次请求都回到书桌统一确认。</p>
+                <h2 className="sv-set-title">{t.peersTitle}</h2>
+                <p className="sv-set-note">{t.peersNote}</p>
               </div>
               <div className="sv-peer-list">
                 {peers.length === 0 ? (
                   <p className="sv-empty" style={{ paddingBlock: 12 }}>
-                    未检测到外部协作者
+                    {t.peersEmpty}
                   </p>
                 ) : (
                   peers.map((peer) => (
@@ -350,7 +356,7 @@ export function SettingsDialog({
                         {peer.name}
                       </span>
                       <span style={{ color: peer.available ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)' }}>
-                        {peer.available ? '已就绪' : '未检测'}
+                        {peer.available ? t.peerReady : t.peerMissing}
                       </span>
                     </div>
                   ))
@@ -359,17 +365,17 @@ export function SettingsDialog({
             </section>
 
             {/* Section 3: theme */}
-            <section id="sv-settings-theme" className="sv-set-sec" aria-label="外观主题">
+            <section id="sv-settings-theme" className="sv-set-sec" aria-label={t.themeAria}>
               <div>
-                <h2 className="sv-set-title">外观</h2>
+                <h2 className="sv-set-title">{t.themeTitle}</h2>
               </div>
               <div>
-                <div role="group" aria-label="外观主题" className="sv-seg">
+                <div role="group" aria-label={t.themeAria} className="sv-seg">
                   {(
                     [
-                      { value: 'light', label: '晨纸' },
-                      { value: 'dark', label: '星夜' },
-                      { value: 'system', label: '跟随系统' },
+                      { value: 'light', label: t.themeLight },
+                      { value: 'dark', label: t.themeDark },
+                      { value: 'system', label: t.themeSystem },
                     ] as const
                   ).map(({ value, label }) => (
                     <button
@@ -379,6 +385,36 @@ export function SettingsDialog({
                       className="sv-seg-btn sv-seg-btn-lg"
                       aria-pressed={themePreference === value}
                       onClick={() => onSetTheme(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Section 4: language — language names stay in their own language in every locale */}
+            <section id="sv-settings-language" className="sv-set-sec" aria-label={t.languageAria}>
+              <div>
+                <h2 className="sv-set-title">{t.languageTitle}</h2>
+                <p className="sv-set-note">{t.languageNote}</p>
+              </div>
+              <div>
+                <div role="group" aria-label={t.languageAria} className="sv-seg">
+                  {(
+                    [
+                      { value: 'zh', label: '中文' },
+                      { value: 'en', label: 'English' },
+                      { value: 'system', label: t.languageSystem },
+                    ] as const
+                  ).map(({ value, label }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      data-testid={`settings-locale-${value}`}
+                      className="sv-seg-btn sv-seg-btn-lg"
+                      aria-pressed={localePreference === value}
+                      onClick={() => setLocalePreference(value)}
                     >
                       {label}
                     </button>

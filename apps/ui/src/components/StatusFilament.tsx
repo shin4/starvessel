@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useT } from '../i18n';
 
 export interface StatusFilamentProps {
   state: 'idle' | 'active' | 'paused';
@@ -11,6 +12,7 @@ export interface StatusFilamentProps {
  * static under `prefers-reduced-motion: reduce`.
  */
 export function StatusFilament({ state, label }: StatusFilamentProps) {
+  const t = useT().common;
   const [backgrounded, setBackgrounded] = useState(
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
   );
@@ -30,7 +32,7 @@ export function StatusFilament({ state, label }: StatusFilamentProps) {
       data-state={state}
       data-backgrounded={backgrounded ? 'true' : 'false'}
       role="progressbar"
-      aria-label={label ?? '任务运行状态'}
+      aria-label={label ?? t.taskStatus}
       aria-busy={state === 'active'}
       aria-hidden={state === 'idle'}
     >

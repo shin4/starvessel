@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ResolvedTheme } from '../hooks/useTheme';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
+import { useT } from '../i18n';
 
 export interface CommandPaletteAction {
   id: string;
@@ -47,60 +48,61 @@ export function CommandPalette({
   onOpenRules,
   onOpenSettings,
 }: CommandPaletteProps) {
+  const t = useT().commandPalette;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [query, setQuery] = useState('');
 
   const actions: CommandPaletteAction[] = [
     {
       id: 'toggle-lens',
-      label: lensOpen ? '收起明窗（回到刻度）' : '展开明窗（4 拍循环与 4 桶上下文）',
+      label: lensOpen ? t.closeLens : t.openLens,
       shortcut: '⌘.',
-      group: '视图',
+      group: t.groups.view,
       run: onToggleLens,
     },
     {
       id: 'toggle-theme',
-      label: resolvedTheme === 'dark' ? '切换至晨纸主题' : '切换至星夜主题',
-      group: '外观',
+      label: resolvedTheme === 'dark' ? t.toLightTheme : t.toDarkTheme,
+      group: t.groups.appearance,
       run: onToggleTheme,
     },
     {
       id: 'toggle-spike',
-      label: spikeOpen ? '收起 M0-1 技术门禁验证台' : '打开 M0-1 技术门禁验证台 (FPS / IME / CSP)',
-      group: '验证',
+      label: spikeOpen ? t.closeSpike : t.openSpike,
+      group: t.groups.verify,
       run: onToggleSpike,
     },
     {
       id: 'new-workspace',
-      label: '打开本地工作区目录新建会话',
-      group: '会话',
+      label: t.newWorkspace,
+      group: t.groups.session,
       run: onCreateWorkspaceSession,
     },
     {
       id: 'new-chat',
-      label: '新建纯对话会话（无目录、零本地写入权限）',
-      group: '会话',
+      label: t.newChat,
+      group: t.groups.session,
       run: onCreateChatSession,
     },
     {
       id: 'fork',
-      label: '从当前轮分叉试新思路（磁盘文件保持原样）',
+      label: t.fork,
       shortcut: '⌘⇧F',
-      group: '会话',
+      group: t.groups.session,
       run: onForkCurrent,
     },
     {
       id: 'open-rules',
-      label: '打开 5 个挂点的规则表（提醒 / 执行）',
+      label: t.openRules,
       shortcut: '⌘⇧R',
-      group: '规则',
+      group: t.groups.rules,
       run: onOpenRules,
     },
     {
       id: 'open-settings',
-      label: '打开工作台设置（BYOK 钥匙串与协同引擎）',
+      label: t.openSettings,
       shortcut: '⌘,',
-      group: '设置',
+      group: t.groups.settings,
       run: onOpenSettings,
     },
   ];
@@ -138,10 +140,10 @@ export function CommandPalette({
     >
       <div className="h-12 px-4 border-b flex items-center gap-3" style={{ borderColor: 'var(--sv-border)' }}>
         <h1 id="sv-cmd-title" className="sv-sr-only">
-          全局命令面板
+          {t.title}
         </h1>
         <label htmlFor="sv-cmd-input" className="sv-sr-only">
-          搜索命令
+          {t.searchLabel}
         </label>
         <input
           id="sv-cmd-input"
@@ -160,7 +162,7 @@ export function CommandPalette({
               }
             }
           }}
-          placeholder="输入命令或切换视图…"
+          placeholder={t.placeholder}
           className="sv-bare-input flex-1 min-w-0 text-[15px]"
           style={{ color: 'var(--sv-ink)' }}
         />
@@ -171,7 +173,7 @@ export function CommandPalette({
 
       <div className="max-h-[360px] overflow-y-auto pb-2">
         {filtered.length === 0 ? (
-          <p className="sv-empty px-4">没有匹配的命令</p>
+          <p className="sv-empty px-4">{t.empty}</p>
         ) : (
           groups.map((group) => (
             <section key={group} aria-label={group}>

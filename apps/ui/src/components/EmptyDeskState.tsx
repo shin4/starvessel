@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CoreClient } from '../core/client';
+import { useT } from '../i18n';
 import { StarVesselMark } from './StarVesselMark';
 
 export interface EmptyDeskStateProps {
@@ -20,6 +21,8 @@ export function EmptyDeskState({
   onCreateChatSession,
   onOpenSettings,
 }: EmptyDeskStateProps) {
+  const messages = useT();
+  const t = messages.emptyDesk;
   const [configuredCount, setConfiguredCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -42,11 +45,11 @@ export function EmptyDeskState({
   }, [client]);
 
   const keyStatus =
-    configuredCount === null ? '…' : configuredCount > 0 ? `已配 ${configuredCount}` : '未配置';
+    configuredCount === null ? '…' : configuredCount > 0 ? t.keyConfigured(configuredCount) : t.keyMissing;
   const rows: { testId: string; title: string; desc: string; side: string; onClick: () => void }[] = [
-    { testId: 'empty-open-workspace-btn', title: '打开项目', desc: '绑定本地目录读写', side: '', onClick: onCreateWorkspaceSession },
-    { testId: 'empty-new-chat-btn', title: '纯对话', desc: '零目录权限', side: '', onClick: onCreateChatSession },
-    { testId: 'empty-configure-key-btn', title: '配置密钥', desc: '系统钥匙串管理', side: keyStatus, onClick: onOpenSettings },
+    { testId: 'empty-open-workspace-btn', title: t.openProject, desc: t.openProjectDesc, side: '', onClick: onCreateWorkspaceSession },
+    { testId: 'empty-new-chat-btn', title: t.chat, desc: t.chatDesc, side: '', onClick: onCreateChatSession },
+    { testId: 'empty-configure-key-btn', title: t.configureKey, desc: t.configureKeyDesc, side: keyStatus, onClick: onOpenSettings },
   ];
 
   return (
@@ -56,13 +59,13 @@ export function EmptyDeskState({
         <div className="flex flex-col">
           <StarVesselMark size={52} className="shrink-0 -ml-1" />
           <p className="m-0 mt-4 text-[13px]" style={{ color: 'var(--sv-ink-muted)', fontWeight: 600 }}>
-            星舟
+            {messages.common.productName}
           </p>
           <h2 className="m-0 mt-1 text-[28px] leading-[1.3]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-            本地明窗工作台
+            {t.headline}
           </h2>
           <p className="m-0 mt-2 text-[15px] leading-[1.7]" style={{ color: 'var(--sv-ink-muted)' }}>
-            最容易理解的 Agent Harness。AI 和 Harness 是这么干活的。
+            {t.tagline}
           </p>
 
           <div className="mt-9 flex flex-col border-b" style={{ borderColor: 'var(--sv-border)' }}>
@@ -89,7 +92,7 @@ export function EmptyDeskState({
           </div>
 
           <p className="m-0 mt-5 text-xs leading-[1.7]" style={{ color: 'var(--sv-ink-subtle)' }}>
-            零遥测 · 零云账号 · 零云同步。对话与代码只发往你配置的模型提供方。
+            {t.pledge}
           </p>
         </div>
       </div>

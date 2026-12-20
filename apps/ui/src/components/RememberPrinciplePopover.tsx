@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
 
 export interface RememberTipControllerOptions {
   /** Whether clicking the trigger opens/pins the popover (toggletip mode) vs performing another action. */
@@ -199,6 +200,7 @@ export function RememberPrinciplePopover({
   onPointerEnter,
   onPointerLeave,
 }: RememberPrinciplePopoverProps) {
+  const t = useT().remember;
   return (
     <div
       ref={popoverRef}
@@ -213,7 +215,7 @@ export function RememberPrinciplePopover({
     >
       <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--sv-border)' }}>
         <span className="text-[13px]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-          让 AI 记住 · 原理与实现
+          {t.title}
         </span>
         <kbd className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
           Esc
@@ -222,25 +224,25 @@ export function RememberPrinciplePopover({
 
       <dl className="m-0 pt-2.5 flex flex-col gap-2 text-xs leading-[1.6]">
         <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2">
-          <dt style={{ color: 'var(--sv-ink-subtle)' }}>作用</dt>
+          <dt style={{ color: 'var(--sv-ink-subtle)' }}>{t.scopeLabel}</dt>
           <dd className="m-0" style={{ color: 'var(--sv-ink-muted)' }}>
-            仅对当前会话生效，聊长或触发历史精简后 AI 也不会忘。
+            {t.scope}
           </dd>
         </div>
 
         <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2">
-          <dt style={{ color: 'var(--sv-ink-subtle)' }}>插入位置</dt>
+          <dt style={{ color: 'var(--sv-ink-subtle)' }}>{t.whereLabel}</dt>
           <dd className="m-0" style={{ color: 'var(--sv-ink-muted)' }}>
-            开局设好固定在系统前缀；聊到一半增删改时，按修改时间点
-            <strong style={{ color: 'var(--sv-ink)' }}>锚定追加在消息流尾部</strong>
-            ，绝不回头篡改历史。
+            {t.whereBefore}
+            <strong style={{ color: 'var(--sv-ink)' }}>{t.whereStrong}</strong>
+            {t.whereAfter}
           </dd>
         </div>
 
         <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2">
-          <dt style={{ color: 'var(--sv-ink-subtle)' }}>缓存保护</dt>
+          <dt style={{ color: 'var(--sv-ink-subtle)' }}>{t.cacheLabel}</dt>
           <dd className="m-0" style={{ color: 'var(--sv-ink-muted)' }}>
-            依靠「冻结前缀 + 尾部锚定追加」，前置系统提示与已发历史对话字节零改动，持续保住 KV Cache 命中率（更快更省）。
+            {t.cache}
           </dd>
         </div>
       </dl>
@@ -253,9 +255,9 @@ export function RememberPrinciplePopover({
           <div data-kind="tail" style={{ flex: '1 1 0' }} />
         </div>
         <div className="grid grid-cols-[22%_60%_1fr] pt-1 text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-          <span>冻结前缀</span>
-          <span>历史复用缓存</span>
-          <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>尾部追加</span>
+          <span>{t.legendPrefix}</span>
+          <span>{t.legendHistory}</span>
+          <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>{t.legendTail}</span>
         </div>
       </div>
     </div>

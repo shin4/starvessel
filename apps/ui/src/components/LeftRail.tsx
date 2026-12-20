@@ -14,6 +14,7 @@ import {
 import type { SearchHit, SessionSummary, TrustMode, TrustScope } from '../core/client';
 import { formatSessionTime } from '../core/stream-reducer';
 import type { ResolvedTheme } from '../hooks/useTheme';
+import { useT } from '../i18n';
 import { StarVesselMark } from './StarVesselMark';
 
 export interface LeftRailProps {
@@ -36,31 +37,8 @@ export interface LeftRailProps {
   macOverlay?: boolean;
 }
 
-const TRUST_MODE_OPTIONS: {
-  value: TrustMode;
-  shortLabel: string;
-  label: string;
-  desc: string;
-}[] = [
-  {
-    value: 'ask',
-    shortLabel: '每次问我',
-    label: '每次问我',
-    desc: '只读放行；写文件与命令前确认',
-  },
-  {
-    value: 'workspace',
-    shortLabel: '本目录放行',
-    label: '本目录放行',
-    desc: '目录内写文件放行；exec 与配置写确认',
-  },
-  {
-    value: 'trust',
-    shortLabel: '信任模式',
-    label: '信任模式',
-    desc: '常规工具放行；配置写与高危命令确认',
-  },
-];
+/** Trust modes in menu order; their labels live in the `leftRail.trustModes` dictionary. */
+const TRUST_MODES: TrustMode[] = ['ask', 'workspace', 'trust'];
 
 export function LeftRail({
   collapsed,
@@ -81,6 +59,8 @@ export function LeftRail({
   onOpenSettings,
   macOverlay = false,
 }: LeftRailProps) {
+  const messages = useT();
+  const t = messages.leftRail;
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -88,10 +68,8 @@ export function LeftRail({
   const trustPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveScope: TrustScope = activeWorkspace ? trustScope : 'session';
-  const activeTrustOption =
-    TRUST_MODE_OPTIONS.find((opt) => opt.value === activeTrustMode) ?? TRUST_MODE_OPTIONS[0];
-  const themeToggleLabel =
-    resolvedTheme === 'dark' ? '切换至晨纸主题' : '切换至星夜主题';
+  const activeTrustLabel = (t.trustModes[activeTrustMode] ?? t.trustModes.ask).short;
+  const themeToggleLabel = resolvedTheme === 'dark' ? t.toLightTheme : t.toDarkTheme;
 
   useEffect(() => {
     const el = trustPopoverRef.current;
@@ -124,7 +102,7 @@ export function LeftRail({
   if (collapsed) {
     return (
       <nav
-        aria-label="会话侧栏（折叠）"
+        aria-label={t.railCollapsedAria}
         className="flex flex-col items-center justify-between pb-2.5 px-1.5 border-r"
         style={{ borderColor: 'var(--sv-border)', paddingTop: macOverlay ? '38px' : '10px' }}
       >
@@ -135,8 +113,8 @@ export function LeftRail({
           <button
             type="button"
             className="sv-btn sv-btn-ghost sv-btn-icon"
-            aria-label="展开侧栏"
-            title="展开侧栏"
+            aria-label={t.expandRail}
+            title={t.expandRail}
             onClick={onToggleCollapse}
           >
             <PanelLeftOpen size={15} aria-hidden="true" />
@@ -144,8 +122,8 @@ export function LeftRail({
           <button
             type="button"
             className="sv-btn sv-btn-line sv-btn-icon"
-            aria-label="新对话"
-            title="新对话"
+            aria-label={t.newChat}
+            title={t.newChat}
             onClick={() => onCreateSession(false)}
           >
             <Plus size={14} aria-hidden="true" />
@@ -190,8 +168,8 @@ export function LeftRail({
             type="button"
             data-testid="open-settings-btn"
             className="sv-btn sv-btn-ghost sv-btn-icon"
-            aria-label="打开设置 (⌘,)"
-            title="设置 (⌘,)"
+            aria-label={t.openSettings}
+            title={t.settings}
             onClick={onOpenSettings}
           >
             <SlidersHorizontal size={14} aria-hidden="true" />
@@ -203,7 +181,7 @@ export function LeftRail({
 
   return (
     <nav
-      aria-label="会话侧栏"
+      aria-label={t.railAria}
       className="flex flex-col min-h-0 px-4 pb-3.5 border-r"
       style={{ borderColor: 'var(--sv-border)' }}
     >
@@ -221,15 +199,15 @@ export function LeftRail({
         <div className="flex items-center gap-2 min-w-0">
           <StarVesselMark size={19} className="shrink-0" />
           <span className="text-[15px] leading-none truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-            星舟
+            {messages.common.productName}
           </span>
         </div>
         <button
           type="button"
           className="sv-btn sv-btn-ghost sv-btn-icon"
           style={{ color: 'var(--sv-ink-subtle)' }}
-          aria-label="收起侧栏"
-          title="收起侧栏"
+          aria-label={t.collapseRail}
+          title={t.collapseRail}
           onClick={onToggleCollapse}
         >
           <PanelLeftClose size={14} aria-hidden="true" />
@@ -244,15 +222,15 @@ export function LeftRail({
           onClick={() => onCreateSession(false)}
         >
           <Plus size={13} aria-hidden="true" />
-          新对话
+          {t.newChat}
         </button>
         <button
           type="button"
           data-testid="new-workspace-session"
           className="sv-btn sv-btn-icon-md"
           style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-muted)' }}
-          aria-label="打开本地项目目录"
-          title="打开本地项目目录"
+          aria-label={t.openProjectFolder}
+          title={t.openProjectFolder}
           onClick={() => onCreateSession(true)}
         >
           <FolderOpen size={14} aria-hidden="true" />
@@ -261,7 +239,7 @@ export function LeftRail({
 
       <div className="sv-field-line shrink-0 flex items-center gap-2">
         <label htmlFor="sv-session-search" className="sv-sr-only">
-          搜索会话
+          {t.searchSessions}
         </label>
         <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--sv-ink-subtle)' }} />
         <input
@@ -270,14 +248,14 @@ export function LeftRail({
           type="search"
           value={query}
           onChange={(e) => void handleQueryChange(e.target.value)}
-          placeholder="搜索会话"
+          placeholder={t.searchSessions}
           className="sv-bare-input w-full h-8 text-[13px]"
           style={{ color: 'var(--sv-ink)' }}
         />
       </div>
 
       <div className="sv-label shrink-0 pt-[22px] pb-2">
-        {hits ? `命中 ${hits.length} 条可见文本` : `会话 · ${sessions.length}`}
+        {hits ? t.hitCount(hits.length) : t.sessionCount(sessions.length)}
       </div>
 
       {/* Session list or search hits */}
@@ -313,7 +291,7 @@ export function LeftRail({
             className="py-2.5 text-[12.5px] border-t"
             style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
           >
-            还没有会话
+            {t.noSessions}
           </div>
         ) : (
           <ul className="sv-session-list m-0 p-0 list-none">
@@ -333,11 +311,11 @@ export function LeftRail({
                       style={{ borderColor: 'var(--sv-border)' }}
                     >
                       <div className="text-[12.5px] truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                        删除「{s.title}」？
+                        {t.deleteConfirm(s.title)}
                       </div>
                       <div className="flex items-center justify-end gap-2">
                         <button type="button" className="sv-btn sv-btn-ghost text-xs" onClick={() => setConfirmDeleteId(null)}>
-                          取消
+                          {t.cancel}
                         </button>
                         <button
                           type="button"
@@ -348,7 +326,7 @@ export function LeftRail({
                             setConfirmDeleteId(null);
                           }}
                         >
-                          确认删除
+                          {t.confirmDelete}
                         </button>
                       </div>
                     </div>
@@ -371,7 +349,7 @@ export function LeftRail({
                           {s.title}
                         </span>
                         <span className="sv-mono sv-tabular text-[11.5px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
-                          {dirName ?? '纯对话'}
+                          {dirName ?? t.chatOnly}
                           {timeStr ? ` · ${timeStr}` : ''}
                         </span>
                       </button>
@@ -381,8 +359,8 @@ export function LeftRail({
                           <button
                             type="button"
                             data-testid={`delete-session-${s.id}`}
-                            aria-label={`删除会话 ${s.title}`}
-                            title="删除此会话"
+                            aria-label={t.deleteSessionAria(s.title)}
+                            title={t.deleteSession}
                             onClick={() => setConfirmDeleteId(s.id)}
                             className="p-1 bg-transparent border-0 cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                             style={{ color: 'var(--sv-ink-subtle)' }}
@@ -391,7 +369,7 @@ export function LeftRail({
                           </button>
                         )}
                         {s.needsAttention && (
-                          <span className="sv-mark" data-kind="wait" role="img" aria-label="有待确认操作" title="有待确认操作" />
+                          <span className="sv-mark" data-kind="wait" role="img" aria-label={t.needsAttention} title={t.needsAttention} />
                         )}
                       </span>
                     </div>
@@ -406,7 +384,7 @@ export function LeftRail({
       {/* Footer: honest boundary note, trust mode (native popover="auto"), theme, settings */}
       <div className="shrink-0 pt-3 flex flex-col gap-2.5">
         <p className="m-0 text-[11.5px] leading-[1.55]" style={{ color: 'var(--sv-ink-subtle)' }}>
-          文件工具限工作区；exec 以当前用户权限运行，无系统沙箱。
+          {t.boundaryNote}
         </p>
         <div className="pt-2.5 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--sv-border)' }}>
           <button
@@ -415,11 +393,11 @@ export function LeftRail({
             popoverTarget="sv-trust-popover"
             aria-expanded={trustPopoverOpen}
             className="sv-trust-trigger sv-link inline-flex items-center gap-1.5 h-7 min-w-0 text-[13px]"
-            title="切换信任边界与权限模式"
+            title={t.trustTriggerTitle}
           >
-            <span style={{ color: 'var(--sv-ink-subtle)' }}>信任</span>
+            <span style={{ color: 'var(--sv-ink-subtle)' }}>{t.trust}</span>
             <span className="truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              {activeTrustOption.shortLabel}
+              {activeTrustLabel}
             </span>
             <ChevronDown size={12} aria-hidden="true" style={{ color: 'var(--sv-ink)' }} />
           </button>
@@ -428,14 +406,14 @@ export function LeftRail({
           <div ref={trustPopoverRef} id="sv-trust-popover" popover="auto" data-testid="trust-popover" className="sv-popover">
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <span className="text-[14px]" style={{ fontWeight: 600 }}>
-                信任边界
+                {t.trustBoundary}
               </span>
               {activeWorkspace && (
-                <div role="group" aria-label="信任模式作用域" className="sv-seg">
+                <div role="group" aria-label={t.trustScopeAria} className="sv-seg">
                   {(
                     [
-                      { value: 'workspace', label: '本目录' },
-                      { value: 'session', label: '本会话' },
+                      { value: 'workspace', label: t.scopeWorkspace },
+                      { value: 'session', label: t.scopeSession },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -456,16 +434,17 @@ export function LeftRail({
               )}
             </div>
 
-            {TRUST_MODE_OPTIONS.map((opt) => {
-              const selected = opt.value === activeTrustMode;
+            {TRUST_MODES.map((mode) => {
+              const opt = t.trustModes[mode];
+              const selected = mode === activeTrustMode;
               return (
                 <button
-                  key={opt.value}
+                  key={mode}
                   type="button"
-                  data-testid={`trust-mode-${opt.value}`}
+                  data-testid={`trust-mode-${mode}`}
                   aria-pressed={selected}
                   onClick={() => {
-                    onChangeTrustMode(opt.value, effectiveScope);
+                    onChangeTrustMode(mode, effectiveScope);
                     trustPopoverRef.current?.hidePopover?.();
                   }}
                   className="sv-option border-t"
@@ -491,7 +470,7 @@ export function LeftRail({
               className="m-0 px-4 pt-2.5 pb-3 border-t text-[11.5px] leading-[1.6]"
               style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
             >
-              文件工具限工作区；exec 以当前用户权限运行，无系统沙箱。
+              {t.boundaryNote}
             </p>
           </div>
 
@@ -510,8 +489,8 @@ export function LeftRail({
               type="button"
               data-testid="open-settings-btn"
               className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label="打开设置 (⌘,)"
-              title="设置 (⌘,)"
+              aria-label={t.openSettings}
+              title={t.settings}
               onClick={onOpenSettings}
             >
               <SlidersHorizontal size={14} aria-hidden="true" />

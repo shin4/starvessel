@@ -3,6 +3,7 @@ import { CornerDownLeft, FolderOpen, Pin, X } from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
 import type { DeskError } from '../core/stream-reducer';
 import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
+import { useT } from '../i18n';
 import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
 export interface ComposerProps {
@@ -72,6 +73,7 @@ export function Composer({
   onPickWorkspace,
   onOpenNotes,
 }: ComposerProps) {
+  const t = useT().composer;
   const [editingArgs, setEditingArgs] = useState(false);
   const [editedArgsJson, setEditedArgsJson] = useState('');
   const [skipping, setSkipping] = useState(false);
@@ -132,7 +134,7 @@ export function Composer({
     if (!pendingConfirm) return;
     const ok = await onResolveConfirm(pendingConfirm.id, {
       kind: 'skip',
-      reason: skipReason.trim() || '先跳过这一步',
+      reason: skipReason.trim() || t.skipDefaultReason,
     });
     if (ok) {
       setSkipping(false);
@@ -141,10 +143,10 @@ export function Composer({
   };
 
   const placeholderText = isRunning
-    ? '输入插话，⌘Enter 排队…'
+    ? t.placeholderRunning
     : hasMessages
-      ? '继续对话…'
-      : '输入消息…';
+      ? t.placeholderContinue
+      : t.placeholderNew;
 
   const submitDisabled = disabled || !draft.trim();
 
@@ -156,7 +158,7 @@ export function Composer({
           <div data-testid="desk-error-banner" role="alert" className="sv-zone-strip">
             <span className="sv-wait">
               <span className="sv-mark" data-kind="wait" aria-hidden="true" />
-              出错
+              {t.error}
             </span>
             <div className="min-w-0 py-2">
               <div style={{ color: 'var(--sv-ink)' }}>{deskError.message}</div>
@@ -177,7 +179,7 @@ export function Composer({
                     onOpenSettings();
                   }}
                 >
-                  {deskError.kind === 'host_mismatch' ? '重新授权 Host' : '前往配置密钥'}
+                  {deskError.kind === 'host_mismatch' ? t.reauthorizeHost : t.goSetKey}
                 </button>
               )}
               {deskError.kind === 'offline' && onRetryRefresh && (
@@ -189,14 +191,14 @@ export function Composer({
                     onRetryRefresh();
                   }}
                 >
-                  重试连接
+                  {t.retryConnection}
                 </button>
               )}
               {onDismissError && (
                 <button
                   type="button"
                   className="sv-btn sv-btn-ghost sv-btn-icon"
-                  aria-label="关闭错误提示"
+                  aria-label={t.dismissError}
                   onClick={onDismissError}
                 >
                   <X size={14} aria-hidden="true" />
@@ -217,7 +219,7 @@ export function Composer({
           >
             <span className="sv-wait">
               <span className="sv-mark" data-kind="wait" aria-hidden="true" />
-              组字中 · 待确认
+              {t.composingWaiting}
             </span>
             <span className="sv-zone-cmd">
               <span style={{ color: 'var(--sv-ink-subtle)' }}>{pendingConfirm.toolName}</span>
@@ -230,18 +232,18 @@ export function Composer({
               )}
             </span>
             <span className="text-[12.5px] shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
-              上屏后确认
+              {t.confirmAfterCommit}
             </span>
           </div>
         )}
 
         {/* Full confirmation when NOT composing: one line says what is about to happen */}
         {pendingConfirm && !isComposing && (
-          <section data-testid="confirm-card-full" aria-label="操作确认">
+          <section data-testid="confirm-card-full" aria-label={t.confirmAria}>
             <div className="sv-zone-strip">
               <span className="sv-wait">
                 <span className="sv-mark" data-kind="wait" aria-hidden="true" />
-                {pendingConfirm.isConfigWrite ? '配置保护' : '待确认'}
+                {pendingConfirm.isConfigWrite ? t.configGuard : t.waiting}
               </span>
               <span className="sv-zone-cmd" title={pendingConfirm.commandOrPath}>
                 <span style={{ color: 'var(--sv-ink-subtle)' }}>{pendingConfirm.toolName}</span>
@@ -252,7 +254,7 @@ export function Composer({
                 {editingArgs ? (
                   <>
                     <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setEditingArgs(false)}>
-                      取消修改
+                      {t.cancelEdit}
                     </button>
                     <button
                       type="button"
@@ -260,7 +262,7 @@ export function Composer({
                       className="sv-btn sv-btn-ink"
                       onClick={() => void submitEditedArgs()}
                     >
-                      重验并执行
+                      {t.recheckAndRun}
                       <CornerDownLeft size={13} aria-hidden="true" />
                     </button>
                   </>
@@ -269,19 +271,19 @@ export function Composer({
                     <button
                       type="button"
                       className="sv-btn sv-btn-ghost"
-                      aria-label="取消跳过"
+                      aria-label={t.cancelSkipAria}
                       onClick={() => setSkipping(false)}
                     >
-                      取消
+                      {t.cancel}
                     </button>
                     <button type="button" className="sv-btn sv-btn-line" onClick={() => void submitSkip()}>
-                      确认跳过
+                      {t.confirmSkip}
                     </button>
                   </>
                 ) : (
                   <>
                     <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setSkipping(true)}>
-                      跳过
+                      {t.skip}
                     </button>
                     {canEditArgs && (
                       <button
@@ -290,7 +292,7 @@ export function Composer({
                         className="sv-btn sv-btn-ghost"
                         onClick={openArgsEditor}
                       >
-                        改参数
+                        {t.editArgs}
                       </button>
                     )}
                     {pendingConfirm.canUpgradeToWorkspace && trustMode === 'ask' && (
@@ -304,7 +306,7 @@ export function Composer({
                           })
                         }
                       >
-                        本目录始终放行
+                        {t.alwaysAllowHere}
                       </button>
                     )}
                     <button
@@ -313,7 +315,7 @@ export function Composer({
                       className="sv-btn sv-btn-ink"
                       onClick={() => void onResolveConfirm(pendingConfirm.id, { kind: 'approve' })}
                     >
-                      执行
+                      {t.run}
                       <CornerDownLeft size={13} aria-hidden="true" />
                     </button>
                   </>
@@ -339,7 +341,7 @@ export function Composer({
                   className="block pb-1.5 text-[11.5px]"
                   style={{ color: 'var(--sv-ink-muted)' }}
                 >
-                  修改参数（确认后重新经 PathFacts 与规则二次核验）：
+                  {t.editArgsLabel}
                 </label>
                 <textarea
                   id="sv-edit-args"
@@ -355,7 +357,7 @@ export function Composer({
             {skipping && (
               <div className="pt-2 flex flex-col">
                 <label htmlFor="sv-skip-reason" className="text-[11.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                  跳过原因
+                  {t.skipReasonLabel}
                 </label>
                 <input
                   id="sv-skip-reason"
@@ -369,7 +371,7 @@ export function Composer({
                       void submitSkip();
                     }
                   }}
-                  placeholder="说明原因（将写回上下文让模型调整方案）"
+                  placeholder={t.skipReasonPlaceholder}
                   className="sv-input-line"
                 />
               </div>
@@ -380,7 +382,7 @@ export function Composer({
         {/* Native <textarea> (NEVER contenteditable) */}
         <form onSubmit={handleFormSubmit}>
           <label htmlFor="sv-composer-input" className="sv-sr-only">
-            向星舟发送指令、运行中插话或排队续做
+            {t.inputLabel}
           </label>
           <div className="sv-composer-field pt-3 pb-1" data-replicated-value={draft}>
             <textarea
@@ -406,14 +408,14 @@ export function Composer({
                   className="sv-mono text-[11.5px]"
                   style={{ color: 'var(--sv-amber-ink)' }}
                 >
-                  IME 组字中 · Enter 保护
+                  {t.imeGuard}
                 </span>
               ) : (
                 <>
                   {!workspace && (
                     <button type="button" className="sv-link inline-flex items-center gap-1.5" onClick={onPickWorkspace}>
                       <FolderOpen size={12} aria-hidden="true" />
-                      绑定目录
+                      {t.bindFolder}
                     </button>
                   )}
                   {onOpenNotes && (
@@ -430,8 +432,8 @@ export function Composer({
                         }}
                       >
                         <Pin size={12} aria-hidden="true" />
-                        <span>
-                          让 AI 记住
+                        <span className="whitespace-nowrap">
+                          {t.remember}
                           {notesCount > 0 && <span className="sv-num"> · {notesCount}</span>}
                         </span>
                       </button>
@@ -447,12 +449,12 @@ export function Composer({
                     type="button"
                     data-testid="composer-help-btn"
                     popoverTarget="sv-composer-help"
-                    aria-label="快捷键与输入说明"
+                    aria-label={t.helpAria}
                     aria-expanded={helpOpen}
                     className="sv-help-trigger sv-link sv-mono text-[11.5px] truncate"
                     style={{ color: 'var(--sv-ink-subtle)' }}
                   >
-                    Enter {isRunning ? '插话' : '发送'} · ⌘Enter 排队 · Esc Esc 急停
+                    {t.helpLine(isRunning)}
                   </button>
                   <div
                     ref={helpPopoverRef}
@@ -463,10 +465,10 @@ export function Composer({
                     data-testid="composer-help-popover"
                     className="sv-toggletip"
                   >
-                    <span className="sv-mono">Enter</span> 发送 / 运行中插话 ·{' '}
-                    <span className="sv-mono">⌘Enter</span> 排队续做 ·{' '}
-                    <span className="sv-mono">Shift+Enter</span> 换行 ·{' '}
-                    <span className="sv-mono">Esc Esc</span> 急停
+                    <span className="sv-mono">Enter</span> {t.helpSend} ·{' '}
+                    <span className="sv-mono">⌘Enter</span> {t.helpQueue} ·{' '}
+                    <span className="sv-mono">Shift+Enter</span> {t.helpNewline} ·{' '}
+                    <span className="sv-mono">Esc Esc</span> {t.helpStop}
                   </div>
                 </>
               )}
@@ -475,8 +477,8 @@ export function Composer({
             <div className="flex items-center gap-2 shrink-0">
               {isRunning && (
                 <>
-                  <button type="button" className="sv-btn sv-btn-ghost" onClick={onCancelRun} title="优雅急停 (Esc Esc)">
-                    停止
+                  <button type="button" className="sv-btn sv-btn-ghost" onClick={onCancelRun} title={t.stopTitle}>
+                    {t.stop}
                   </button>
                   <button
                     type="button"
@@ -484,14 +486,14 @@ export function Composer({
                     className="sv-btn sv-btn-ghost"
                     disabled={submitDisabled}
                     onClick={onFollowUp}
-                    title="等待本轮结束后自动续做 (⌘Enter)"
+                    title={t.queueTitle}
                   >
-                    排队
+                    {t.queue}
                   </button>
                 </>
               )}
               <button type="submit" data-testid="composer-submit" className="sv-btn sv-btn-ink" disabled={submitDisabled}>
-                {isRunning ? '插话' : '发送'}
+                {isRunning ? t.steer : t.send}
                 <CornerDownLeft size={12} aria-hidden="true" />
               </button>
             </div>
