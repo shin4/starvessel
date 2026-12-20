@@ -1,0 +1,311 @@
+<div align="center">
+
+[简体中文](README.md) &nbsp;·&nbsp; **English** &nbsp;·&nbsp; [日本語](README.ja.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" width="96" alt="StarVessel">
+</picture>
+
+# StarVessel
+
+### This is how AI and a Harness get work done.
+
+**The easiest Agent Harness to understand.**<br>
+What went into the context this turn, how much the cache saved, how tools and rules hand off to each other — open the Luminous Lens and see it at a glance.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
+  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel runs 100% on your own machine: no telemetry, no cloud account, no cloud sync. Your prompts, code, and tool results are sent only to the model providers you configured in providers.toml.">
+</picture>
+
+[![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
+![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
+
+**[Follow one turn](#follow-one-turn)** &nbsp;·&nbsp; **[The whole desk](#the-whole-desk)** &nbsp;·&nbsp; **[Quick start](#quick-start)** &nbsp;·&nbsp; **[Architecture](#architecture)** &nbsp;·&nbsp; **[Security and privacy](#security-and-privacy)** &nbsp;·&nbsp; **[Blueprint](docs/blueprint.md)** &nbsp;·&nbsp; **[Interactive architecture map](docs/architecture.html)**
+
+<br>
+
+<img src="docs/assets/hero-concept.png" width="832" alt="The core idea of StarVessel: the origami star shuttle at the centre is the AI model thinking; the ring around it is the Harness as a transparent workbench — 01 assembling context, 02 rules and confirmation, 03 tool results flowing back. The AI does the thinking, the Harness lays every step out in the open.">
+
+</div>
+
+<br>
+
+> [!NOTE]
+> StarVessel's interface is Chinese-first, so the screenshots below show the Chinese UI. UI labels are quoted in their original form with an English gloss on first mention.
+
+## Follow one turn
+
+You say one sentence; behind the scenes the Harness does four things, then goes back to the model with the tool results for another round of thinking. That is the Agent loop. Every picture below is a real piece of the interface.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.png">
+  <img src="docs/assets/loop-light.png" width="832" alt="The four-beat loop track: 01 Context, 02 Thinking, 03 Tool (awaiting confirmation), 04 Answer, with tool results flowing back to 01">
+</picture>
+
+### 01 · Assemble the context
+
+A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & Remembered / Files & Tools / Conversation** — and draws them on a single ruler: hatching is reused cache, solid is computed this turn, and the hollow cell at the end is the tail anchor.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/context-dark.png">
+  <img src="docs/assets/context-light.png" width="832" alt="The context ruler and four-bucket table: 24.6k / 128k, 78% cache reuse, zero cache busts from tail anchoring">
+</picture>
+
+Many people casually drop a temporary instruction into the system prompt and bust the entire prefix KV cache — slower and more expensive. StarVessel's system prefix is frozen for good after the first turn; anything you add mid-session with **让 AI 记住** ("have the AI remember") is anchored at the tail of the messages, so the cache already computed takes **zero busts**.
+
+<details>
+<summary><b>Three guarantees about context</b> (frozen prefix · tail anchoring · tool pairs never split)</summary>
+
+<br>
+
+| | Guarantee |
+| :-- | :-- |
+| **System prefix frozen for good** | `WirePrompt::system()` becomes read-only after first-turn assembly; the leading bytes are never rewritten mid-session |
+| **Tail-anchored, zero cache busts** | Notes added or changed mid-session through **让 AI 记住** are sent anchored at the message tail by a monotonic projection index — the model still follows them, and the KV cache computed so far takes **zero busts** |
+| **Tool pairs are never split** | The anchor position strictly avoids the gap between an `Assistant(tool_calls)` and its `ToolResult`, and survives automatic `compact()` |
+
+</details>
+
+### 02 · The model thinks
+
+The model only does the reasoning. What it thought and which rule nudged it before a tool call are laid out as step rows, one thing per row. When you switch models across providers mid-session, encrypted reasoning blocks (`ThoughtBlock`) are isolated automatically — no HTTP 400.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steps-dark.png">
+  <img src="docs/assets/steps-light.png" width="700" alt="Step rows: a 62-character thinking summary and a rule reminder on the before_tool slot">
+</picture>
+</p>
+
+### 03 · Call a tool ↺ flow back
+
+When the model wants to call a tool, the call passes the rules first, then you. Confirmation and input share one decision zone at the bottom; vermilion means exactly one thing across the whole interface: **waiting on you**. The tool result is written back to the "Files & Tools" bucket, and the loop returns to 01 for the next beat.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/decision-dark.png">
+  <img src="docs/assets/decision-light.png" width="716" alt="The bottom decision zone: an exec command awaiting confirmation, the trust note, and the input box, with an external Agent sub-track drawn in dashed rules above">
+</picture>
+</p>
+
+- **Steer and queue while it runs**: no need to watch it drift and start over — press <kbd>Enter</kbd> to steer as soon as the current step finishes, <kbd>⌘</kbd> <kbd>Enter</kbd> to queue the next step, and <kbd>Esc</kbd> <kbd>Esc</kbd> to stop gracefully and clean up the child process tree.
+- **Zero interference with CJK input methods (IME)**: the main input is a native `<textarea>` (never `contenteditable`), layered with `isComposing` + `keyCode === 229` + a 50ms debounce; while you are composing in Pinyin or Wubi, the confirmation bar drops to a 40px light strip and never steals focus or swallows characters.
+- **Honest changes and undo**: files StarVessel edits itself are backed up to `.undo/` before writing, with per-file diff and one-click undo; files changed on disk by `exec` commands or external Agents are listed plainly after the turn as "external change · cannot be undone", pointing you to `git diff` — it never pretends it can restore everything.
+- **Working with external Agents on your machine**: through the outbound `codex-client` and `acp-client`, the `@Codex` / `@ACP` you already have locally join on a dashed sub-track, where you see task handoff, progress, per-agent usage, and pending confirmations live.
+
+### 04 · Answer and wrap up
+
+Before delivery, the rules on the "before stop" slot run their checks deterministically. A rule is the thing you would normally say to correct the AI, saved as one readable `.toml` and attached to one of 5 fixed lifecycle slots: **before sending to the model**, **before a tool call**, **after a tool call**, **when stuck in a loop**, and **before stop**. It can give the model a reminder, or deterministically run a static command (such as `cargo check`). Delete the file and it is fully uninstalled.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
+  <img src="docs/assets/rules-light.png" width="832" alt="The rule table across 5 slots: global rules versus hash-confirmed project rules, with reminders and static argv execution kept apart">
+</picture>
+
+<details>
+<summary><b>What a deterministic rule looks like</b> (<code>~/.starvessel/rules/cargo-check.toml</code>)</summary>
+
+<br>
+
+```toml
+id = "rust-cargo-check"
+name = "Check after Rust edits"
+slot = "before_stop"
+enabled = true
+
+[when]
+modified_glob = "**/*.rs"
+max_triggers_per_run = 2
+
+[action]
+kind = "run"                  # strictly a static argv array, zero shell interpolation, 30s timeout by default
+argv = ["cargo", "check", "--quiet"]
+```
+
+</details>
+
+## The whole desk
+
+The main workbench uses the 「刻度」 ("graduation") layout: no cards, no shadows, only hairlines to divide regions. Sessions and the trust boundary live on the left, the conversation in the middle, and a 156px context ruler stays on the right. Paper Light (`#F7F6F3`) and Carbon Dark (`#0B0C0E`) are both first-class themes; the whole UI uses only `400`/`600` weights and tabular monospace numerals.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
+  <img src="docs/assets/desk-light.png" width="832" alt="The StarVessel Luminous Studio Desk: hairline step rows, the bottom decision zone, and the 156px context ruler on the right">
+</picture>
+
+The ruler has three apertures. It rests quietly by default and opens only when you want to look; it steps through the 4-beat loop only when you click **演示** ("Demo"), then settles and stays still, strictly honoring `prefers-reduced-motion`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
+  <img src="docs/assets/lens-states-light.png" width="832" alt="The ruler's three apertures: 156px at rest, the 348px Luminous Lens side panel, and the 64/36 fullscreen Lens, with a reading legend">
+</picture>
+
+| Keys | What it does |
+| :-- | :-- |
+| <kbd>⌘</kbd> <kbd>.</kbd> | Ruler ⇄ 348px Luminous Lens side panel |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> | Open the 64/36 fullscreen Lens |
+| <kbd>Enter</kbd> / <kbd>⌘</kbd> <kbd>Enter</kbd> | Steer while running / queue the next step |
+| <kbd>Esc</kbd> <kbd>Esc</kbd> | Stop and clean up the child process tree |
+| <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>⌘</kbd> <kbd>,</kbd> | Command palette / Settings |
+
+<sub>On Windows, replace <kbd>⌘</kbd> with <kbd>Ctrl</kbd>.</sub>
+
+<details>
+<summary><b>The full 64/36 fullscreen Lens</b> (loop track · ruler · four-bucket table · single-view inspector)</summary>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
+  <img src="docs/assets/lens-light.png" width="832" alt="The StarVessel fullscreen Lens: the four-beat loop track, context ruler, and four-bucket table on the left 64%, and a single-view inspector on the right 36%">
+</picture>
+
+| | |
+| :-- | :-- |
+| **4-cell loop track, stop wherever you click** | Click any of `01 Context · 02 Thinking · 03 Tool · 04 Answer` to freeze on that beat; press `←` / `→` to compare cache and tool changes across turns |
+| **One focused view on the right** | Four tabs at the top — `执行` (Run) · `文件` (Files) · `记住` (Remembered) · `JSONL` — show one thing at a time; clicking any beat on the left or any row of the four-bucket table switches the tab for you |
+| **Full keyboard accessibility** | Every tablist supports `←`/`→` and `Home`/`End` roving focus without clashing with global turn switching |
+
+</details>
+
+<details>
+<summary><b>O(1) fork: try a new idea in place from any turn</b></summary>
+
+<br>
+
+Want to probe a different direction from any turn? **Fork** a new line of thought in place in `O(1)`; files on disk stay as they are and the original mainline is left untouched.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branches-dark.png">
+  <img src="docs/assets/branches-light.png" width="832" alt="The O(1) causal fork tree: tree on the left, preview on the right, forking in place to try a new idea">
+</picture>
+
+</details>
+
+## Is StarVessel for you?
+
+Most Agent tools hide context, cache, and the tool loop inside a black box. That is comfortable while things go well, but once the agent drifts, burns tokens, or breaks your code, you have no idea which step went wrong. At the other extreme, purely minimalist tools throw away the handles that help you see the process, correct course, and hold the line.
+
+StarVessel puts the whole machine out in the open:
+
+- **See what actually happened each turn**: which 4 buckets went into the context, how much KV cache was reused, why the model called this tool, which rule stepped in or ran a check — press `⌘.` to open the Luminous Lens and it is all there.
+- **Take the wheel at any time**: press `Enter` to steer right after the current step, `⌘Enter` to queue the next one; while a CJK IME is composing, the confirmation card drops to a 40px light strip and never steals focus or swallows characters.
+- **It fits better the longer you use it — habits become a few lines of plain text**: save an offhand correction as `~/.starvessel/rules/*.toml` in one click (remind the model, or run a static `cargo check` automatically); delete the file and it is gone, with no black-box plugin tax.
+- **Your data stays on your own disk**: every session is a plain-text `.jsonl` causal tree, your own API keys live in the system keychain, and through ACP / Codex you can bring in the external Agents already on your machine.
+
+If you want to understand **how AI and a Harness work together**, care about a transparent process you can steer at any moment, and enjoy shaping the workbench step by step into your own, it is for you. If you need unattended, ultra-long-horizon tasks, or just want a cloud-hosted black box that takes care of everything without showing the process, you do not need StarVessel.
+
+Supports **macOS 14+ (`arm64`)** and **Windows 11 (`x64`)** (Windows `arm64` is experimental). 100% local-first BYOK, shipped as a desktop app and the `sv` command line.
+
+## Quick start
+
+**1 · Check your environment and run the full test suite.** You need Rust `stable`, Node.js `>= 22`, and `pnpm` (`11.21.0`):
+
+```sh
+cargo test --workspace
+pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
+bash scripts/check-invariants.sh
+```
+
+**2 · Package or launch the desktop app.** Build the signed desktop app on the matching platform:
+
+```sh
+# macOS arm64 (produces a signed StarVessel.app and .dmg; optional --keychain-smoke / --notarize)
+bash scripts/package-macos.sh
+
+# Windows x64 (standard installer and an offline all-in-one WebView2 installer)
+pwsh -File scripts/package-windows.ps1
+```
+
+<sub>The macOS release build measures 21 MB for the `.app` and 9.8 MB for the `.dmg`, with inside-out Developer ID signing and a Keychain ACL smoke check built in; on Windows there is a lightweight standard installer and a fully offline installer that bundles the Evergreen Standalone WebView2.</sub>
+
+**3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
+
+<details>
+<summary><b>Or stay in the terminal the whole time</b> (<code>sv run</code> · <code>sv daemon --stdio</code>)</summary>
+
+<br>
+
+```sh
+cargo run -p sv-daemon -- run "Read README.md and summarize the core design"   # foreground mode with interactive confirmation
+cargo run -p sv-daemon -- daemon --stdio                                       # privileged pipe mode for the parent desktop shell
+```
+
+</details>
+
+## Supported models and external agents
+
+DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · local multi-protocol gateways (yetone/magpie · vLLM) · any OpenAI- or Anthropic-compatible endpoint · outbound collaboration with @Codex / @ACP
+
+No heavyweight vendor SDKs — 4 thin HTTP/SSE drivers talk to providers directly. Switching models across providers mid-session isolates encrypted reasoning blocks (`ThoughtBlock`) automatically, which eliminates HTTP 400s.
+
+<details>
+<summary><b>Reuse a gateway or inference server already on your machine</b> (<code>~/.starvessel/providers.toml</code>)</summary>
+
+<br>
+
+If you already run [magpie](https://github.com/yetone/magpie) or a local inference server, a few lines in `~/.starvessel/providers.toml` are enough to reuse it:
+
+```toml
+[providers.local-magpie]
+wire = "openai_chat"
+base_url = "http://127.0.0.1:3425/v1"
+```
+
+</details>
+
+## Architecture
+
+Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell — no embedded script VM, no black-box middleware. The heart, `sv-core`, is capped at **2,200 lines of pure-sync Rust**; CI statically forbids any async, network, or OS dependency, so you can read all of it in an afternoon.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img src="docs/assets/architecture-light.svg" width="832" alt="StarVessel architecture: the React UI connects through CoreClient to the thin Tauri v2 shell, which drives sv-daemon over a private parent-child --stdio pipe, alongside the pure-sync heart sv-core, the 4-protocol sv-llm, and the local runtime sv-runtime">
+</picture>
+
+<details>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,860 LOC of Rust in total)</summary>
+
+<br>
+
+| Module | Responsibility | Measured size | Hard CI invariant |
+| :-- | :-- | --: | :-- |
+| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 831 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
+| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, zero-bust `context`, `tree`, 5-slot `rules` | 2,195 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
+| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,512 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,056 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 19/19 `m0_5` security tests |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
+| [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 12,320 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 36/36 + Playwright 18/18 |
+
+</details>
+
+## Security and privacy
+
+Beyond the 100% on-device, zero-telemetry pledge at the top, StarVessel is just as plain about its permission boundaries:
+
+- **Dual-channel privilege isolation**: privileged commands — resolving confirmations, changing the trust mode, saving rules, reading or writing the keychain, delegating to external Agents — are accepted **only** from the parent desktop shell over its private anonymous `--stdio` pipe. The external UDS (`0600`) and Windows Named Pipe (protected SDDL DACL; restricted tokens get `ERROR_ACCESS_DENIED` straight from the kernel) expose read, steer, and cancel only.
+- **Keychain with host binding**: API keys live only in macOS Keychain or Windows Credential Manager and are bound to the hostname of their `base_url` (changing the host always requires re-confirmation). The front end never gets a plaintext key, and loaded keys and `STARVESSEL_*` are scrubbed from the environments of `exec` and external Agent child processes.
+- **An honest Route A boundary (no OS-level sandbox)**: v2.0 enables no OS sandbox on either macOS or Windows. Of the 6 built-in tools, the file tools (`read`/`write`/`edit`/`grep`/`find`) are strictly confined to the authorized workspace by `PathFacts` (canonical path + symlink re-check); local `exec` runs with your current user's privileges, backed by process-tree cleanup via macOS `setpgid`/`killpg` and Windows Job Object, cross-platform high-impact command reminders, and a default "ask me every time" confirmation mode.
+- **Project rules are capped in trust**: rules shipped in a repository's `<workspace>/.starvessel/` are hard-forbidden from `allow`, from overriding `providers.toml`, and from unconfirmed automatic `run`. First load or any content change must be hash-confirmed, and writes to the config directories always prompt, in every trust mode.
+
+## Documentation
+
+The documents below are written in Chinese.
+
+| | |
+| :-- | :-- |
+| **[Product and engineering blueprint](docs/blueprint.md)** | Full architecture decisions, 5-crate boundaries, state machine, JSONL v1 spec, and the phased roadmap |
+| **[Interactive architecture map](docs/architecture.html)** | Open it in a browser and trace steering, undo, collaboration, and shell switching scenario by scenario |
+| **[External architecture review record](docs/decisions/2026-12-18-architecture-review.md)** | The evidence behind key technical trade-offs and security gates |
+| **[Multi-protocol gateway research](docs/research/magpie-protocol-analysis.md)** | Protocol governance and anti-400 lessons absorbed from `yetone/magpie` |
+| **[Repository architecture red lines](AGENTS.md)** | Hard invariants, dependency direction, and verification discipline |
+
+## Status
+
+- [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the 「刻度」 main interface, and the 64/36 fullscreen Lens.
+- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (36/36) / Playwright Chromium & WebKit (18/18) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **macOS `arm64` signed packaging ready**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), with the Keychain ACL smoke test passing.
+- [ ] **v2.0 release wrap-up**: Apple notarization, plus real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.

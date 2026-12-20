@@ -1,0 +1,311 @@
+<div align="center">
+
+[简体中文](README.md) &nbsp;·&nbsp; [English](README.en.md) &nbsp;·&nbsp; **日本語**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" width="96" alt="StarVessel">
+</picture>
+
+# StarVessel
+
+### AI と Harness は、こうやって仕事をしている。
+
+**いちばん理解しやすい Agent Harness。**<br>
+毎ターンのコンテキストに何が入り、キャッシュでどれだけ節約でき、ツールとルールがどう引き継がれるのか。Luminous Lens を開けばひと目でわかります。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
+  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。プロンプト、コード、ツールの実行結果は、あなた自身が providers.toml に設定したモデルプロバイダーにのみ送信されます。">
+</picture>
+
+[![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
+![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
+
+**[ターンをひとつ追ってみる](#ターンをひとつ追ってみる)** &nbsp;·&nbsp; **[デスク全景](#デスク全景)** &nbsp;·&nbsp; **[クイックスタート](#クイックスタート)** &nbsp;·&nbsp; **[全体構成](#全体構成)** &nbsp;·&nbsp; **[セキュリティとプライバシー](#セキュリティとプライバシー)** &nbsp;·&nbsp; **[ブループリント](docs/blueprint.md)** &nbsp;·&nbsp; **[インタラクティブ構成図](docs/architecture.html)**
+
+<br>
+
+<img src="docs/assets/hero-concept.png" width="832" alt="StarVessel のコアコンセプト：中央の折り紙の星のシャトルは AI モデルの思考を表し、外側のリングは 01 コンテキストの装填、02 ルールと確認、03 ツール結果の還流からなる Harness の透明なワークベンチ。AI は考えることを担い、Harness はすべてのステップを見える場所に並べます。">
+
+</div>
+
+<br>
+
+> [!NOTE]
+> StarVessel の UI は中国語ファーストのため、以下のスクリーンショットは中国語 UI のものです。UI 上のラベルは原文のまま引用し、初出時に日本語の説明を添えています。
+
+## ターンをひとつ追ってみる
+
+あなたがひとこと話しかけると、Harness は裏側で 4 つのことを行い、ツールの結果を持ってモデルに戻り、もう一度考えさせます。これが Agent ループです。以下の各ステップの画像は、すべて実際の UI の一部です。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.png">
+  <img src="docs/assets/loop-light.png" width="832" alt="4 拍のループトラック：01 コンテキスト、02 思考、03 ツール（確認待ち）、04 回答。ツール結果は 01 に還流する">
+</picture>
+
+### 01 · コンテキストを装填する
+
+大規模言語モデル自体には記憶がなく、毎ターン、コンテキストを組み立て直して送る必要があります。StarVessel はそれを **システム / ルールと記憶 / ファイルとツール / 会話** の 4 つのバケットに分けた明細として、1 本の目盛り定規の上に描きます。斜線は再利用されたキャッシュ、塗りつぶしはこのターンで新たに計算された部分、末尾の白抜きのマスは末尾アンカーです。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/context-dark.png">
+  <img src="docs/assets/context-light.png" width="832" alt="コンテキスト定規と 4 バケット表：24.6k / 128k、キャッシュ再利用 78%、末尾挿入によるキャッシュ破壊 0">
+</picture>
+
+システムプロンプトに一時的な指示をつい書き足してしまい、プレフィックスの KV キャッシュを丸ごと無効にしてしまう人は少なくありません。遅くなり、コストも上がります。StarVessel のシステムプレフィックスは最初のターン以降、永久に凍結されます。セッション途中に **让 AI 记住**（「AI に覚えさせる」）で追加した取り決めはメッセージの末尾にアンカーされ、計算済みのキャッシュは **1 バイトも壊れません**。
+
+<details>
+<summary><b>コンテキストに関する 3 つの保証</b>（プレフィックス凍結 · 末尾アンカー · ツールのペアを分断しない）</summary>
+
+<br>
+
+| | 保証 |
+| :-- | :-- |
+| **システムプレフィックスは永久凍結** | `WirePrompt::system()` は最初のターンの組み立て後に読み取り専用となり、セッション途中で先頭のバイト列を書き換えることは決してありません |
+| **末尾アンカーでキャッシュ破壊ゼロ** | セッション途中に **让 AI 记住** で追加・変更した取り決めは、単調な投影インデックスに従ってメッセージ末尾にアンカーして送信されます。モデルは通常どおりそれに従い、計算済みの KV キャッシュは **一切壊れません** |
+| **ツールのペアは決して分断しない** | アンカー位置は `Assistant(tool_calls)` と `ToolResult` の間を厳密に避け、自動圧縮 `compact()` をまたいでも保持されます |
+
+</details>
+
+### 02 · モデルが考える
+
+モデルが担うのは推論だけです。何を考えたのか、ツール呼び出しの前にどのルールが注意を促したのかは、1 行 1 事のステップ行として並びます。プロバイダーをまたいで途中でモデルを切り替えても、暗号化された思考ブロック（`ThoughtBlock`）は自動的に隔離され、HTTP 400 は起きません。
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steps-dark.png">
+  <img src="docs/assets/steps-light.png" width="700" alt="ステップ行：62 文字の思考サマリーと、before_tool スロット上のルールによる注意喚起">
+</picture>
+</p>
+
+### 03 · ツールを呼ぶ ↺ 還流
+
+モデルがツールを呼ぼうとすると、まずルールを通り、次にあなたを通ります。確認と入力は画面下部のひとつの決定ゾーンにまとまっています。朱色は UI 全体でただひとつのこと、**あなたを待っている** ことだけを意味します。ツールの結果は「ファイルとツール」バケットに書き戻され、01 に戻って次の拍に入ります。
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/decision-dark.png">
+  <img src="docs/assets/decision-light.png" width="716" alt="下部の決定ゾーン：確認待ちの exec コマンド、信頼に関する説明、入力欄。その上には破線で描かれた外部 Agent のサブトラック">
+</picture>
+</p>
+
+- **実行中の割り込みとキュー**：脱線するのをただ待ってやり直す必要はありません。<kbd>Enter</kbd> で現在のステップ完了後すぐに割り込んで軌道修正、<kbd>⌘</kbd> <kbd>Enter</kbd> で次の作業をキューに追加、<kbd>Esc</kbd> <kbd>Esc</kbd> で穏やかに緊急停止し、子プロセスツリーを片付けます。
+- **CJK 入力メソッド（IME）への干渉ゼロ**：メイン入力欄はネイティブの `<textarea>` を堅持し（`contenteditable` は不使用）、`isComposing` + `keyCode === 229` + 50ms のデバウンスを重ねています。変換中は確認バーが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりすることはありません。
+- **正直な変更と取り消し**：StarVessel 自身が変更するファイルは、書き込み前に `.undo/` へ自動バックアップされ、ファイル単位の Diff とワンクリックの取り消しに対応します。`exec` コマンドや外部 Agent がディスク上で変更したファイルは、ターン終了後に「外部変更 · 取り消し不可」としてありのまま一覧表示し、`git diff` でのレビューへ案内します。何でも元に戻せるふりは決してしません。
+- **ローカルの外部 Agent との協調**：アウトバウンドの `codex-client` と `acp-client` を通じて、手元にすでにある `@Codex` / `@ACP` を破線で描かれたサブトラックに招き入れ、タスクの引き継ぎ、進捗、使用量の内訳、確認待ちの操作をリアルタイムに確認できます。
+
+### 04 · 回答と仕上げ
+
+成果物を渡す前に、「仕上げ前」スロットに掛けられたルールが決定的にチェックを実行します。ルールとは、普段 AI を軌道修正するときに口にするひとことを、読みやすい `.toml` 1 本として保存し、5 つの固定ライフサイクルスロットに掛けたものです。スロットは **モデルに送る前**、**ツール呼び出し前**、**ツール呼び出し後**、**同じところで行き詰まったとき**、**仕上げ前** の 5 つ。モデルに注意を促すことも、静的なコマンド（`cargo check` など）を決定的に自動実行することもできます。ファイルを削除すれば完全にアンインストールされます。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
+  <img src="docs/assets/rules-light.png" width="832" alt="5 つのスロットのルール表：グローバルルールとハッシュ確認済みのプロジェクトルールを区別し、注意喚起と静的 argv 実行を分けて表示">
+</picture>
+
+<details>
+<summary><b>決定的なルールの例</b>（<code>~/.starvessel/rules/cargo-check.toml</code>）</summary>
+
+<br>
+
+```toml
+id = "rust-cargo-check"
+name = "Rust 変更後の自動チェック"
+slot = "before_stop"
+enabled = true
+
+[when]
+modified_glob = "**/*.rs"
+max_triggers_per_run = 2
+
+[action]
+kind = "run"                  # 厳密に静的な argv 配列のみ。シェル展開なし、デフォルトで 30 秒タイムアウト
+argv = ["cargo", "check", "--quiet"]
+```
+
+</details>
+
+## デスク全景
+
+メインのワークベンチは「刻度」（目盛り）レイアウトを採用しています。カードも影もなく、ヘアラインだけで領域を区切ります。左にセッションと信頼境界、中央に会話、右には 156px のコンテキスト定規が常駐します。Paper Light（`#F7F6F3`）と Carbon Dark（`#0B0C0E`）の両テーマにネイティブ対応し、全体で `400`/`600` のウェイトと等幅の数字だけを使います。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
+  <img src="docs/assets/desk-light.png" width="832" alt="StarVessel の Luminous Studio Desk メイン画面：ヘアラインのステップ行、下部の決定ゾーン、右側の 156px コンテキスト定規">
+</picture>
+
+定規には 3 段階の開き方があります。普段は静かに待機して邪魔をせず、見たいときにだけ開きます。**演示**（「デモ」）をクリックしたときだけ 4 拍のループを 1 マスずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
+  <img src="docs/assets/lens-states-light.png" width="832" alt="定規の 3 段階の開き方：156px の待機状態、348px の Luminous Lens サイドパネル、64/36 の全画面 Lens。読み方の凡例付き">
+</picture>
+
+| キー | 動作 |
+| :-- | :-- |
+| <kbd>⌘</kbd> <kbd>.</kbd> | 定規 ⇄ 348px の Luminous Lens サイドパネル |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> | 64/36 の全画面 Lens を開く |
+| <kbd>Enter</kbd> / <kbd>⌘</kbd> <kbd>Enter</kbd> | 実行中に割り込んで軌道修正 / 次のステップをキューに追加 |
+| <kbd>Esc</kbd> <kbd>Esc</kbd> | 緊急停止して子プロセスツリーを片付ける |
+| <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>⌘</kbd> <kbd>,</kbd> | コマンドパレット / 設定 |
+
+<sub>Windows では <kbd>⌘</kbd> を <kbd>Ctrl</kbd> に読み替えてください。</sub>
+
+<details>
+<summary><b>64/36 全画面 Lens の全体像</b>（ループトラック · 定規 · 4 バケット表 · シングルビューのインスペクター）</summary>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
+  <img src="docs/assets/lens-light.png" width="832" alt="StarVessel の全画面 Lens：左 64% に 4 拍のループトラック、コンテキスト定規、4 バケット表、右 36% にシングルビューのインスペクター">
+</picture>
+
+| | |
+| :-- | :-- |
+| **4 マスのループトラック、クリックした場所で止まる** | `01 コンテキスト · 02 思考 · 03 ツール · 04 回答` の 4 マスはいつでもクリックして任意の拍で止められます。`←` / `→` でターンをまたいでキャッシュとツールの変化を見比べられます |
+| **右側はひとつのビューに集中** | 上部の `执行`（実行）· `文件`（ファイル）· `记住`（記憶）· `JSONL` の 4 つのタブで、一度に見るのはひとつだけ。左側の任意の拍や 4 バケット表の行をクリックすると、タブが連動して切り替わります |
+| **完全なキーボードアクセシビリティ** | すべての Tablist が `←`/`→`、`Home`/`End` によるフォーカス移動に対応し、グローバルなターン切り替えと衝突しません |
+
+</details>
+
+<details>
+<summary><b>O(1) フォーク：任意のターンからその場で新しい案を試す</b></summary>
+
+<br>
+
+任意のターンで別の方向を試したくなったら、その場で `O(1)` の **フォーク** により新しい案を分岐できます。ディスク上のファイルはそのままで、元のメインラインを汚しません。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branches-dark.png">
+  <img src="docs/assets/branches-light.png" width="832" alt="O(1) の因果フォークツリー：左にツリー、右にプレビュー。その場でフォークして新しい案を試す">
+</picture>
+
+</details>
+
+## StarVessel はあなたに向いていますか
+
+多くの Agent ツールは、コンテキスト、キャッシュ、ツールループをブラックボックスの中に隠しています。順調なときは確かに楽ですが、ひとたび脱線したり、トークンを浪費したり、コードを壊したりすると、どのステップでおかしくなったのかまったくわかりません。その対極にある純粋なミニマリズムのツールは、過程を見通し、その場で軌道修正し、最後の一線を守るための手がかりまで一緒に削ぎ落としてしまいました。
+
+StarVessel は、その仕組み全体を見える場所に出します。
+
+- **毎ターン、実際に何が起きたのかがわかる**：コンテキストに入った 4 つのバケット、KV キャッシュの再利用量、モデルがなぜそのツールを呼んだのか、どのルールが止めたのか、あるいは自動でチェックを走らせたのか。`⌘.` で Luminous Lens を開けばひと目でわかります。
+- **走っている途中でいつでも舵を取れる**：`Enter` で現在のステップ終了後すぐに割り込んで軌道修正、`⌘Enter` で次のステップをキューに追加。IME の変換中は確認カードが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりしません。
+- **使うほど手に馴染み、習慣は数行の平文になる**：ふと口にした軌道修正のひとことを、ワンクリックで `~/.starvessel/rules/*.toml` に保存できます（モデルへの注意喚起、または静的な `cargo check` の自動実行）。ファイルを削除すれば完全にアンインストールされ、ブラックボックスなプラグイン税はありません。
+- **データはすべて自分のディスクに**：すべてのセッションはプレーンテキストの `.jsonl` 因果ツリー。自前の API キーはシステムのキーチェーンに保存され、ACP / Codex を通じて手元の外部 Agent と一緒に作業することもできます。
+
+**AI と Harness がどう連携して仕事をしているのか** を理解したい方、過程の透明性といつでも割り込んで軌道修正できることを重視する方、ワークベンチを少しずつ自分の手に馴染む形へ整えていくのが好きな方に向いています。無人で動く超長時間の複雑なタスクが必要な方や、過程をまったく気にせずクラウドに全面的に任せられるブラックボックスだけが欲しい方には、StarVessel は必要ありません。
+
+**macOS 14+（`arm64`）** と **Windows 11（`x64`）** に対応しています（Windows `arm64` は実験的）。100% ローカルファーストの BYOK で、デスクトップアプリと `sv` コマンドラインを提供します。
+
+## クイックスタート
+
+**1 · 環境を確認し、全テストを実行する。** Rust `stable`、Node.js `>= 22`、`pnpm`（`11.21.0`）が必要です。
+
+```sh
+cargo test --workspace
+pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
+bash scripts/check-invariants.sh
+```
+
+**2 · デスクトップアプリをパッケージ化または起動する。** 対応するプラットフォームで署名付きデスクトップアプリをビルドします。
+
+```sh
+# macOS arm64（署名付きの StarVessel.app と .dmg を生成。--keychain-smoke / --notarize は任意）
+bash scripts/package-macos.sh
+
+# Windows x64（標準インストーラーと、WebView2 同梱のオフラインインストーラー）
+pwsh -File scripts/package-windows.ps1
+```
+
+<sub>macOS のリリースビルドは実測で `.app` が 21 MB、`.dmg` が 9.8 MB。inside-out の Developer ID 署名と Keychain ACL のスモークチェックを内蔵しています。Windows では軽量な標準インストーラーと、Evergreen Standalone を同梱した完全オフラインの WebView2 インストーラーの両方を提供します。</sub>
+
+**3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
+
+<details>
+<summary><b>最初から最後までターミナルで動かすこともできます</b>（<code>sv run</code> · <code>sv daemon --stdio</code>）</summary>
+
+<br>
+
+```sh
+cargo run -p sv-daemon -- run "README.md を読んで、中心となる設計を要約して"   # フォアグラウンドの対話確認モード
+cargo run -p sv-daemon -- daemon --stdio                                       # 親デスクトップシェル用の特権パイプモード
+```
+
+</details>
+
+## 対応モデルと外部 Agent 連携
+
+DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · ローカルのマルチプロトコルゲートウェイ（yetone/magpie · vLLM）· OpenAI / Anthropic 互換の任意のエンドポイント · アウトバウンド連携 @Codex / @ACP
+
+重量級のベンダー SDK は一切使わず、4 本の薄い HTTP/SSE ドライバーで直接接続します。プロバイダーをまたいで途中でモデルを切り替えても、暗号化された思考ブロック（`ThoughtBlock`）を自動的に隔離し、HTTP 400 を根絶します。
+
+<details>
+<summary><b>手元のゲートウェイや推論サーバーを再利用する</b>（<code>~/.starvessel/providers.toml</code>）</summary>
+
+<br>
+
+手元ですでに [magpie](https://github.com/yetone/magpie) やローカルの推論サーバーを動かしているなら、`~/.starvessel/providers.toml` に数行追加するだけでそのまま再利用できます。
+
+```toml
+[providers.local-magpie]
+wire = "openai_chat"
+base_url = "http://127.0.0.1:3425/v1"
+```
+
+</details>
+
+## 全体構成
+
+責務の明確な 5 つの Rust クレートと、ごく薄い Tauri v2 シェルで構成されています。組み込みのスクリプト VM も、ブラックボックスなミドルウェアもありません。中核の `sv-core` は **純粋同期 Rust 2,200 行** 以内に固定され、CI が非同期・ネットワーク・OS への依存を静的に禁止しているため、午後ひとつで読み通せます。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img src="docs/assets/architecture-light.svg" width="832" alt="StarVessel の全体構成：React UI は CoreClient を経由して薄い Tauri v2 シェルに接続し、親子間のプライベートな --stdio パイプを通じて sv-daemon、純粋同期の心臓部 sv-core、4 プロトコルの sv-llm、ローカルランタイム sv-runtime を駆動する">
+</picture>
+
+<details>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,860 LOC）</summary>
+
+<br>
+
+| モジュール | 責務 | 実測規模 | CI のハード不変条件 |
+| :-- | :-- | --: | :-- |
+| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 831 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
+| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、キャッシュ破壊ゼロの `context`、`tree`、5 スロットの `rules` | 2,195 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
+| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,512 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 19/19 |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
+| [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 12,320 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 36/36 + Playwright 18/18 |
+
+</details>
+
+## セキュリティとプライバシー
+
+冒頭に掲げた 100% ローカル動作とテレメトリゼロの約束に加え、StarVessel は権限の境界についても同じように率直です。
+
+- **デュアルチャネルによる権限分離**：確認の承認、信頼モードの変更、ルールの保存、キーチェーンの読み書き、外部 Agent への委任といった特権コマンドは、親デスクトップシェルがプライベートな匿名 `--stdio` パイプ経由で送るリクエスト **のみ** 受け付けます。外部向けの UDS（`0600`）と Windows Named Pipe（保護された SDDL DACL。制限付きトークンにはカーネルが直接 `ERROR_ACCESS_DENIED` を返します）で開放されるのは、読み取り・割り込み・キャンセルだけです。
+- **キーチェーンとホストのバインド**：API キーは macOS Keychain または Windows 資格情報マネージャーにのみ保存され、対応する `base_url` のホスト名にバインドされます（ホストを変更すると必ず再確認が必要です）。フロントエンドが平文のキーを取得することは決してなく、`exec` と外部 Agent の子プロセスの環境からは、読み込み済みのキーと `STARVESSEL_*` が自動的に除去されます。
+- **正直な Route A の境界（OS レベルのサンドボックスなし）**：v2.0 では macOS と Windows のどちらでも OS サンドボックスを有効にしていません。組み込みの 6 つのツールのうち、ファイル系ツール（`read`/`write`/`edit`/`grep`/`find`）は `PathFacts`（正規化パス + シンボリックリンクの再検証）によって許可されたワークスペース内に厳密に閉じ込められます。ローカルの `exec` は現在のユーザー権限で実行され、macOS の `setpgid`/`killpg` と Windows Job Object によるプロセスツリーの後片付け、クロスプラットフォームの高リスクコマンド警告、そしてデフォルトの「毎回確認する」モードを備えています。
+- **プロジェクトルールの信頼には上限がある**：リポジトリに同梱された `<workspace>/.starvessel/` のルールでは、`allow`、`providers.toml` の上書き、未確認の自動 `run` がハードに禁止されています。初回の読み込み時と内容の変更時には必ずハッシュ確認が必要で、設定ディレクトリへの書き込みはどの信頼モードでも必ず確認ダイアログが表示されます。
+
+## ドキュメント
+
+以下のドキュメントは中国語で書かれています。
+
+| | |
+| :-- | :-- |
+| **[プロダクトとエンジニアリングのブループリント](docs/blueprint.md)** | アーキテクチャ上の決定事項の全体、5 クレートの境界、ステートマシン、JSONL v1 仕様、段階的なロードマップ |
+| **[インタラクティブ構成図](docs/architecture.html)** | ブラウザーで直接開き、割り込み・取り消し・協調・シェル切り替えをシナリオごとに順を追って確認できます |
+| **[外部アーキテクチャレビューの記録](docs/decisions/2026-12-18-architecture-review.md)** | 主要な技術的トレードオフとセキュリティゲートの背後にある実証的な根拠 |
+| **[マルチプロトコルゲートウェイの調査](docs/research/magpie-protocol-analysis.md)** | `yetone/magpie` から取り入れたプロトコル管理と 400 防止の知見 |
+| **[リポジトリのアーキテクチャ上のレッドライン](AGENTS.md)** | ハード不変条件、依存の方向、検証の規律 |
+
+## 現在の進捗
+
+- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、「刻度」メイン画面、64/36 の全画面 Lens。
+- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（36/36）/ Playwright Chromium & WebKit（18/18）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **macOS `arm64` の署名付きパッケージ準備完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）、および Keychain ACL のスモークテストに合格。
+- [ ] **v2.0 リリースの仕上げ**：Apple の公証（Notarization）、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。

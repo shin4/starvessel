@@ -1,5 +1,7 @@
 <div align="center">
 
+**简体中文** &nbsp;·&nbsp; [English](README.en.md) &nbsp;·&nbsp; [日本語](README.ja.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
   <img src="docs/assets/logo-light.svg" width="96" alt="StarVessel">
