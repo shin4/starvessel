@@ -24,6 +24,7 @@ import type {
 import { computeTurnNumbers } from '../core/stream-reducer';
 import { FullscreenLensBody, type BranchNodeItem } from './FullscreenLensBody';
 import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
+import { StarVesselMark } from './StarVesselMark';
 import { handleTabListKeyDown } from './tablist-keys';
 
 export type LensTab = 'context' | 'branches' | 'rules';
@@ -219,13 +220,7 @@ export function LuminousLens({
           {/* Left: Brand + Cross-Turn Switcher (←/→ keyboard stepping lives in App) */}
           <div className="flex items-center gap-4 min-w-0">
             <span className="inline-flex items-center gap-2 text-[13px] shrink-0" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              <span
-                className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] sv-mono text-[10px]"
-                style={{ backgroundColor: 'var(--sv-ink)', color: 'var(--sv-bg)', fontWeight: 600 }}
-                aria-hidden="true"
-              >
-                ◎
-              </span>
+              <StarVesselMark size={18} className="shrink-0" />
               明窗
             </span>
 

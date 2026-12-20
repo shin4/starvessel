@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen, KeyRound, MessageSquare } from 'lucide-react';
 import type { CoreClient } from '../core/client';
+import { StarVesselMark } from './StarVesselMark';
 
 export interface EmptyDeskStateProps {
   client: CoreClient;
@@ -48,17 +49,7 @@ export function EmptyDeskState({
     >
       <div className="w-full max-w-[580px] space-y-7">
         <div className="flex items-center gap-3">
-          <span
-            className="inline-flex items-center justify-center w-8 h-8 rounded-[3px] sv-mono text-sm shrink-0"
-            style={{
-              backgroundColor: 'var(--sv-ink)',
-              color: 'var(--sv-bg)',
-              fontWeight: 600,
-            }}
-            aria-hidden="true"
-          >
-            ◎
-          </span>
+          <StarVesselMark size={36} framed className="shrink-0" />
           <div className="space-y-0.5">
             <h2 className="m-0 text-base leading-tight" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
               星舟

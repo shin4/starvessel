@@ -1,8 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
-  <rect x="8" y="8" width="112" height="112" rx="24" fill="#111110"/>
-  <rect x="9" y="9" width="110" height="110" rx="23" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-  <circle cx="64" cy="64" r="30" stroke="#F7F6F3" stroke-width="4.5"/>
-  <circle cx="64" cy="64" r="10.5" fill="#F7F6F3"/>
-  <path d="M 64 34 A 30 30 0 0 1 94 64" stroke="#EA4B1E" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="94" cy="64" r="6.5" fill="#EA4B1E"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="a2phi-paper" x1="20" y1="12" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EFECE4"/>
+    </linearGradient>
+    <linearGradient id="a2phi-v" x1="78" y1="145.494" x2="134" y2="188.565" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF5F32"/>
+      <stop offset="100%" stop-color="#DC3E14"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#a2phi-paper)"/>
+  <rect x="13" y="13" width="230" height="230" rx="53" stroke="rgba(17,17,16,0.10)" stroke-width="2"/>
+  <path d="M 67.205354 165.996654 A 71.691943 71.691943 0 0 0 193.477674 157.196042" stroke="rgba(17,17,16,0.13)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M 100.616115 55.992086 C 101.794812 69.743559 104.938006 72.886753 118.689479 74.065450 C 104.938006 75.244148 101.794812 78.387342 100.616115 92.138815 C 99.437417 78.387342 96.294223 75.244148 82.542750 74.065450 C 96.294223 72.886753 99.437417 69.743559 100.616115 55.992086 Z" fill="#EA4B1E"/>
+  <path d="M 43.377743228706 140.000000000000 L 192.120000000000 65.000000000000 L 112.000000000000 138.000000000000 Z" fill="#111110"/>
+  <path d="M 78.000000000000 145.493692220358 L 110.400000000000 144.549392177648 L 134.000000000000 188.565160723819 Z" fill="url(#a2phi-v)"/>
+  <path d="M 116.688239464832 142.521819655944 L 196.497743228706 69.804723116218 L 140.000000000000 186.000000000000 Z" fill="#2B2B28"/>
 </svg>

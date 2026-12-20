@@ -15,6 +15,7 @@ import {
 import type { SearchHit, SessionSummary, TrustMode, TrustScope } from '../core/client';
 import { formatSessionTime } from '../core/stream-reducer';
 import type { ResolvedTheme } from '../hooks/useTheme';
+import { StarVesselMark } from './StarVesselMark';
 
 export interface LeftRailProps {
   collapsed: boolean;
@@ -230,17 +231,7 @@ export function LeftRail({
         className="h-12 shrink-0 px-3.5 flex items-center justify-between"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] sv-mono text-[10px] shrink-0"
-            style={{
-              backgroundColor: 'var(--sv-ink)',
-              color: 'var(--sv-bg)',
-              fontWeight: 600,
-            }}
-            aria-hidden="true"
-          >
-            ◎
-          </span>
+          <StarVesselMark size={18} className="shrink-0" />
           <span
             className="text-[13px] leading-none tracking-[0.04em] truncate"
             style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
