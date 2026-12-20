@@ -9,7 +9,8 @@
  *   `--sv-amber` is the dot/line colour (non-text), `--sv-amber-ink` is the text colour (>= 4.5:1).
  * - External peers are drawn with dashed lines, not a second accent colour.
  * - Typography: 400 and 600 weights ONLY; tabular-nums; mono stack NEVER ends with bare `monospace`.
- *   Fonts are never fetched from the network (zero-outbound pledge): the stacks fall back to system faces.
+ *   Geist / Geist Mono are bundled (fonts.css, Latin subset); fonts are never fetched from the network
+ *   (zero-outbound pledge). CJK text uses the system faces further down the stacks.
  */
 
 :root {
