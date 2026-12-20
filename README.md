@@ -11,7 +11,12 @@
 
 **最容易理解的 Agent Harness。**<br>
 每一轮上下文装了什么、缓存省了多少、工具与规则如何接力，打开明窗一眼看清。<br>
-平时安静干活，想看的时候摊开给你看明白——纯本地、零黑盒、一下午能读完内核。
+平时安静干活，想看的时候摊开给你看明白——零黑盒、一下午能读完内核。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
+  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel 100% 运行在你的本机，没有任何遥测上报、不绑定云端账号、不做云同步。你的提示词、代码与工具结果只发往你自己在 providers.toml 里配置的模型服务商。">
+</picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
 ![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
@@ -201,7 +206,7 @@ argv = ["cargo", "check", "--quiet"]
 
 ## 安全与隐私
 
-StarVessel **100% 运行在你的本机**，没有任何遥测上报、不绑定云端账号、不做云同步。你的提示词、代码与工具结果只发往你自己在 `providers.toml` 里配置的模型服务商。
+除了开头的 100% 本机运行与零遥测承诺，StarVessel 在权限边界上也同样直白：
 
 - **双通道权限隔离**：确认审批、修改信任模式、保存规则、读写钥匙串、委派外部 Agent 等特权指令，**仅**接受父桌面壳经私有 `--stdio` 匿名管道发来的请求；外部 UDS（`0600`）与 Windows Named Pipe（受保护 SDDL DACL，受限 Token 由内核直接返回 `ERROR_ACCESS_DENIED`）只开放只读、插话与取消。
 - **钥匙串与 Host 绑定**：API Key 仅存 macOS Keychain 或 Windows 凭据管理器，并绑定到对应的 `base_url` 主机名（改 Host 必重新确认）；前端永远拿不到明文密钥，`exec` 与外部 Agent 子进程环境自动清洗已加载密钥与 `STARVESSEL_*`。

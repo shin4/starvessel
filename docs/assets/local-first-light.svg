@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="52" viewBox="0 0 760 52" fill="none">
+  <text x="380" y="20" text-anchor="middle" fill="#EA4B1E" font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Inter', sans-serif" font-size="14" font-weight="600">StarVessel 100% 运行在你的本机，没有任何遥测上报、不绑定云端账号、不做云同步。</text>
+  <text x="380" y="42" text-anchor="middle" fill="#EA4B1E" font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Inter', sans-serif" font-size="14" font-weight="600">你的提示词、代码与工具结果只发往你自己在 <tspan fill="#B83210" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'PingFang SC'" font-size="13.5">providers.toml</tspan> 里配置的模型服务商。</text>
+</svg>
