@@ -18,6 +18,7 @@ import {
   type UndoReport,
 } from './core/client';
 import { asFixtureClient, createAppCoreClient } from './core/create-client';
+import { L as fixtureText } from './core/fixture-client';
 import {
   applyStreamDelta,
   classifyClientError,
@@ -760,11 +761,17 @@ export function App({ clientOverride }: AppProps) {
           id: `cfm_peer_${track.trackId}`,
           sessionId: activeSessionId,
           toolName: `${track.peerName}:exec`,
-          title: `外部协同确认 · ${track.peerName} 请求运行命令`,
+          title: fixtureText(
+            `外部协同确认 · ${track.peerName} 请求运行命令`,
+            `External agent confirmation · ${track.peerName} asks to run a command`,
+          ),
           commandOrPath: 'npm test -- payment',
           argsJson: JSON.stringify({ command: 'npm test -- payment', cwd: track.handoffDir }, null, 2),
           trustMode: activeSession.trustMode,
-          reason: '所有外部 Peer 回调均透出至主工作台统一确认，绝不背后静默放行。',
+          reason: fixtureText(
+            '所有外部 Peer 回调均透出至主工作台统一确认，绝不背后静默放行。',
+            'Every external peer callback surfaces on the desk for one confirmation; nothing is allowed silently behind your back.',
+          ),
         });
       }
     }

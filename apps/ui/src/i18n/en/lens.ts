@@ -117,7 +117,7 @@ export const lens: Messages['lens'] = {
   forkNode: 'Session fork node',
   forkNote: 'A fork copies only the conversation. Files on disk stay as they are.',
   forkPoint: 'Fork point',
-  forkHere: 'Fork from here',
+  forkHere: 'Fork here',
   jump: 'Jump',
   forkOrigin: 'Fork origin',
   noText: '(no text)',

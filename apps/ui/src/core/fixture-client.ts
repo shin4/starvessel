@@ -2,6 +2,7 @@
  * Rich realistic developer session fixture implementing CoreClient.
  * Used for offline Vite dev, unit tests, and Playwright Chromium/WebKit E2E.
  */
+import { getLocale } from '../i18n';
 import { assertSafeExternalUrl, type CoreClient, type KeychainStatus } from './client';
 import type {
   ConfirmDecision,
@@ -36,10 +37,19 @@ export interface FixtureClientExtras {
 
 export type FixtureCoreClient = CoreClient & { fixture: FixtureClientExtras };
 
+/**
+ * Demo content in the language that is active when it is read: the seeded session is built
+ * once at page load, so it follows the language the page was opened in. Strings that stand in
+ * for daemon errors stay Chinese in both languages, exactly as the real daemon reports them.
+ */
+export function L(zh: string, en: string): string {
+  return getLocale() === 'zh' ? zh : en;
+}
+
 const INITIAL_SESSIONS: SessionSummary[] = [
   {
     id: 'sess_7f3a9c',
-    title: '重构 JWT 刷新逻辑',
+    title: L('重构 JWT 刷新逻辑', 'Refactor JWT refresh logic'),
     workspace: '/Users/me/api-srv',
     model: 'deepseek-reasoner',
     trustMode: 'workspace',
@@ -51,7 +61,7 @@ const INITIAL_SESSIONS: SessionSummary[] = [
   },
   {
     id: 'sess_2b9e41',
-    title: '排查 WebView2 中文输入法候选窗',
+    title: L('排查 WebView2 中文输入法候选窗', 'Debug the WebView2 IME candidate window'),
     workspace: '/Users/me/starvessel-v2',
     model: 'claude-sonnet-4',
     trustMode: 'ask',
@@ -61,7 +71,7 @@ const INITIAL_SESSIONS: SessionSummary[] = [
   },
   {
     id: 'sess_9d11f0',
-    title: '梳理 Rust Sans-I/O 边界清单',
+    title: L('梳理 Rust Sans-I/O 边界清单', 'Map the Rust Sans-I/O boundary'),
     workspace: null,
     model: 'deepseek-chat',
     trustMode: 'ask',
@@ -81,7 +91,7 @@ const AUTH_DIFF_PREVIEW = `@@ -84,18 +84,32 @@ pub struct TokenRefresher {
      pub async fn refresh_if_expired(&self, now: u64) -> Result<Token, AuthError> {
 -        let _guard = self.lock.lock().await;
 -        self.fetch_remote_token(now).await
-+        // Singleflight 合并并发刷新，保留既有 AuthError::Expired 错误码
++        // ${L('Singleflight 合并并发刷新，保留既有 AuthError::Expired 错误码', 'Singleflight merges concurrent refreshes and keeps the AuthError::Expired code')}
 +        if let Some(waiter) = self.join_inflight() {
 +            waiter.notified().await;
 +            return self.cached_token_or_err(now);
@@ -100,14 +110,14 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       parent: null,
       ts: 1766041200,
       type: 'session_meta',
-      text: '重构 JWT 刷新逻辑',
+      text: L('重构 JWT 刷新逻辑', 'Refactor JWT refresh logic'),
     },
     {
       id: 'e_4b81d0a3',
       parent: 'e_7f3a9c12',
       ts: 1766041205,
       type: 'notes',
-      items: ['不引入新 crate', '保持现有错误码兼容'],
+      items: [L('不引入新 crate', 'No new crates'), L('保持现有错误码兼容', 'Keep existing error codes compatible')],
     },
     {
       id: 'e_91c20e44',
@@ -115,7 +125,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766041210,
       type: 'user',
       turn_index: 1,
-      text: '排查 src/auth.rs 并发刷新 token 时的竞态并重构，顺便把刷新锁改成单飞 (singleflight) 避免雪崩。',
+      text: L('排查 src/auth.rs 并发刷新 token 时的竞态并重构，顺便把刷新锁改成单飞 (singleflight) 避免雪崩。', 'Find the race in src/auth.rs when tokens refresh concurrently and refactor it. While you are there, turn the refresh lock into a singleflight so it cannot stampede.'),
     },
     {
       id: 'e_a305f819',
@@ -124,22 +134,29 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       type: 'assistant',
       turn_index: 1,
       thought: {
-        summary: '已核对锁粒度与过期窗口：原 Mutex 仅串行化请求，未合并并发刷新导致重复命中上游鉴权接口。改用单飞通知器且不新增外部依赖。',
+        summary: L('已核对锁粒度与过期窗口：原 Mutex 仅串行化请求，未合并并发刷新导致重复命中上游鉴权接口。改用单飞通知器且不新增外部依赖。', 'Checked lock granularity and the expiry window: the old Mutex only serialized requests and never merged concurrent refreshes, so the upstream auth endpoint was hit repeatedly. Switching to a singleflight notifier with no new dependency.'),
         opaque: {
           wire: 'openai_chat:deepseek',
           kind: 'reasoning_content',
           payload: '[opaque-encrypted-reasoning-preserved-for-same-wire]',
         },
       },
-      text: `已完成 \`src/auth.rs\` 的并发竞态定位与单飞（singleflight）重构：
+      text: L(
+        `已完成 \`src/auth.rs\` 的并发竞态定位与单飞（singleflight）重构：
 
 1. **根因定位**：原实现使用粗粒度 \`Mutex<()>\` 串行化 \`refresh_if_expired\`，但在释放锁前未检查新签发的过期窗口，导致并发队列中的后续请求重复刷新 token。
 2. **改造方案**：仅使用标准库与现有 \`tokio::sync::Notify\` 实现单飞等待队列，**零新增 crate**，并完整保留 \`AuthError::Expired\` / \`AuthError::UpstreamTimeout\` 错误码契约。
 3. **验证结果**：触发确定性收尾规则执行 \`cargo check --quiet\`，已通过编译检查。`,
+        `Found the concurrency race in \`src/auth.rs\` and refactored it to singleflight:
+
+1. **Root cause**: the old code serialized \`refresh_if_expired\` behind a coarse \`Mutex<()>\` but never re-checked the freshly issued expiry window before releasing the lock, so queued requests refreshed the token again.
+2. **Change**: a singleflight wait queue built only on the standard library and the existing \`tokio::sync::Notify\`, with **no new crates**, keeping the \`AuthError::Expired\` / \`AuthError::UpstreamTimeout\` error-code contract intact.
+3. **Verification**: the deterministic before-stop rule ran \`cargo check --quiet\`, and it compiled cleanly.`,
+      ),
       hook_applied: [
         {
           ruleId: 'rust-cargo-check',
-          ruleName: 'Rust 修改后自动运行 cargo check',
+          ruleName: L('Rust 修改后自动运行 cargo check', 'Run cargo check after Rust edits'),
           slot: 'before_stop',
           kind: 'run',
           summary: 'cargo check --quiet',
@@ -169,7 +186,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766041260,
       type: 'user',
       turn_index: 2,
-      text: '补齐并发单测并验证错误码兼容。',
+      text: L('补齐并发单测并验证错误码兼容。', 'Add the concurrency unit tests and verify error-code compatibility.'),
     },
     {
       id: 'e_d04e662a',
@@ -178,16 +195,16 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       type: 'assistant',
       turn_index: 2,
       thought: {
-        summary: '先读取 tests/auth_test.rs 的现有夹具，再补充 16 并发 singleflight 用例并运行定向单测。',
+        summary: L('先读取 tests/auth_test.rs 的现有夹具，再补充 16 并发 singleflight 用例并运行定向单测。', 'Read the existing fixtures in tests/auth_test.rs first, then add a 16-way concurrent singleflight case and run the targeted unit tests.'),
       },
-      text: '我先读取了 `tests/auth_test.rs`（214 行，耗时 `14ms`），准备运行 `cargo test --lib auth` 验证单飞锁与错误码兼容性。',
+      text: L('我先读取了 `tests/auth_test.rs`（214 行，耗时 `14ms`），准备运行 `cargo test --lib auth` 验证单飞锁与错误码兼容性。', 'I read `tests/auth_test.rs` first (214 lines, `14ms`) and am about to run `cargo test --lib auth` to verify the singleflight lock and error-code compatibility.'),
       hook_applied: [
         {
           ruleId: 'ask-before-config-write',
-          ruleName: '改配置前先问我',
+          ruleName: L('改配置前先问我', 'Ask me before changing config'),
           slot: 'before_tool',
           kind: 'hint',
-          summary: '改配置前先问我（本轮未触及配置文件）',
+          summary: L('改配置前先问我（本轮未触及配置文件）', 'Ask me before changing config (no config files touched this turn)'),
         },
       ],
     },
@@ -197,7 +214,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766041300,
       type: 'user',
       turn_index: 3,
-      text: '接口契约确认好了，让 @Codex 按第 3 节方案把支付路由一起重构吧。',
+      text: L('接口契约确认好了，让 @Codex 按第 3 节方案把支付路由一起重构吧。', 'The API contract is settled. Have @Codex refactor the payment routes too, following the plan in section 3.'),
     },
     {
       id: 'e_9b44a102',
@@ -205,25 +222,25 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766041318,
       type: 'assistant',
       turn_index: 3,
-      text: '已将第 3 节方案与目录交给 Codex 协同处理（完成后自动扫描改动文件）：',
+      text: L('已将第 3 节方案与目录交给 Codex 协同处理（完成后自动扫描改动文件）：', 'Handed the section 3 plan and the folder to Codex (changed files are scanned automatically when it finishes):'),
       peer_track: {
         trackId: 'peer_codex_01',
         peerId: 'codex-cli',
         peerName: 'Codex',
         status: 'needs_confirm',
         elapsedSecs: 36,
-        handoffSummary: '「第 3 节接口设计摘要」 + 目录 ./server/api',
+        handoffSummary: L('「第 3 节接口设计摘要」 + 目录 ./server/api', '“Section 3 API design summary” + folder ./server/api'),
         handoffDir: './server/api',
-        progressText: '正在修改 routes/payment.ts (已改 2/3 个文件)',
+        progressText: L('正在修改 routes/payment.ts (已改 2/3 个文件)', 'Editing routes/payment.ts (2 of 3 files changed)'),
         filesTouched: 2,
         filesPlanned: 3,
-        pendingConfirmLabel: 'Codex 想运行 npm test 验证改动',
+        pendingConfirmLabel: L('Codex 想运行 npm test 验证改动', 'Codex wants to run npm test to verify its changes'),
         usage: { kind: 'unknown' },
         logs: [
-          '00:02 已建立 codex app-server --stdio 握手（已清洗 STARVESSEL_* 与 BYOK 密钥）',
-          '00:14 修改 routes/checkout.ts (+28 -11)',
-          '00:29 修改 routes/payment.ts (+51 -24)',
-          '00:36 等待主工作台确认：npm test -- payment',
+          L('00:02 已建立 codex app-server --stdio 握手（已清洗 STARVESSEL_* 与 BYOK 密钥）', '00:02 codex app-server --stdio handshake established (STARVESSEL_* and BYOK keys scrubbed)'),
+          L('00:14 修改 routes/checkout.ts (+28 -11)', '00:14 Edited routes/checkout.ts (+28 -11)'),
+          L('00:29 修改 routes/payment.ts (+51 -24)', '00:29 Edited routes/payment.ts (+51 -24)'),
+          L('00:36 等待主工作台确认：npm test -- payment', '00:36 Waiting for confirmation on the desk: npm test -- payment'),
         ],
       },
     },
@@ -235,7 +252,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       parent: null,
       ts: 1766039000,
       type: 'session_meta',
-      text: '排查 WebView2 中文输入法候选窗',
+      text: L('排查 WebView2 中文输入法候选窗', 'Debug the WebView2 IME candidate window'),
     },
     {
       id: 'e_2b9e4101',
@@ -243,7 +260,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766039020,
       type: 'user',
       turn_index: 1,
-      text: '检查 Windows 搜狗拼音在无边框窗口下候选窗定位是否漂移。',
+      text: L('检查 Windows 搜狗拼音在无边框窗口下候选窗定位是否漂移。', 'Check whether the Sogou Pinyin candidate window drifts in a frameless window on Windows.'),
     },
     {
       id: 'e_2b9e4102',
@@ -251,11 +268,18 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766039060,
       type: 'assistant',
       turn_index: 1,
-      text: `已确认 3 条 M0-1 护栏必须同时满足：
+      text: L(
+        `已确认 3 条 M0-1 护栏必须同时满足：
 
 - 主输入框仅使用原生 \`<textarea>\`，绝不引入 \`contenteditable\`。
 - Windows 窗口禁用 \`transparent: true\`，保留标准 DWM 边框以稳定搜狗/微软拼音候选窗坐标。
 - 组字期（\`isComposing\` / \`keyCode === 229\` / \`50ms\` 防抖）严禁抢焦，待处理确认卡自动降级为输入框上方 40px 暖琥珀轻条。`,
+        `Confirmed the three M0-1 guardrails that must all hold:
+
+- The main input uses a native \`<textarea>\` only, never \`contenteditable\`.
+- The Windows window disables \`transparent: true\` and keeps the standard DWM frame so the Sogou / Microsoft Pinyin candidate window stays anchored.
+- While composing (\`isComposing\` / \`keyCode === 229\` / \`50ms\` debounce) nothing may steal focus; a pending confirmation card drops to a 40px warm amber strip above the input.`,
+      ),
     },
   ],
   sess_9d11f0: [
@@ -265,7 +289,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       parent: null,
       ts: 1766034100,
       type: 'session_meta',
-      text: '梳理 Rust Sans-I/O 边界清单',
+      text: L('梳理 Rust Sans-I/O 边界清单', 'Map the Rust Sans-I/O boundary'),
     },
     {
       id: 'e_9d11f001',
@@ -273,7 +297,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766034150,
       type: 'user',
       turn_index: 1,
-      text: '当前没有绑定工作区目录，帮我列一下 sv-core 绝对不能引入的依赖。',
+      text: L('当前没有绑定工作区目录，帮我列一下 sv-core 绝对不能引入的依赖。', 'No workspace folder is bound right now. List the dependencies sv-core must never pull in.'),
     },
     {
       id: 'e_9d11f002',
@@ -281,7 +305,8 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766034190,
       type: 'assistant',
       turn_index: 1,
-      text: `当前为**纯对话模式**（未绑定本地目录，不暴露本地写与 \`exec\` 工具）。
+      text: L(
+        `当前为**纯对话模式**（未绑定本地目录，不暴露本地写与 \`exec\` 工具）。
 
 \`cargo tree -p sv-core\` 硬门禁严禁出现以下 6 项依赖：
 - \`tokio\`
@@ -292,6 +317,18 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
 - \`tauri\`
 
 所有纯同步单测应在 \`1.5s\` 内确定性跑完。`,
+        `This is **chat-only mode** (no local folder is bound, so local writes and the \`exec\` tool are not exposed).
+
+The \`cargo tree -p sv-core\` hard gate forbids these 6 dependencies:
+- \`tokio\`
+- \`reqwest\`
+- \`libc\`
+- \`windows-sys\`
+- \`keyring\`
+- \`tauri\`
+
+All pure-sync unit tests should finish deterministically within \`1.5s\`.`,
+      ),
     },
   ],
 };
@@ -304,33 +341,33 @@ const INITIAL_CONTEXT: ContextSnapshot = {
   buckets: [
     {
       key: 'system',
-      label: '系统设定',
+      label: L('系统设定', 'System setup'),
       tokens: 800,
-      preview: ['StarVessel v2 不可变内核基础协议（Sticky Prefix 已锁定）', '6 核内置工具声明（read / write / edit / grep / find / exec）'],
+      preview: [L('StarVessel v2 不可变内核基础协议（Sticky Prefix 已锁定）', 'StarVessel v2 immutable kernel base protocol (sticky prefix locked)'), L('6 核内置工具声明（read / write / edit / grep / find / exec）', '6 built-in tool declarations (read / write / edit / grep / find / exec)')],
     },
     {
       key: 'rules_and_notes',
-      label: '我的常驻与规则',
+      label: L('我的常驻与规则', 'My standing notes and rules'),
       tokens: 700,
       detailCount: 3,
-      preview: ['让 AI 记住：不引入新 crate · 保持现有错误码兼容', '全局规则：改配置前先问我 (before_tool · ask)', '项目规则：Rust 修改后自动运行 cargo check (before_stop · run)'],
+      preview: [L('让 AI 记住：不引入新 crate · 保持现有错误码兼容', 'Have AI remember: No new crates · Keep existing error codes compatible'), L('全局规则：改配置前先问我 (before_tool · ask)', 'Global rule: Ask me before changing config (before_tool · ask)'), L('项目规则：Rust 修改后自动运行 cargo check (before_stop · run)', 'Project rule: Run cargo check after Rust edits (before_stop · run)')],
     },
     {
       key: 'files_and_tools',
-      label: '读过的文件与工具',
+      label: L('读过的文件与工具', 'Files read and tools'),
       tokens: 5400,
-      preview: ['src/auth.rs (214 行 · +1.9k)', 'tests/auth_test.rs (214 行 · 14ms)', 'cargo check --quiet (exit 0 · 1.2s)'],
+      preview: [L('src/auth.rs (214 行 · +1.9k)', 'src/auth.rs (214 lines · +1.9k)'), L('tests/auth_test.rs (214 行 · 14ms)', 'tests/auth_test.rs (214 lines · 14ms)'), 'cargo check --quiet (exit 0 · 1.2s)'],
     },
     {
       key: 'conversation',
-      label: '对话与执行记录',
+      label: L('对话与执行记录', 'Conversation and run log'),
       tokens: 17700,
-      preview: ['第 01 轮：排查并发刷新竞态并完成 singleflight 改造', '第 02 轮：补齐并发单测并等待确认执行 cargo test', '第 03 轮：已派发 @Codex 协同重构支付路由'],
+      preview: [L('第 01 轮：排查并发刷新竞态并完成 singleflight 改造', 'Turn 01: found the concurrent refresh race and finished the singleflight refactor'), L('第 02 轮：补齐并发单测并等待确认执行 cargo test', 'Turn 02: added concurrency tests, waiting to confirm cargo test'), L('第 03 轮：已派发 @Codex 协同重构支付路由', 'Turn 03: handed the payment route refactor to @Codex')],
     },
   ],
   turnDeltas: [
-    { tokensDelta: 1900, label: '读了 src/auth.rs (214 行)' },
-    { tokensDelta: 100, label: '插话：用 singleflight 锁' },
+    { tokensDelta: 1900, label: L('读了 src/auth.rs (214 行)', 'Read src/auth.rs (214 lines)') },
+    { tokensDelta: 100, label: L('插话：用 singleflight 锁', 'Steer: use a singleflight lock') },
   ],
 };
 
@@ -339,19 +376,19 @@ const INITIAL_BEAT: LoopBeat = {
   stepIndex: 2,
   stage: 'check',
   state: 'paused',
-  headline: '准备运行 cargo test --lib auth',
-  rationale: '刚完成 singleflight 锁改造，运行定向单测验证并发刷新竞态与既有错误码兼容。',
+  headline: L('准备运行 cargo test --lib auth', 'About to run cargo test --lib auth'),
+  rationale: L('刚完成 singleflight 锁改造，运行定向单测验证并发刷新竞态与既有错误码兼容。', 'The singleflight lock refactor just landed; running targeted unit tests to verify the concurrent refresh race and existing error-code compatibility.'),
 };
 
 const INITIAL_CONFIRM: ConfirmRequest = {
   id: 'cfm_auth_test_01',
   sessionId: 'sess_7f3a9c',
   toolName: 'exec',
-  title: '先问你一声 · 本目录放行 (exec 无沙箱)',
+  title: L('先问你一声 · 本目录放行 (exec 无沙箱)', 'Asking first · allowed in this folder (exec has no sandbox)'),
   commandOrPath: 'cargo test --lib auth',
   argsJson: JSON.stringify({ command: 'cargo test --lib auth' }, null, 2),
   trustMode: 'workspace',
-  reason: '本地命令以当前用户权限运行（零 OS 沙箱），已配置进程树清理与高危命令提醒。',
+  reason: L('本地命令以当前用户权限运行（零 OS 沙箱），已配置进程树清理与高危命令提醒。', 'Local commands run with your user privileges (no OS sandbox); process-tree cleanup and high-impact command reminders are on.'),
   isHighImpact: false,
   canUpgradeToWorkspace: false,
 };
@@ -359,25 +396,25 @@ const INITIAL_CONFIRM: ConfirmRequest = {
 const INITIAL_RULES: Rule[] = [
   {
     id: 'coding-style',
-    name: '编码规范与简洁中文注释',
+    name: L('编码规范与简洁中文注释', 'Coding conventions and concise comments'),
     slot: 'before_prompt',
     scope: 'global',
     enabled: true,
     actionKind: 'add_context',
-    description: '追加至「我的常驻与规则」桶，不覆写内核基础系统提示。',
+    description: L('追加至「我的常驻与规则」桶，不覆写内核基础系统提示。', 'Appended to the “My standing notes and rules” bucket; never overwrites the kernel base system prompt.'),
   },
   {
     id: 'ask-before-push',
-    name: 'git push 与改配置前先问我',
+    name: L('git push 与改配置前先问我', 'Ask me before git push or config changes'),
     slot: 'before_tool',
     scope: 'global',
     enabled: true,
     actionKind: 'ask',
-    description: '对 git push 及配置文件改动先停下来问你。',
+    description: L('对 git push 及配置文件改动先停下来问你。', 'Stops to ask you before git push and config file changes.'),
   },
   {
     id: 'rust-fmt-after-edit',
-    name: 'Rust 保存后检查格式',
+    name: L('Rust 保存后检查格式', 'Check formatting after Rust saves'),
     slot: 'after_tool',
     scope: 'project',
     enabled: true,
@@ -387,20 +424,20 @@ const INITIAL_RULES: Rule[] = [
     timeoutSecs: 30,
     maxTriggersPerRun: 2,
     hashConfirmed: true,
-    description: '项目级静态 argv 规则（已通过 SHA-256 哈希确认，零 Shell 拼接）。',
+    description: L('项目级静态 argv 规则（已通过 SHA-256 哈希确认，零 Shell 拼接）。', 'Project-level static argv rule (SHA-256 hash confirmed, zero shell interpolation).'),
   },
   {
     id: 'on-stuck-pivot',
-    name: '连续两次失败先退一步核对日志',
+    name: L('连续两次失败先退一步核对日志', 'After two failures in a row, step back and read the logs'),
     slot: 'on_stuck',
     scope: 'global',
     enabled: true,
     actionKind: 'continue_with_hint',
-    description: '单轮最多介入 2 次，防止模型陷入无意义重试。',
+    description: L('单轮最多介入 2 次，防止模型陷入无意义重试。', 'Steps in at most twice per run so the model cannot loop on pointless retries.'),
   },
   {
     id: 'rust-cargo-check',
-    name: 'Rust 修改后自动运行 cargo check',
+    name: L('Rust 修改后自动运行 cargo check', 'Run cargo check after Rust edits'),
     slot: 'before_stop',
     scope: 'project',
     enabled: true,
@@ -410,7 +447,7 @@ const INITIAL_RULES: Rule[] = [
     timeoutSecs: 30,
     maxTriggersPerRun: 2,
     hashConfirmed: true,
-    description: '非零退出时截断 stderr 回喂模型自修，严格限制每轮最多 2 次。',
+    description: L('非零退出时截断 stderr 回喂模型自修，严格限制每轮最多 2 次。', 'On a non-zero exit, truncated stderr is fed back so the model can fix it; strictly capped at 2 per run.'),
   },
 ];
 
@@ -420,30 +457,30 @@ const INITIAL_PEERS: PeerInfo[] = [
 ];
 
 const STRESS_MARKDOWN_SEGMENTS = [
-  '### 流式渲染压力验证（200 tok/s · 增量块渲染）\n\n',
-  '正在按 `30ms` 节流窗口模拟高吞吐流式 Markdown 输出，混合中英文排版、等宽代码、表格与安全基线检查。\n\n',
-  '#### 1. Sans-I/O 确定性状态机片段\n\n',
+  L('### 流式渲染压力验证（200 tok/s · 增量块渲染）\n\n', '### Streaming render stress check (200 tok/s · incremental blocks)\n\n'),
+  L('正在按 `30ms` 节流窗口模拟高吞吐流式 Markdown 输出，混合中英文排版、等宽代码、表格与安全基线检查。\n\n', 'Simulating high-throughput streaming Markdown on a `30ms` throttle window, mixing prose, monospace code, tables, and security baseline checks.\n\n'),
+  L('#### 1. Sans-I/O 确定性状态机片段\n\n', '#### 1. Sans-I/O deterministic state machine excerpt\n\n'),
   '```rust\n',
   'pub fn step(state: LoopState, input: LoopInput) -> (LoopState, Vec<Effect>, Vec<LoopEvent>) {\n',
   '    match (state, input) {\n',
   '        (LoopState::Reasoning, LoopInput::ToolProposed { calls, facts }) => {\n',
-  '            // 严格消费预解析 PathFacts，阻止 symlink 越界\n',
+  L('            // 严格消费预解析 PathFacts，阻止 symlink 越界\n', '            // Consume the pre-resolved PathFacts strictly; block symlink escapes\n'),
   '            evaluate_before_tool(calls, facts)\n',
   '        }\n',
   '        (s, _) => (s, Vec::new(), Vec::new()),\n',
   '    }\n',
   '}\n',
   '```\n\n',
-  '#### 2. 性能与安全基线对照\n\n',
-  '| 检查项 | 目标基线 | 当前策略 |\n',
+  L('#### 2. 性能与安全基线对照\n\n', '#### 2. Performance and security baseline\n\n'),
+  L('| 检查项 | 目标基线 | 当前策略 |\n', '| Check | Target baseline | Current strategy |\n'),
   '| :--- | :--- | :--- |\n',
-  '| 渲染帧率 | ≥ 60fps（目标 120fps） | 已落定块 `React.memo` + `content-visibility: auto` |\n',
-  '| 远程图片 | 严禁静默发起外链请求 | 默认渲染「点击加载远程图片」占位卡 |\n',
-  '| 原始 HTML | 零 XSS 注入风险 | 纯 AST React 渲染，禁用 `dangerouslySetInnerHTML` |\n\n',
-  '远程图片拦截验证：![远端架构图](https://cdn.example.invalid/starvessel-leak-probe.png)\n\n',
-  '原始 HTML 拦截验证：<script>window.__xss=true</script><img src="x" onerror="alert(1)" />（以上标签必须作为纯文本安全转义显示）。\n\n',
-  '本地受控资源验证：![工作区预览图](docs/preview-card.svg)\n\n',
-  '收尾说明：本次 200 tok/s 压力流已完成增量块切分，已落定段落不会重复触发语法解析，保持主线程平滑无抖动。\n',
+  L('| 渲染帧率 | ≥ 60fps（目标 120fps） | 已落定块 `React.memo` + `content-visibility: auto` |\n', '| Frame rate | ≥ 60fps (target 120fps) | Settled blocks use `React.memo` + `content-visibility: auto` |\n'),
+  L('| 远程图片 | 严禁静默发起外链请求 | 默认渲染「点击加载远程图片」占位卡 |\n', '| Remote images | Never request external URLs silently | Renders a “Load remote image” placeholder by default |\n'),
+  L('| 原始 HTML | 零 XSS 注入风险 | 纯 AST React 渲染，禁用 `dangerouslySetInnerHTML` |\n\n', '| Raw HTML | Zero XSS injection risk | Pure AST React rendering, no `dangerouslySetInnerHTML` |\n\n'),
+  L('远程图片拦截验证：![远端架构图](https://cdn.example.invalid/starvessel-leak-probe.png)\n\n', 'Remote image blocking check: ![Remote architecture diagram](https://cdn.example.invalid/starvessel-leak-probe.png)\n\n'),
+  L('原始 HTML 拦截验证：<script>window.__xss=true</script><img src="x" onerror="alert(1)" />（以上标签必须作为纯文本安全转义显示）。\n\n', 'Raw HTML blocking check: <script>window.__xss=true</script><img src="x" onerror="alert(1)" /> (these tags must render as safely escaped plain text).\n\n'),
+  L('本地受控资源验证：![工作区预览图](docs/preview-card.svg)\n\n', 'Scoped local asset check: ![Workspace preview](docs/preview-card.svg)\n\n'),
+  L('收尾说明：本次 200 tok/s 压力流已完成增量块切分，已落定段落不会重复触发语法解析，保持主线程平滑无抖动。\n', 'Wrap-up: this 200 tok/s stress stream has been split into incremental blocks; settled paragraphs are never re-parsed, so the main thread stays smooth.\n'),
 ];
 
 function randomHex8(): string {
@@ -515,8 +552,8 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         stepIndex: 1,
         stage: 'reason',
         state: 'reasoning',
-        headline: `流式输出中 (${tokensPerSec} tok/s 压测)`,
-        rationale: '按 30ms 节流合并推送 StreamDelta，验证增量块渲染与帧率基线。',
+        headline: L(`流式输出中 (${tokensPerSec} tok/s 压测)`, `Streaming (${tokensPerSec} tok/s stress test)`),
+        rationale: L('按 30ms 节流合并推送 StreamDelta，验证增量块渲染与帧率基线。', 'Pushing StreamDelta merged on a 30ms throttle to verify incremental block rendering and the frame-rate baseline.'),
       },
     });
 
@@ -529,7 +566,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     // Build deterministic markdown corpus long enough for requested token count
     let fullText = STRESS_MARKDOWN_SEGMENTS.join('');
     while (fullText.length < totalTokens * 3) {
-      fullText += `\n\n> 增量块 #${Math.floor(fullText.length / 180)}：保持 \`400/600\` 字重与 \`tabular-nums\` 对齐，验证长文档滚动帧率稳定。\n\n${STRESS_MARKDOWN_SEGMENTS[3]}${STRESS_MARKDOWN_SEGMENTS[4]}${STRESS_MARKDOWN_SEGMENTS[8]}${STRESS_MARKDOWN_SEGMENTS[10]}`;
+      fullText += `\n\n> ${L('增量块', 'Incremental block')} #${Math.floor(fullText.length / 180)}${L('：保持 `400/600` 字重与 `tabular-nums` 对齐，验证长文档滚动帧率稳定。', ': keeps `400/600` weights and `tabular-nums` alignment to verify a stable frame rate while scrolling long documents.')}\n\n${STRESS_MARKDOWN_SEGMENTS[3]}${STRESS_MARKDOWN_SEGMENTS[4]}${STRESS_MARKDOWN_SEGMENTS[8]}${STRESS_MARKDOWN_SEGMENTS[10]}`;
     }
 
     const tickMs = 30; // Blueprint: 30ms coalesced stream delta
@@ -554,7 +591,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             stepIndex: 2,
             stage: 'next',
             state: 'done',
-            headline: `压测完成 · 共生成 ${emittedTokens} tokens`,
+            headline: L(`压测完成 · 共生成 ${emittedTokens} tokens`, `Stress test done · ${emittedTokens} tokens generated`),
           },
         });
         return;
@@ -579,7 +616,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           id: `cfm_${randomHex8()}`,
           sessionId,
           toolName: 'write',
-          title: '配置目录写保护 · 永远需要确认',
+          title: L('配置目录写保护 · 永远需要确认', 'Config folder write guard · always needs confirmation'),
           commandOrPath: '~/.starvessel/rules/auto-check.toml',
           argsJson: JSON.stringify(
             { path: '~/.starvessel/rules/auto-check.toml', mode: 'write' },
@@ -587,7 +624,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             2,
           ),
           trustMode: 'workspace',
-          reason: '在任何信任模式下（含「信任模式」），写入 ~/.starvessel/ 或 .starvessel/ 均强制确认。',
+          reason: L('在任何信任模式下（含「信任模式」），写入 ~/.starvessel/ 或 .starvessel/ 均强制确认。', 'In every trust mode (including “Trust mode”), writes to ~/.starvessel/ or .starvessel/ always require confirmation.'),
           isHighImpact: true,
           isConfigWrite: true,
         }
@@ -606,7 +643,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         stepIndex: 2,
         stage: 'check',
         state: 'paused',
-        headline: `等待确认：${req.commandOrPath}`,
+        headline: L(`等待确认：${req.commandOrPath}`, `Waiting for confirmation: ${req.commandOrPath}`),
         rationale: req.reason,
       },
     });
@@ -621,7 +658,9 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
 
     async createSession(workspace) {
       const id = `sess_${randomHex8().slice(0, 6)}`;
-      const title = workspace ? `新工作台 · ${workspace.split('/').pop() || workspace}` : '新建纯对话';
+      const title = workspace
+        ? L(`新工作台 · ${workspace.split('/').pop() || workspace}`, `New desk · ${workspace.split('/').pop() || workspace}`)
+        : L('新建纯对话', 'New chat');
       const summary: SessionSummary = {
         id,
         title,
@@ -658,8 +697,8 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         ts: Math.floor(Date.now() / 1000),
         type: 'user',
         turn_index: Math.max(1, ...list.map((e) => e.turn_index ?? 0)) + 1,
-        text: '换个思路：改用无锁原子版本号校验，对比 singleflight 方案。',
-        branch_label: '分支 B · 原子版本号',
+        text: L('换个思路：改用无锁原子版本号校验，对比 singleflight 方案。', 'Try another approach: use a lock-free atomic version check and compare it with the singleflight plan.'),
+        branch_label: L('分支 B · 原子版本号', 'Branch B · atomic version'),
       };
       list.push(forked);
       entriesBySession[sessionId] = list;
@@ -754,20 +793,26 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           stepIndex: 1,
           stage: 'reason',
           state: 'reasoning',
-          headline: '正在结合 4 桶上下文推理回复',
-          rationale: `收到你的指令：「${text.slice(0, 28)}」`,
+          headline: L('正在结合 4 桶上下文推理回复', 'Reasoning over the 4 context buckets'),
+          rationale: L(`收到你的指令：「${text.slice(0, 28)}」`, `Got your instruction: “${text.slice(0, 28)}”`),
         },
       });
 
       // Mirror real sv-daemon ordering: stream thought_delta & text_delta BEFORE durable entry_added
-      const thoughtChunk = `先核对当前会话上下文与约束，再回复「${text.slice(0, 18)}」。`;
+      const thoughtChunk = L(
+        `先核对当前会话上下文与约束，再回复「${text.slice(0, 18)}」。`,
+        `Check the session context and constraints first, then reply to “${text.slice(0, 18)}”.`,
+      );
       emit(sessionId, {
         kind: 'delta',
         sessionId,
         delta: { kind: 'thought_delta', entryId: assistantId, chunk: thoughtChunk },
       });
 
-      const reply = `已收到你的输入：「${text}」。\n\n当前处于 **Fixture 离线工作台模式**，已按 4 桶上下文策略（Sticky Prefix 命中率 \`78%\`）完成本轮模拟流式回复。如需检验高吞吐流式 Markdown 与 FPS 基线，可在左下角打开 **M0-1 验证台** 启动 \`200 tok/s\` 压测。`;
+      const reply = L(
+        `已收到你的输入：「${text}」。\n\n当前处于 **Fixture 离线工作台模式**，已按 4 桶上下文策略（Sticky Prefix 命中率 \`78%\`）完成本轮模拟流式回复。如需检验高吞吐流式 Markdown 与 FPS 基线，可在左下角打开 **M0-1 验证台** 启动 \`200 tok/s\` 压测。`,
+        `Got your input: “${text}”.\n\nThis is the **offline fixture desk**: the simulated streaming reply for this turn follows the 4-bucket context strategy (sticky prefix hit rate \`78%\`). To check high-throughput streaming Markdown and the FPS baseline, open the **M0-1 verification bench** at the bottom left and start the \`200 tok/s\` stress test.`,
+      );
       let idx = 0;
       const timer = setInterval(() => {
         if (idx >= reply.length) {
@@ -800,7 +845,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
               stepIndex: 2,
               stage: 'next',
               state: 'done',
-              headline: '本轮已完成',
+              headline: L('本轮已完成', 'Turn complete'),
             },
           });
           return;
@@ -879,7 +924,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           stepIndex: 2,
           stage: 'next',
           state: 'done',
-          headline: '已优雅停止当前回合',
+          headline: L('已优雅停止当前回合', 'Stopped the current turn gracefully'),
           rationale: '已取消',
         },
       });
@@ -933,8 +978,8 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           ok: true,
           summary:
             decision.kind === 'edit_and_approve'
-              ? '已按改参后命令完成校验并执行通过（8 passed, 0 failed）'
-              : 'cargo test --lib auth 运行通过（8 passed, 0 failed）',
+              ? L('已按改参后命令完成校验并执行通过（8 passed, 0 failed）', 'Re-validated the edited command and ran it (8 passed, 0 failed)')
+              : L('cargo test --lib auth 运行通过（8 passed, 0 failed）', 'cargo test --lib auth passed (8 passed, 0 failed)'),
           duration_ms: 910,
         };
         list.push(toolEntry);
@@ -951,7 +996,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             stepIndex: 3,
             stage: 'next',
             state: 'done',
-            headline: `已放行并执行完成 (${id})`,
+            headline: L(`已放行并执行完成 (${id})`, `Approved and finished (${id})`),
           },
         });
       } else {
@@ -963,7 +1008,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             stepIndex: 3,
             stage: 'next',
             state: 'done',
-            headline: decision.kind === 'skip' ? `已跳过：${decision.reason || '用户取消'}` : '已停止当前操作',
+            headline: decision.kind === 'skip' ? L(`已跳过：${decision.reason || '用户取消'}`, `Skipped: ${decision.reason || 'cancelled by user'}`) : L('已停止当前操作', 'Stopped the current action'),
             rationale: decision.kind === 'cancel' ? '已取消' : undefined,
           },
         });
@@ -1013,11 +1058,11 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         elapsedSecs: 1,
         handoffSummary: task,
         handoffDir: './',
-        progressText: '正在建立开放协议握手并交接上下文...',
+        progressText: L('正在建立开放协议握手并交接上下文...', 'Opening the protocol handshake and handing off context...'),
         filesTouched: 0,
         filesPlanned: 2,
         usage: { kind: 'unknown' },
-        logs: ['00:01 已通过父子 --stdio 通道授权派发外部协作者（已清洗 BYOK 密钥）'],
+        logs: [L('00:01 已通过父子 --stdio 通道授权派发外部协作者（已清洗 BYOK 密钥）', '00:01 External agent dispatched over the parent-child --stdio channel (BYOK keys scrubbed)')],
       };
       emit(sessionId, { kind: 'peer_track', sessionId, update });
     },
@@ -1080,23 +1125,23 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             stepIndex: 1,
             stage: 'reason',
             state: 'reasoning',
-            headline: '实时活流推送中',
+            headline: L('实时活流推送中', 'Live stream in progress'),
           },
         });
         emit(sessionId, {
           kind: 'delta',
           sessionId,
-          delta: { kind: 'thought_delta', entryId, chunk: '正在核对实时流式思考片段…' },
+          delta: { kind: 'thought_delta', entryId, chunk: L('正在核对实时流式思考片段…', 'Checking the live streamed thinking chunk…') },
         });
         emit(sessionId, {
           kind: 'delta',
           sessionId,
-          delta: { kind: 'text_delta', entryId, chunk: '实时活流正文片段，' },
+          delta: { kind: 'text_delta', entryId, chunk: L('实时活流正文片段，', 'A live streamed text chunk, ') },
         });
         emit(sessionId, {
           kind: 'delta',
           sessionId,
-          delta: { kind: 'text_delta', entryId, chunk: '随后落盘提交且不重复。' },
+          delta: { kind: 'text_delta', entryId, chunk: L('随后落盘提交且不重复。', 'then committed to disk without duplication.') },
         });
       },
       triggerHostMismatchError: (sessionId) => {
@@ -1108,7 +1153,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             stepIndex: 0,
             stage: 'next',
             state: 'done',
-            headline: '运行失败',
+            headline: L('运行失败', 'Run failed'),
             rationale: '模型服务主机或端口已变化，请重新授权',
           },
         });
@@ -1122,8 +1167,8 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
               stepIndex: 1,
               stage: 'next',
               state: 'done',
-              headline: '空闲就绪',
-              rationale: '随时输入指令，或按 ⌘. 查看上下文与循环轨迹。',
+              headline: L('空闲就绪', 'Idle and ready'),
+              rationale: L('随时输入指令，或按 ⌘. 查看上下文与循环轨迹。', 'Type an instruction any time, or press ⌘. to see the context and the loop.'),
             },
       getInitialPendingConfirm: (sessionId) =>
         sessionId === 'sess_7f3a9c' ? structuredClone(pendingConfirm) : null,

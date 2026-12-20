@@ -24,6 +24,19 @@ test.describe('StarVessel v2 English interface', () => {
     expect((await settings.innerText()).replace('中文', '')).not.toMatch(CJK);
   });
 
+  test('shows the demo session in English too', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Refactor JWT refresh logic');
+    await expect(page.getByTestId('confirm-card-full')).toContainText('Waiting on you');
+    await expect(page.getByTestId('peer-subtrack-card')).toContainText('Codex wants to run npm test');
+    expect(await page.locator('body').innerText()).not.toMatch(CJK);
+
+    await page.getByTestId('toggle-luminous-lens').click();
+    await page.getByTestId('lens-expand-btn').click();
+    await expect(page.getByTestId('fs-bucket-grid')).toContainText('Rules & notes');
+    expect(await page.locator('body').innerText()).not.toMatch(CJK);
+  });
+
   test('switches language live from settings and remembers a pinned choice', async ({ page }) => {
     await page.goto('/?empty=1');
     await page.getByTestId('empty-configure-key-btn').click();

@@ -15,8 +15,8 @@
 What went into the context this turn, how much the cache saved, how tools and rules hand off to each other — open the Luminous Lens and see it at a glance.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
-  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel runs 100% on your own machine: no telemetry, no cloud account, no cloud sync. Your prompts, code, and tool results are sent only to the model providers you configured in providers.toml.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
+  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel runs 100% on your own machine: no telemetry, no cloud account, no cloud sync. Your prompts, code, and tool results are sent only to the model providers you configured in providers.toml.">
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
@@ -33,15 +33,15 @@ What went into the context this turn, how much the cache saved, how tools and ru
 <br>
 
 > [!NOTE]
-> The interface ships in Chinese and English: Chinese systems get Chinese, every other system language gets English, and you can pin either in Settings. The screenshots below show the Chinese UI and its demo content. Errors and rule reminders produced by the local daemon are still in Chinese for now.
+> The interface ships in Chinese and English: Chinese systems get Chinese, every other system language gets English, and you can pin either in Settings. The screenshots below show the English UI with its built-in demo session. In a real session, text produced by the local daemon — errors, rule reminders, and the note under a confirmation — is still in Chinese for now. The concept art above was drawn with Chinese captions.
 
 ## Follow one turn
 
 You say one sentence; behind the scenes the Harness does four things, then goes back to the model with the tool results for another round of thinking. That is the Agent loop. Every picture below is a real piece of the interface.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.png">
-  <img src="docs/assets/loop-light.png" width="832" alt="The four-beat loop track: 01 Context, 02 Thinking, 03 Tool (awaiting confirmation), 04 Answer, with tool results flowing back to 01">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/loop-dark.png">
+  <img src="docs/assets/en/loop-light.png" width="832" alt="The four-beat loop track: 01 Context, 02 Thinking, 03 Tool (awaiting confirmation), 04 Answer, with tool results flowing back to 01">
 </picture>
 
 ### 01 · Assemble the context
@@ -49,8 +49,8 @@ You say one sentence; behind the scenes the Harness does four things, then goes 
 A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & notes / Files & tools / Conversation** — and draws them on a single ruler: hatching is reused cache, solid is computed this turn, and the hollow cell at the end is the tail anchor.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/context-dark.png">
-  <img src="docs/assets/context-light.png" width="832" alt="The context ruler and four-bucket table: 24.6k / 128k, 78% cache reuse, zero cache busts from tail anchoring">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/context-dark.png">
+  <img src="docs/assets/en/context-light.png" width="832" alt="The context ruler and four-bucket table: 24.6k / 128k, 78% cache reuse, zero cache busts from tail anchoring">
 </picture>
 
 Many people casually drop a temporary instruction into the system prompt and bust the entire prefix KV cache — slower and more expensive. StarVessel's system prefix is frozen for good after the first turn; anything you add mid-session with **Have AI remember** is anchored at the tail of the messages, so the cache already computed takes **zero busts**.
@@ -74,8 +74,8 @@ The model only does the reasoning. What it thought and which rule nudged it befo
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steps-dark.png">
-  <img src="docs/assets/steps-light.png" width="700" alt="Step rows: a 62-character thinking summary and a rule reminder on the before_tool slot">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/steps-dark.png">
+  <img src="docs/assets/en/steps-light.png" width="700" alt="Step rows: a thinking summary and a rule reminder on the before_tool slot">
 </picture>
 </p>
 
@@ -85,8 +85,8 @@ When the model wants to call a tool, the call passes the rules first, then you. 
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/decision-dark.png">
-  <img src="docs/assets/decision-light.png" width="716" alt="The bottom decision zone: an exec command awaiting confirmation, the trust note, and the input box, with an external Agent sub-track drawn in dashed rules above">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/decision-dark.png">
+  <img src="docs/assets/en/decision-light.png" width="716" alt="The bottom decision zone: an exec command awaiting confirmation, the trust note, and the input box, with an external Agent sub-track drawn in dashed rules above">
 </picture>
 </p>
 
@@ -100,8 +100,8 @@ When the model wants to call a tool, the call passes the rules first, then you. 
 Before delivery, the rules on the "before stop" slot run their checks deterministically. A rule is the thing you would normally say to correct the AI, saved as one readable `.toml` and attached to one of 5 fixed lifecycle slots: **before sending to the model**, **before a tool call**, **after a tool call**, **when stuck in a loop**, and **before stop**. It can give the model a reminder, or deterministically run a static command (such as `cargo check`). Delete the file and it is fully uninstalled.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
-  <img src="docs/assets/rules-light.png" width="832" alt="The rule table across 5 slots: global rules versus hash-confirmed project rules, with reminders and static argv execution kept apart">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/rules-dark.png">
+  <img src="docs/assets/en/rules-light.png" width="832" alt="The rule table across 5 slots: global rules versus hash-confirmed project rules, with reminders and static argv execution kept apart">
 </picture>
 
 <details>
@@ -131,15 +131,15 @@ argv = ["cargo", "check", "--quiet"]
 The main workbench uses the 「刻度」 ("graduation") layout: no cards, no shadows, only hairlines to divide regions. Sessions and the trust boundary live on the left, the conversation in the middle, and a 156px context ruler stays on the right. Paper Light (`#F7F6F3`) and Carbon Dark (`#0B0C0E`) are both first-class themes; the whole UI uses only `400`/`600` weights and tabular monospace numerals.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
-  <img src="docs/assets/desk-light.png" width="832" alt="The StarVessel Luminous Studio Desk: hairline step rows, the bottom decision zone, and the 156px context ruler on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/desk-dark.png">
+  <img src="docs/assets/en/desk-light.png" width="832" alt="The StarVessel Luminous Studio Desk: hairline step rows, the bottom decision zone, and the 156px context ruler on the right">
 </picture>
 
 The ruler has three apertures. It rests quietly by default and opens only when you want to look; it steps through the 4-beat loop only when you click **Demo**, then settles and stays still, strictly honoring `prefers-reduced-motion`.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
-  <img src="docs/assets/lens-states-light.png" width="832" alt="The ruler's three apertures: 156px at rest, the 348px Luminous Lens side panel, and the 64/36 fullscreen Lens, with a reading legend">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
+  <img src="docs/assets/en/lens-states-light.png" width="832" alt="The ruler's three apertures: 156px at rest, the 348px Luminous Lens side panel, and the 64/36 fullscreen Lens, with a reading legend">
 </picture>
 
 | Keys | What it does |
@@ -158,8 +158,8 @@ The ruler has three apertures. It rests quietly by default and opens only when y
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
-  <img src="docs/assets/lens-light.png" width="832" alt="The StarVessel fullscreen Lens: the four-beat loop track, context ruler, and four-bucket table on the left 64%, and a single-view inspector on the right 36%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-dark.png">
+  <img src="docs/assets/en/lens-light.png" width="832" alt="The StarVessel fullscreen Lens: the four-beat loop track, context ruler, and four-bucket table on the left 64%, and a single-view inspector on the right 36%">
 </picture>
 
 | | |
@@ -178,8 +178,8 @@ The ruler has three apertures. It rests quietly by default and opens only when y
 Want to probe a different direction from any turn? **Fork** a new line of thought in place in `O(1)`; files on disk stay as they are and the original mainline is left untouched.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branches-dark.png">
-  <img src="docs/assets/branches-light.png" width="832" alt="The O(1) causal fork tree: tree on the left, preview on the right, forking in place to try a new idea">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/branches-dark.png">
+  <img src="docs/assets/en/branches-light.png" width="832" alt="The O(1) causal fork tree: tree on the left, preview on the right, forking in place to try a new idea">
 </picture>
 
 </details>
@@ -261,8 +261,8 @@ base_url = "http://127.0.0.1:3425/v1"
 Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell — no embedded script VM, no black-box middleware. The heart, `sv-core`, is capped at **2,200 lines of pure-sync Rust**; CI statically forbids any async, network, or OS dependency, so you can read all of it in an afternoon.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-  <img src="docs/assets/architecture-light.svg" width="832" alt="StarVessel architecture: the React UI connects through CoreClient to the thin Tauri v2 shell, which drives sv-daemon over a private parent-child --stdio pipe, alongside the pure-sync heart sv-core, the 4-protocol sv-llm, and the local runtime sv-runtime">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/architecture-dark.svg">
+  <img src="docs/assets/en/architecture-light.svg" width="832" alt="StarVessel architecture: the React UI connects through CoreClient to the thin Tauri v2 shell, which drives sv-daemon over a private parent-child --stdio pipe, alongside the pure-sync heart sv-core, the 4-protocol sv-llm, and the local runtime sv-runtime">
 </picture>
 
 <details>
@@ -278,7 +278,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,056 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
 | [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 19/19 `m0_5` security tests |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
-| [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 14,090 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 40/40 + Playwright 22/22 |
+| [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 14,142 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 40/40 + Playwright 24/24 |
 
 </details>
 
@@ -306,7 +306,7 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the 「刻度」 main interface, and the 64/36 fullscreen Lens.
-- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (40/40) / Playwright Chromium & WebKit (22/22) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (40/40) / Playwright Chromium & WebKit (24/24) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signed packaging ready**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), with the Keychain ACL smoke test passing.
 - [ ] **v2.0 release wrap-up**: Apple notarization, plus real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 

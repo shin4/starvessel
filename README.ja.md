@@ -15,8 +15,8 @@
 毎ターンのコンテキストに何が入り、キャッシュでどれだけ節約でき、ツールとルールがどう引き継がれるのか。Luminous Lens を開けばひと目でわかります。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
-  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。プロンプト、コード、ツールの実行結果は、あなた自身が providers.toml に設定したモデルプロバイダーにのみ送信されます。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
+  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。プロンプト、コード、ツールの実行結果は、あなた自身が providers.toml に設定したモデルプロバイダーにのみ送信されます。">
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
@@ -33,15 +33,15 @@
 <br>
 
 > [!NOTE]
-> UI は中国語と英語に対応しています。中国語のシステムでは中国語、それ以外のシステム言語では英語で表示され、設定でどちらかに固定することもできます（日本語 UI はまだありません）。以下のスクリーンショットは中国語 UI とそのデモ内容です。本文中の UI ラベルは英語 UI の表記で示しています。ローカルデーモンが出すエラーとルールの注意喚起は、現時点では中国語のままです。
+> UI は中国語と英語に対応しています。中国語のシステムでは中国語、それ以外のシステム言語では英語で表示され、設定でどちらかに固定することもできます（日本語 UI はまだありません）。以下のスクリーンショットは英語 UI と内蔵のデモセッションで、本文中の UI ラベルも英語 UI の表記で示しています。実際のセッションでは、ローカルデーモンが出す文言（エラー、ルールの注意喚起、確認欄の下の説明）は現時点では中国語のままです。冒頭のコンセプトアートのキャプションは中国語です。
 
 ## ターンをひとつ追ってみる
 
 あなたがひとこと話しかけると、Harness は裏側で 4 つのことを行い、ツールの結果を持ってモデルに戻り、もう一度考えさせます。これが Agent ループです。以下の各ステップの画像は、すべて実際の UI の一部です。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.png">
-  <img src="docs/assets/loop-light.png" width="832" alt="4 拍のループトラック：01 コンテキスト、02 思考、03 ツール（確認待ち）、04 回答。ツール結果は 01 に還流する">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/loop-dark.png">
+  <img src="docs/assets/en/loop-light.png" width="832" alt="4 拍のループトラック：01 コンテキスト、02 思考、03 ツール（確認待ち）、04 回答。ツール結果は 01 に還流する">
 </picture>
 
 ### 01 · コンテキストを装填する
@@ -49,8 +49,8 @@
 大規模言語モデル自体には記憶がなく、毎ターン、コンテキストを組み立て直して送る必要があります。StarVessel はそれを **システム / ルールと記憶 / ファイルとツール / 会話** の 4 つのバケットに分けた明細として、1 本の目盛り定規の上に描きます。斜線は再利用されたキャッシュ、塗りつぶしはこのターンで新たに計算された部分、末尾の白抜きのマスは末尾アンカーです。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/context-dark.png">
-  <img src="docs/assets/context-light.png" width="832" alt="コンテキスト定規と 4 バケット表：24.6k / 128k、キャッシュ再利用 78%、末尾挿入によるキャッシュ破壊 0">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/context-dark.png">
+  <img src="docs/assets/en/context-light.png" width="832" alt="コンテキスト定規と 4 バケット表：24.6k / 128k、キャッシュ再利用 78%、末尾挿入によるキャッシュ破壊 0">
 </picture>
 
 システムプロンプトに一時的な指示をつい書き足してしまい、プレフィックスの KV キャッシュを丸ごと無効にしてしまう人は少なくありません。遅くなり、コストも上がります。StarVessel のシステムプレフィックスは最初のターン以降、永久に凍結されます。セッション途中に **Have AI remember**（AI に覚えさせる）で追加した取り決めはメッセージの末尾にアンカーされ、計算済みのキャッシュは **1 バイトも壊れません**。
@@ -74,8 +74,8 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steps-dark.png">
-  <img src="docs/assets/steps-light.png" width="700" alt="ステップ行：62 文字の思考サマリーと、before_tool スロット上のルールによる注意喚起">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/steps-dark.png">
+  <img src="docs/assets/en/steps-light.png" width="700" alt="ステップ行：思考サマリーと、before_tool スロット上のルールによる注意喚起">
 </picture>
 </p>
 
@@ -85,8 +85,8 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/decision-dark.png">
-  <img src="docs/assets/decision-light.png" width="716" alt="下部の決定ゾーン：確認待ちの exec コマンド、信頼に関する説明、入力欄。その上には破線で描かれた外部 Agent のサブトラック">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/decision-dark.png">
+  <img src="docs/assets/en/decision-light.png" width="716" alt="下部の決定ゾーン：確認待ちの exec コマンド、信頼に関する説明、入力欄。その上には破線で描かれた外部 Agent のサブトラック">
 </picture>
 </p>
 
@@ -100,8 +100,8 @@
 成果物を渡す前に、「仕上げ前」スロットに掛けられたルールが決定的にチェックを実行します。ルールとは、普段 AI を軌道修正するときに口にするひとことを、読みやすい `.toml` 1 本として保存し、5 つの固定ライフサイクルスロットに掛けたものです。スロットは **モデルに送る前**、**ツール呼び出し前**、**ツール呼び出し後**、**同じところで行き詰まったとき**、**仕上げ前** の 5 つ。モデルに注意を促すことも、静的なコマンド（`cargo check` など）を決定的に自動実行することもできます。ファイルを削除すれば完全にアンインストールされます。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
-  <img src="docs/assets/rules-light.png" width="832" alt="5 つのスロットのルール表：グローバルルールとハッシュ確認済みのプロジェクトルールを区別し、注意喚起と静的 argv 実行を分けて表示">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/rules-dark.png">
+  <img src="docs/assets/en/rules-light.png" width="832" alt="5 つのスロットのルール表：グローバルルールとハッシュ確認済みのプロジェクトルールを区別し、注意喚起と静的 argv 実行を分けて表示">
 </picture>
 
 <details>
@@ -131,15 +131,15 @@ argv = ["cargo", "check", "--quiet"]
 メインのワークベンチは「刻度」（目盛り）レイアウトを採用しています。カードも影もなく、ヘアラインだけで領域を区切ります。左にセッションと信頼境界、中央に会話、右には 156px のコンテキスト定規が常駐します。Paper Light（`#F7F6F3`）と Carbon Dark（`#0B0C0E`）の両テーマにネイティブ対応し、全体で `400`/`600` のウェイトと等幅の数字だけを使います。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
-  <img src="docs/assets/desk-light.png" width="832" alt="StarVessel の Luminous Studio Desk メイン画面：ヘアラインのステップ行、下部の決定ゾーン、右側の 156px コンテキスト定規">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/desk-dark.png">
+  <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel の Luminous Studio Desk メイン画面：ヘアラインのステップ行、下部の決定ゾーン、右側の 156px コンテキスト定規">
 </picture>
 
 定規には 3 段階の開き方があります。普段は静かに待機して邪魔をせず、見たいときにだけ開きます。**Demo**（デモ）をクリックしたときだけ 4 拍のループを 1 マスずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
-  <img src="docs/assets/lens-states-light.png" width="832" alt="定規の 3 段階の開き方：156px の待機状態、348px の Luminous Lens サイドパネル、64/36 の全画面 Lens。読み方の凡例付き">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
+  <img src="docs/assets/en/lens-states-light.png" width="832" alt="定規の 3 段階の開き方：156px の待機状態、348px の Luminous Lens サイドパネル、64/36 の全画面 Lens。読み方の凡例付き">
 </picture>
 
 | キー | 動作 |
@@ -158,8 +158,8 @@ argv = ["cargo", "check", "--quiet"]
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
-  <img src="docs/assets/lens-light.png" width="832" alt="StarVessel の全画面 Lens：左 64% に 4 拍のループトラック、コンテキスト定規、4 バケット表、右 36% にシングルビューのインスペクター">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-dark.png">
+  <img src="docs/assets/en/lens-light.png" width="832" alt="StarVessel の全画面 Lens：左 64% に 4 拍のループトラック、コンテキスト定規、4 バケット表、右 36% にシングルビューのインスペクター">
 </picture>
 
 | | |
@@ -178,8 +178,8 @@ argv = ["cargo", "check", "--quiet"]
 任意のターンで別の方向を試したくなったら、その場で `O(1)` の **フォーク** により新しい案を分岐できます。ディスク上のファイルはそのままで、元のメインラインを汚しません。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branches-dark.png">
-  <img src="docs/assets/branches-light.png" width="832" alt="O(1) の因果フォークツリー：左にツリー、右にプレビュー。その場でフォークして新しい案を試す">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/branches-dark.png">
+  <img src="docs/assets/en/branches-light.png" width="832" alt="O(1) の因果フォークツリー：左にツリー、右にプレビュー。その場でフォークして新しい案を試す">
 </picture>
 
 </details>
@@ -261,8 +261,8 @@ base_url = "http://127.0.0.1:3425/v1"
 責務の明確な 5 つの Rust クレートと、ごく薄い Tauri v2 シェルで構成されています。組み込みのスクリプト VM も、ブラックボックスなミドルウェアもありません。中核の `sv-core` は **純粋同期 Rust 2,200 行** 以内に固定され、CI が非同期・ネットワーク・OS への依存を静的に禁止しているため、午後ひとつで読み通せます。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-  <img src="docs/assets/architecture-light.svg" width="832" alt="StarVessel の全体構成：React UI は CoreClient を経由して薄い Tauri v2 シェルに接続し、親子間のプライベートな --stdio パイプを通じて sv-daemon、純粋同期の心臓部 sv-core、4 プロトコルの sv-llm、ローカルランタイム sv-runtime を駆動する">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/architecture-dark.svg">
+  <img src="docs/assets/en/architecture-light.svg" width="832" alt="StarVessel の全体構成：React UI は CoreClient を経由して薄い Tauri v2 シェルに接続し、親子間のプライベートな --stdio パイプを通じて sv-daemon、純粋同期の心臓部 sv-core、4 プロトコルの sv-llm、ローカルランタイム sv-runtime を駆動する">
 </picture>
 
 <details>
@@ -278,7 +278,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
 | [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 19/19 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 14,090 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 40/40 + Playwright 22/22 |
+| [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 14,142 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 40/40 + Playwright 24/24 |
 
 </details>
 
@@ -306,7 +306,7 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 現在の進捗
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、「刻度」メイン画面、64/36 の全画面 Lens。
-- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（40/40）/ Playwright Chromium & WebKit（22/22）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（40/40）/ Playwright Chromium & WebKit（24/24）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名付きパッケージ準備完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）、および Keychain ACL のスモークテストに合格。
 - [ ] **v2.0 リリースの仕上げ**：Apple の公証（Notarization）、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 

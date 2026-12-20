@@ -275,7 +275,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
 | [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，19/19 `m0_5` 安全测试 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 14,090 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 40/40 + Playwright 22/22 |
+| [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 14,142 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 40/40 + Playwright 24/24 |
 
 </details>
 
@@ -301,7 +301,7 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 当前进度
 
 - [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、零击穿 KV Cache 尾插锚定、「刻度」主界面与 64/36 全窗口明窗全景。
-- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（40/40）/ Playwright Chromium & WebKit（22/22），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
+- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（40/40）/ Playwright Chromium & WebKit（24/24），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
 - [x] **macOS `arm64` 签名打包就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）及 Keychain ACL 冒烟通过。
 - [ ] **v2.0 发布收尾**：Apple 公证（Notarization）、Windows 11 真机离线 WebView2 与中文 IME 实机复核。
 
