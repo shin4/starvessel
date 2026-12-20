@@ -151,7 +151,7 @@ impl SessionStore {
             file.seek(SeekFrom::End(-1))?;
             let mut last = [0];
             file.read_exact(&mut last)?;
-            if last != [b'\n'] {
+            if last[0] != b'\n' {
                 file.write_all(b"\n")?;
             }
         }
