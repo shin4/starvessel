@@ -151,12 +151,12 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
 
     await page.getByTestId('provider-btn-local-magpie').click();
     await page.getByTestId('keychain-apikey-input').fill('sk-magpie-secret-9988');
-    await page.getByTestId('keychain-host-input').fill('192.168.6.198:3425');
+    await page.getByTestId('keychain-host-input').fill('192.0.2.10:3425');
     await page.getByTestId('keychain-save-btn').click();
 
     await expect(page.getByTestId('keychain-apikey-input')).toHaveValue('');
     await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('9988');
-    await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('192.168.6.198:3425');
+    await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('192.0.2.10:3425');
 
     await dialog.getByRole('button', { name: '关闭设置' }).click();
     await expect(dialog).not.toBeVisible();

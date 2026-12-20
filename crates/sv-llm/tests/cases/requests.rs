@@ -328,7 +328,7 @@ fn m0_5_sv_llm_host_binding_rejects_host_and_port_changes() {
         ("http://127.0.0.1:9999/v1", "127.0.0.1"),
         ("http://127.0.0.1:3425", "127.1:3425"),
         ("http://127.0.0.1:3425", "127.0.0.1:3426"),
-        ("http://192.168.6.198:3425/v1", "192.168.6.198"),
+        ("http://192.0.2.10:3425/v1", "192.0.2.10"),
         ("http://localhost:443", "localhost"),
         ("http://localhost:0", "localhost:0"),
         ("https://local\thost", "localhost"),
@@ -344,7 +344,7 @@ fn m0_5_sv_llm_host_binding_rejects_host_and_port_changes() {
         ("https://api.deepseek.com:443/v1", "api.deepseek.com"),
         ("https://trusted.example/v1", "TRUSTED.example:443"),
         ("http://localhost:80/v1", "LOCALHOST:080"),
-        ("http://192.168.6.198:3425/v1", "192.168.6.198:3425"),
+        ("http://192.0.2.10:3425/v1", "192.0.2.10:3425"),
         ("http://[::1]:3425", "[0:0:0:0:0:0:0:1]:3425"),
     ] {
         assert!(prepare(base, allowed).is_ok(), "{base} / {allowed}");

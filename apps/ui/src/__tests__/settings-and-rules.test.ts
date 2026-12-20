@@ -6,7 +6,7 @@ describe('SettingsDialog allowedHost validation (#1 host binding)', () => {
     expect(isValidAllowedHost('api.deepseek.com')).toBe(true);
     expect(isValidAllowedHost('api.anthropic.com')).toBe(true);
     expect(isValidAllowedHost('127.0.0.1:3425')).toBe(true);
-    expect(isValidAllowedHost('192.168.6.198:3425')).toBe(true);
+    expect(isValidAllowedHost('192.0.2.10:3425')).toBe(true);
     expect(isValidAllowedHost('localhost:8080')).toBe(true);
   });
 
