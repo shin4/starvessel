@@ -25,10 +25,7 @@
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
-  <img src="docs/assets/desk-light.png" width="900" alt="StarVessel 明窗书桌主界面：安静的三栏编辑流与右侧 348px 闭环和上下文透视">
-</picture>
+<img src="docs/assets/hero-concept.png" width="900" alt="StarVessel 核心概念：中心折纸星梭代表 AI 模型思考，外环由 01 装填上下文、02 规则与确认、03 工具回流构成的 Harness 透明工作台——AI 负责思考，Harness 负责把每一步摊在明面上">
 
 </div>
 
@@ -125,6 +122,15 @@ base_url = "http://127.0.0.1:3425/v1"
 </details>
 
 ## 功能
+
+### 安静的「明窗书桌」主界面
+
+主工作台采用极简三栏排版：左侧收纳会话与信任边界，中间专注对话与改动审阅，右侧 348px 明窗随时透视当前轮次的上下文与执行闭环；晨纸与碳黑双主题原生适配，平时安静干活、不被工具日志刷屏。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
+  <img src="docs/assets/desk-light.png" width="900" alt="StarVessel 明窗书桌主界面：安静的三栏编辑流与右侧 348px 闭环和上下文透视">
+</picture>
 
 ### 双态明窗透视（`⌘.` 侧栏 · `⌘⇧.` 全景）
 
