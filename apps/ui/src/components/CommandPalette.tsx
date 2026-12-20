@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, FlaskConical, FolderOpen, GitBranch, Moon, Plus, Search, Settings, SlidersHorizontal, Sun } from 'lucide-react';
 import type { ResolvedTheme } from '../hooks/useTheme';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
 
@@ -54,14 +53,14 @@ export function CommandPalette({
   const actions: CommandPaletteAction[] = [
     {
       id: 'toggle-lens',
-      label: lensOpen ? '收起明窗透视（4 拍循环与 4 桶上下文）' : '展开明窗透视（4 拍循环与 4 桶上下文）',
+      label: lensOpen ? '收起明窗（回到刻度）' : '展开明窗（4 拍循环与 4 桶上下文）',
       shortcut: '⌘.',
       group: '视图',
       run: onToggleLens,
     },
     {
       id: 'toggle-theme',
-      label: resolvedTheme === 'dark' ? '切换至晨纸前卫白主题 (#F7F6F3)' : '切换至碳黑星夜主题 (#0B0C0E)',
+      label: resolvedTheme === 'dark' ? '切换至晨纸主题' : '切换至星夜主题',
       group: '外观',
       run: onToggleTheme,
     },
@@ -92,7 +91,7 @@ export function CommandPalette({
     },
     {
       id: 'open-rules',
-      label: '打开 5 槽循环规则轨道（💬 提醒 / ⚙️ 执行）',
+      label: '打开 5 个挂点的规则表（提醒 / 执行）',
       shortcut: '⌘⇧R',
       group: '规则',
       run: onOpenRules,
@@ -124,26 +123,7 @@ export function CommandPalette({
   // Fallback light-dismiss for Safari (where HTMLDialogElement.closedBy is unsupported)
   useDialogLightDismiss(dialogRef);
 
-  const iconFor = (id: string) => {
-    switch (id) {
-      case 'toggle-lens':
-        return <Eye size={14} aria-hidden="true" />;
-      case 'toggle-theme':
-        return resolvedTheme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />;
-      case 'toggle-spike':
-        return <FlaskConical size={14} aria-hidden="true" />;
-      case 'new-workspace':
-        return <FolderOpen size={14} aria-hidden="true" />;
-      case 'fork':
-        return <GitBranch size={14} aria-hidden="true" />;
-      case 'open-rules':
-        return <SlidersHorizontal size={14} aria-hidden="true" />;
-      case 'open-settings':
-        return <Settings size={14} aria-hidden="true" />;
-      default:
-        return <Plus size={14} aria-hidden="true" />;
-    }
-  };
+  const groups = Array.from(new Set(filtered.map((a) => a.group)));
 
   return (
     <dialog
@@ -156,11 +136,10 @@ export function CommandPalette({
         onClose();
       }}
     >
-      <div className="p-3 border-b flex items-center gap-2" style={{ borderColor: 'var(--sv-border)' }}>
+      <div className="h-12 px-4 border-b flex items-center gap-3" style={{ borderColor: 'var(--sv-border)' }}>
         <h1 id="sv-cmd-title" className="sv-sr-only">
           全局命令面板
         </h1>
-        <Search size={15} aria-hidden="true" style={{ color: 'var(--sv-ink-subtle)' }} />
         <label htmlFor="sv-cmd-input" className="sv-sr-only">
           搜索命令
         </label>
@@ -181,46 +160,56 @@ export function CommandPalette({
               }
             }
           }}
-          placeholder="输入命令或切换视图（支持中文检索）…"
-          className="flex-1 bg-transparent border-0 outline-none text-sm"
+          placeholder="输入命令或切换视图…"
+          className="sv-bare-input flex-1 min-w-0 text-[15px]"
           style={{ color: 'var(--sv-ink)' }}
         />
-        <button type="button" className="sv-btn sv-btn-ghost text-xs" onClick={onClose}>
+        <button type="button" className="sv-link sv-mono text-[11.5px]" onClick={onClose}>
           Esc
         </button>
       </div>
 
-      <ul className="m-0 p-1.5 list-none max-h-72 overflow-y-auto space-y-0.5">
+      <div className="max-h-[360px] overflow-y-auto pb-2">
         {filtered.length === 0 ? (
-          <li className="px-3 py-4 text-xs text-center" style={{ color: 'var(--sv-ink-subtle)' }}>
-            没有匹配的命令
-          </li>
+          <p className="sv-empty px-4">没有匹配的命令</p>
         ) : (
-          filtered.map((action) => (
-            <li key={action.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  action.run();
-                  onClose();
-                }}
-                className="w-full px-3 py-2 rounded-[6px] border-0 bg-transparent hover:bg-[var(--sv-hover)] cursor-pointer flex items-center justify-between gap-3 text-left"
-                style={{ color: 'var(--sv-ink)' }}
-              >
-                <span className="inline-flex items-center gap-2.5 text-xs min-w-0">
-                  <span style={{ color: 'var(--sv-ink-muted)' }}>{iconFor(action.id)}</span>
-                  <span className="truncate">{action.label}</span>
-                </span>
-                {action.shortcut && (
-                  <kbd className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    {action.shortcut}
-                  </kbd>
-                )}
-              </button>
-            </li>
+          groups.map((group) => (
+            <section key={group} aria-label={group}>
+              <div className="sv-label px-4 pt-3 pb-1">{group}</div>
+              <ul className="m-0 p-0 list-none">
+                {filtered
+                  .filter((a) => a.group === group)
+                  .map((action) => (
+                    <li key={action.id}>
+                      <button
+                        type="button"
+                        data-active={action.id === filtered[0]?.id ? 'true' : 'false'}
+                        onClick={() => {
+                          action.run();
+                          onClose();
+                        }}
+                        className="sv-option"
+                      >
+                        <span
+                          className="sv-mark"
+                          data-kind="ink"
+                          style={{ visibility: action.id === filtered[0]?.id ? 'visible' : 'hidden' }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{action.label}</span>
+                        {action.shortcut && (
+                          <kbd className="sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}>
+                            {action.shortcut}
+                          </kbd>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </section>
           ))
         )}
-      </ul>
+      </div>
     </dialog>
   );
 }

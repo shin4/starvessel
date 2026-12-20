@@ -57,6 +57,8 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(undoBanner).toContainText('外部改动保持原样');
 
     // 3. Fork from current turn + honest "对话已分叉，磁盘文件保持原样" feedback
+    //    (the Lens rests as the 156px context ruler; open it first)
+    await page.getByTestId('toggle-luminous-lens').click();
     await page.getByTestId('lens-tab-branches').click();
     await page.getByTestId('lens-fork-btn').click();
     await expect(page.getByTestId('desk-toast')).toContainText('对话已分叉，磁盘文件保持原样');
@@ -106,6 +108,15 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
     await expect(page.getByTestId('composer-followup-btn')).toHaveCount(0);
 
     // 3. Avant-Garde Closed-Loop Kinetic Stage: quiet 4-pip bar, click play/stop, node freeze <-> ledger link, hatched tape, hairline drill-down
+    //    The desk is quiet by default: only the context ruler shows until the Lens is opened.
+    const gauge = page.getByTestId('context-gauge');
+    await expect(gauge).toBeVisible();
+    await expect(gauge).toContainText('24.6k');
+    await expect(gauge).toContainText('待确认');
+    await expect(page.getByTestId('luminous-lens-panel')).toHaveCount(0);
+    await page.getByTestId('toggle-luminous-lens').click();
+    await expect(gauge).toHaveCount(0);
+
     const stage = page.getByTestId('loop-kinetic-stage');
     await expect(stage).toBeVisible();
     await expect(stage).toHaveAttribute('data-active-beat', 'settled');
@@ -256,7 +267,8 @@ test.describe('StarVessel v2 M3 Luminous Studio Desk Complete Interactions', () 
   }) => {
     await page.goto('/');
 
-    // Expand from 348px sidebar -> Fullscreen Observatory
+    // Open the Lens from the context ruler, then expand 348px sidebar -> Fullscreen Observatory
+    await page.getByTestId('toggle-luminous-lens').click();
     await page.getByTestId('lens-expand-btn').click();
     const lens = page.getByTestId('luminous-lens-panel');
     await expect(lens).toHaveAttribute('data-expanded', 'true');

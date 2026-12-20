@@ -1,111 +1,80 @@
 /*
- * StarVessel v2 — Avant-Garde Swiss Editorial Design Tokens
+ * StarVessel v2 — 「刻度」 Design Tokens (hairlines, mono numerals, one context ruler)
  *
- * Palette Discipline:
- * - Avant-Garde Paper (晨纸前卫白): #F7F6F3 canvas / #F2F1ED rail / #FFFFFF stage / #111110 ink
- * - Carbon Obsidian (碳黑星夜):    #0B0C0E canvas / #101216 panel / #14171C card / #F4F3EF ink (ZERO drop shadows)
- * - Singular International Signal Vermilion: #EA4B1E (light) / #FF5B2E (dark)
- * - Indigo (#635BFF / #9D97FF): reserved EXCLUSIVELY for Direction-B external peers
- * - Typography: 400 and 600 weights ONLY; tabular-nums; mono stack NEVER ends with bare `monospace`
+ * Palette discipline:
+ * - 晨纸 Paper:  #F7F6F3 canvas / #EEEDE8 selected-row & form surface / #111110 ink
+ * - 星夜 Carbon: #0B0C0E canvas / #15171B surface / #F4F3EF ink
+ * - No cards, no drop shadows, no gradients: regions are separated by 1px hairlines and whitespace.
+ * - Signal Vermilion (#EA4B1E / #FF5B2E) means ONE thing: "waiting on you". Running state never uses it.
+ *   `--sv-amber` is the dot/line colour (non-text), `--sv-amber-ink` is the text colour (>= 4.5:1).
+ * - External peers are drawn with dashed lines, not a second accent colour.
+ * - Typography: 400 and 600 weights ONLY; tabular-nums; mono stack NEVER ends with bare `monospace`.
+ *   Fonts are never fetched from the network (zero-outbound pledge): the stacks fall back to system faces.
  */
 
 :root {
   /* Typography — STRICT: 400 and 600 weights only; mono stack NEVER ends with bare `monospace` */
-  --sv-font-sans: 'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
-  --sv-font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI';
+  --sv-font-sans: 'Geist', 'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  --sv-font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI';
 
   --sv-weight-regular: 400;
   --sv-weight-semibold: 600;
 
-  /* Architectural sharp radii (2px-4px; full pill reserved for play & back-to-latest capsules) */
-  --sv-radius-card: 3px;
-  --sv-radius-control: 3px;
-  --sv-radius-pill: 9999px;
+  /* One sharp 2px radius for controls and overlays */
+  --sv-radius-card: 2px;
+  --sv-radius-control: 2px;
 
-  /* Avant-Garde Paper (晨纸前卫白) */
+  /* 晨纸 Paper */
   --sv-bg-light: #F7F6F3;
-  --sv-surface-light: #F2F1ED;
-  --sv-stage-light: #FFFFFF;
-  --sv-card-light: #FFFFFF;
+  --sv-surface-light: #EEEDE8;
+  --sv-card-light: #F7F6F3;
   --sv-hover-light: rgba(17, 17, 16, 0.05);
-  --sv-border-light: rgba(17, 17, 16, 0.09);
-  --sv-border-strong-light: rgba(17, 17, 16, 0.18);
+  --sv-border-light: rgba(17, 17, 16, 0.12);
+  --sv-border-strong-light: rgba(17, 17, 16, 0.24);
   --sv-ink-light: #111110;
-  --sv-ink-muted-light: #555550;
-  --sv-ink-subtle-light: #787870;
+  --sv-ink-muted-light: #55554F;
+  --sv-ink-subtle-light: #6B6B65;
 
-  /* Singular International Signal Vermilion (mapped to --sv-amber-* for system-wide harmony) */
+  /* Signal Vermilion = "waiting on you" (token names keep the historical --sv-amber-* prefix) */
   --sv-amber-light: #EA4B1E;
-  --sv-amber-ink-light: #C63B14;
-  --sv-amber-wash-light: #FFF5F2;
-  --sv-amber-border-light: rgba(234, 75, 30, 0.42);
+  --sv-amber-ink-light: #C2370F;
+  --sv-amber-wash-light: rgba(234, 75, 30, 0.1);
 
   /* Indigo — exclusively for Direction-B external peer badges & sub-tracks */
-  --sv-indigo-light: #635BFF;
-  --sv-indigo-ink-light: #4A42D4;
-  --sv-indigo-wash-light: #F5F4FF;
-  --sv-indigo-border-light: #C6C3FF;
 
   /* Restrained semantic states & precision tape hatch */
-  --sv-ok-light: #0E7A4B;
-  --sv-ok-wash-light: rgba(14, 122, 75, 0.08);
-  --sv-danger-light: #C23616;
-  --sv-danger-wash-light: rgba(234, 75, 30, 0.08);
   --sv-shadow-card-light: none;
-  --sv-shadow-float-light: 0 8px 24px rgba(17, 17, 16, 0.09);
+  --sv-shadow-float-light: none;
 
-  --sv-tape-hatch-a-light: #171716;
-  --sv-tape-hatch-b-light: #30302C;
-  --sv-tape-sep-light: #FFFFFF;
-  --sv-tape-border-light: #111110;
-  --sv-loop-track-light: rgba(17, 17, 16, 0.13);
 
   /* Scrollbar contrast >= 3:1 against track & surface */
   --sv-scroll-thumb-light: #9A9992;
-  --sv-scroll-track-light: #F2F1ED;
 
-  /* Carbon Obsidian (碳黑星夜) — ZERO drop shadows */
+  /* 星夜 Carbon — ZERO drop shadows */
   --sv-bg-dark: #0B0C0E;
-  --sv-surface-dark: #101216;
-  --sv-stage-dark: #101216;
-  --sv-card-dark: #14171C;
+  --sv-surface-dark: #15171B;
+  --sv-card-dark: #0B0C0E;
   --sv-hover-dark: rgba(255, 255, 255, 0.06);
-  --sv-border-dark: rgba(255, 255, 255, 0.09);
-  --sv-border-strong-dark: rgba(255, 255, 255, 0.2);
+  --sv-border-dark: rgba(255, 255, 255, 0.14);
+  --sv-border-strong-dark: rgba(255, 255, 255, 0.28);
   --sv-ink-dark: #F4F3EF;
   --sv-ink-muted-dark: #B4B7C0;
-  --sv-ink-subtle-dark: #7E828E;
+  --sv-ink-subtle-dark: #8E929C;
 
   --sv-amber-dark: #FF5B2E;
   --sv-amber-ink-dark: #FF7852;
   --sv-amber-wash-dark: rgba(255, 91, 46, 0.1);
-  --sv-amber-border-dark: rgba(255, 91, 46, 0.5);
 
-  --sv-indigo-dark: #9D97FF;
-  --sv-indigo-ink-dark: #B8B3FF;
-  --sv-indigo-wash-dark: #181729;
-  --sv-indigo-border-dark: #454087;
 
-  --sv-ok-dark: #4ADE80;
-  --sv-ok-wash-dark: rgba(74, 222, 128, 0.1);
-  --sv-danger-dark: #FF7852;
-  --sv-danger-wash-dark: rgba(255, 91, 46, 0.12);
   --sv-shadow-card-dark: none;
   --sv-shadow-float-dark: none;
 
-  --sv-tape-hatch-a-dark: #E8E7E2;
-  --sv-tape-hatch-b-dark: #B9B8B2;
-  --sv-tape-sep-dark: #0B0C0E;
-  --sv-tape-border-dark: rgba(255, 255, 255, 0.28);
-  --sv-loop-track-dark: rgba(255, 255, 255, 0.14);
 
   --sv-scroll-thumb-dark: #5A5F6D;
-  --sv-scroll-track-dark: #101216;
 
   /* Active semantic tokens — default to Avant-Garde Paper */
   --sv-bg: var(--sv-bg-light);
   --sv-surface: var(--sv-surface-light);
-  --sv-stage: var(--sv-stage-light);
   --sv-card: var(--sv-card-light);
   --sv-hover: var(--sv-hover-light);
   --sv-border: var(--sv-border-light);
@@ -116,28 +85,13 @@
   --sv-amber: var(--sv-amber-light);
   --sv-amber-ink: var(--sv-amber-ink-light);
   --sv-amber-wash: var(--sv-amber-wash-light);
-  --sv-amber-border: var(--sv-amber-border-light);
-  --sv-indigo: var(--sv-indigo-light);
-  --sv-indigo-ink: var(--sv-indigo-ink-light);
-  --sv-indigo-wash: var(--sv-indigo-wash-light);
-  --sv-indigo-border: var(--sv-indigo-border-light);
-  --sv-ok: var(--sv-ok-light);
-  --sv-ok-wash: var(--sv-ok-wash-light);
-  --sv-danger: var(--sv-danger-light);
-  --sv-danger-wash: var(--sv-danger-wash-light);
   --sv-shadow-card: var(--sv-shadow-card-light);
   --sv-shadow-float: var(--sv-shadow-float-light);
-  --sv-tape-hatch-a: var(--sv-tape-hatch-a-light);
-  --sv-tape-hatch-b: var(--sv-tape-hatch-b-light);
-  --sv-tape-sep: var(--sv-tape-sep-light);
-  --sv-tape-border: var(--sv-tape-border-light);
-  --sv-loop-track: var(--sv-loop-track-light);
   --sv-scroll-thumb: var(--sv-scroll-thumb-light);
-  --sv-scroll-track: var(--sv-scroll-track-light);
 
   /* MANDATORY: keep root default `light dark` so OS preference works before/without JS */
   color-scheme: light dark;
-  accent-color: var(--sv-amber);
+  accent-color: var(--sv-ink);
 }
 
 /* Reflect explicit <meta name="color-scheme"> override back into CSS color-scheme */
@@ -150,7 +104,7 @@
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
   --sv-shadow-card: none;
-  --sv-shadow-float: var(--sv-shadow-float-light);
+  --sv-shadow-float: none;
 }
 
 /* Fallback for WebViews without light-dark() */
@@ -158,7 +112,6 @@
   :root:not([data-theme="light"]) {
     --sv-bg: var(--sv-bg-dark);
     --sv-surface: var(--sv-surface-dark);
-    --sv-stage: var(--sv-stage-dark);
     --sv-card: var(--sv-card-dark);
     --sv-hover: var(--sv-hover-dark);
     --sv-border: var(--sv-border-dark);
@@ -169,31 +122,15 @@
     --sv-amber: var(--sv-amber-dark);
     --sv-amber-ink: var(--sv-amber-ink-dark);
     --sv-amber-wash: var(--sv-amber-wash-dark);
-    --sv-amber-border: var(--sv-amber-border-dark);
-    --sv-indigo: var(--sv-indigo-dark);
-    --sv-indigo-ink: var(--sv-indigo-ink-dark);
-    --sv-indigo-wash: var(--sv-indigo-wash-dark);
-    --sv-indigo-border: var(--sv-indigo-border-dark);
-    --sv-ok: var(--sv-ok-dark);
-    --sv-ok-wash: var(--sv-ok-wash-dark);
-    --sv-danger: var(--sv-danger-dark);
-    --sv-danger-wash: var(--sv-danger-wash-dark);
     --sv-shadow-card: none;
     --sv-shadow-float: none;
-    --sv-tape-hatch-a: var(--sv-tape-hatch-a-dark);
-    --sv-tape-hatch-b: var(--sv-tape-hatch-b-dark);
-    --sv-tape-sep: var(--sv-tape-sep-dark);
-    --sv-tape-border: var(--sv-tape-border-dark);
-    --sv-loop-track: var(--sv-loop-track-dark);
     --sv-scroll-thumb: var(--sv-scroll-thumb-dark);
-    --sv-scroll-track: var(--sv-scroll-track-dark);
   }
 }
 
 :root[data-theme="dark"] {
   --sv-bg: var(--sv-bg-dark);
   --sv-surface: var(--sv-surface-dark);
-  --sv-stage: var(--sv-stage-dark);
   --sv-card: var(--sv-card-dark);
   --sv-hover: var(--sv-hover-dark);
   --sv-border: var(--sv-border-dark);
@@ -204,24 +141,9 @@
   --sv-amber: var(--sv-amber-dark);
   --sv-amber-ink: var(--sv-amber-ink-dark);
   --sv-amber-wash: var(--sv-amber-wash-dark);
-  --sv-amber-border: var(--sv-amber-border-dark);
-  --sv-indigo: var(--sv-indigo-dark);
-  --sv-indigo-ink: var(--sv-indigo-ink-dark);
-  --sv-indigo-wash: var(--sv-indigo-wash-dark);
-  --sv-indigo-border: var(--sv-indigo-border-dark);
-  --sv-ok: var(--sv-ok-dark);
-  --sv-ok-wash: var(--sv-ok-wash-dark);
-  --sv-danger: var(--sv-danger-dark);
-  --sv-danger-wash: var(--sv-danger-wash-dark);
   --sv-shadow-card: none;
   --sv-shadow-float: none;
-  --sv-tape-hatch-a: var(--sv-tape-hatch-a-dark);
-  --sv-tape-hatch-b: var(--sv-tape-hatch-b-dark);
-  --sv-tape-sep: var(--sv-tape-sep-dark);
-  --sv-tape-border: var(--sv-tape-border-dark);
-  --sv-loop-track: var(--sv-loop-track-dark);
   --sv-scroll-thumb: var(--sv-scroll-thumb-dark);
-  --sv-scroll-track: var(--sv-scroll-track-dark);
 }
 
 /* Native light-dark() upgrade */
@@ -229,7 +151,6 @@
   :root {
     --sv-bg: light-dark(var(--sv-bg-light), var(--sv-bg-dark));
     --sv-surface: light-dark(var(--sv-surface-light), var(--sv-surface-dark));
-    --sv-stage: light-dark(var(--sv-stage-light), var(--sv-stage-dark));
     --sv-card: light-dark(var(--sv-card-light), var(--sv-card-dark));
     --sv-hover: light-dark(var(--sv-hover-light), var(--sv-hover-dark));
     --sv-border: light-dark(var(--sv-border-light), var(--sv-border-dark));
@@ -240,22 +161,7 @@
     --sv-amber: light-dark(var(--sv-amber-light), var(--sv-amber-dark));
     --sv-amber-ink: light-dark(var(--sv-amber-ink-light), var(--sv-amber-ink-dark));
     --sv-amber-wash: light-dark(var(--sv-amber-wash-light), var(--sv-amber-wash-dark));
-    --sv-amber-border: light-dark(var(--sv-amber-border-light), var(--sv-amber-border-dark));
-    --sv-indigo: light-dark(var(--sv-indigo-light), var(--sv-indigo-dark));
-    --sv-indigo-ink: light-dark(var(--sv-indigo-ink-light), var(--sv-indigo-ink-dark));
-    --sv-indigo-wash: light-dark(var(--sv-indigo-wash-light), var(--sv-indigo-wash-dark));
-    --sv-indigo-border: light-dark(var(--sv-indigo-border-light), var(--sv-indigo-border-dark));
-    --sv-ok: light-dark(var(--sv-ok-light), var(--sv-ok-dark));
-    --sv-ok-wash: light-dark(var(--sv-ok-wash-light), var(--sv-ok-wash-dark));
-    --sv-danger: light-dark(var(--sv-danger-light), var(--sv-danger-dark));
-    --sv-danger-wash: light-dark(var(--sv-danger-wash-light), var(--sv-danger-wash-dark));
-    --sv-tape-hatch-a: light-dark(var(--sv-tape-hatch-a-light), var(--sv-tape-hatch-a-dark));
-    --sv-tape-hatch-b: light-dark(var(--sv-tape-hatch-b-light), var(--sv-tape-hatch-b-dark));
-    --sv-tape-sep: light-dark(var(--sv-tape-sep-light), var(--sv-tape-sep-dark));
-    --sv-tape-border: light-dark(var(--sv-tape-border-light), var(--sv-tape-border-dark));
-    --sv-loop-track: light-dark(var(--sv-loop-track-light), var(--sv-loop-track-dark));
     --sv-scroll-thumb: light-dark(var(--sv-scroll-thumb-light), var(--sv-scroll-thumb-dark));
-    --sv-scroll-track: light-dark(var(--sv-scroll-track-light), var(--sv-scroll-track-dark));
   }
 }
 
@@ -264,7 +170,6 @@
   :root {
     --sv-bg: Canvas;
     --sv-surface: Canvas;
-    --sv-stage: Canvas;
     --sv-card: Canvas;
     --sv-border: CanvasText;
     --sv-border-strong: CanvasText;
@@ -273,11 +178,6 @@
     --sv-ink-subtle: GrayText;
     --sv-amber: Highlight;
     --sv-amber-ink: Highlight;
-    --sv-amber-border: Highlight;
-    --sv-indigo: LinkText;
-    --sv-indigo-ink: LinkText;
-    --sv-indigo-border: LinkText;
-    --sv-tape-border: CanvasText;
     --sv-shadow-card: none;
     --sv-shadow-float: none;
   }

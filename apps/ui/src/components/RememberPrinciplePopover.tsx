@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pin } from 'lucide-react';
 
 export interface RememberTipControllerOptions {
   /** Whether clicking the trigger opens/pins the popover (toggletip mode) vs performing another action. */
@@ -213,25 +212,24 @@ export function RememberPrinciplePopover({
       onPointerLeave={onPointerLeave}
     >
       <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--sv-border)' }}>
-        <span className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-          <Pin size={12} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+        <span className="text-[13px]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
           让 AI 记住 · 原理与实现
         </span>
-        <kbd className="sv-mono text-[10.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+        <kbd className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
           Esc
         </kbd>
       </div>
 
-      <dl className="m-0 pt-2.5 space-y-2 text-[11.5px] leading-[1.55]">
-        <div className="grid grid-cols-[54px_minmax(0,1fr)] gap-x-2">
-          <dt style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>作用</dt>
+      <dl className="m-0 pt-2.5 flex flex-col gap-2 text-xs leading-[1.6]">
+        <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2">
+          <dt style={{ color: 'var(--sv-ink-subtle)' }}>作用</dt>
           <dd className="m-0" style={{ color: 'var(--sv-ink-muted)' }}>
             仅对当前会话生效，聊长或触发历史精简后 AI 也不会忘。
           </dd>
         </div>
 
-        <div className="grid grid-cols-[54px_minmax(0,1fr)] gap-x-2">
-          <dt style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>插入位置</dt>
+        <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2">
+          <dt style={{ color: 'var(--sv-ink-subtle)' }}>插入位置</dt>
           <dd className="m-0" style={{ color: 'var(--sv-ink-muted)' }}>
             开局设好固定在系统前缀；聊到一半增删改时，按修改时间点
             <strong style={{ color: 'var(--sv-ink)' }}>锚定追加在消息流尾部</strong>
@@ -239,45 +237,26 @@ export function RememberPrinciplePopover({
           </dd>
         </div>
 
-        <div className="grid grid-cols-[54px_minmax(0,1fr)] gap-x-2">
-          <dt style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>缓存保护</dt>
+        <div className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2">
+          <dt style={{ color: 'var(--sv-ink-subtle)' }}>缓存保护</dt>
           <dd className="m-0" style={{ color: 'var(--sv-ink-muted)' }}>
             依靠「冻结前缀 + 尾部锚定追加」，前置系统提示与已发历史对话字节零改动，持续保住 KV Cache 命中率（更快更省）。
           </dd>
         </div>
       </dl>
 
-      {/* Quiet 1-line schematic visual — zero indigo */}
-      <div
-        className="mt-2.5 pt-2 border-t flex items-center gap-1 text-[10.5px] sv-mono"
-        style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
-        aria-hidden="true"
-      >
-        <span
-          className="px-1.5 py-0.5 rounded-[4px] truncate"
-          style={{ backgroundColor: 'var(--sv-surface)', border: '1px solid var(--sv-border)', color: 'var(--sv-ink-muted)' }}
-        >
-          冻结前缀
-        </span>
-        <span>→</span>
-        <span
-          className="px-1.5 py-0.5 rounded-[4px] truncate"
-          style={{ backgroundColor: 'var(--sv-ok-wash)', color: 'var(--sv-ok)', fontWeight: 600 }}
-        >
-          历史复用缓存
-        </span>
-        <span>→</span>
-        <span
-          className="px-1.5 py-0.5 rounded-[4px] truncate"
-          style={{
-            backgroundColor: 'var(--sv-amber-wash)',
-            border: '1px solid var(--sv-amber-border)',
-            color: 'var(--sv-amber-ink)',
-            fontWeight: 600,
-          }}
-        >
-          尾部锚定追加
-        </span>
+      {/* The same tape as the Lens: hatch = reused prefix and history, outline = the tail-anchored note */}
+      <div className="mt-3 pt-2.5 border-t" style={{ borderColor: 'var(--sv-border)' }} aria-hidden="true">
+        <div className="sv-tape">
+          <div className="sv-hatch" style={{ width: '22%' }} />
+          <div className="sv-hatch" style={{ width: '60%' }} />
+          <div data-kind="tail" style={{ flex: '1 1 0' }} />
+        </div>
+        <div className="grid grid-cols-[22%_60%_1fr] pt-1 text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+          <span>冻结前缀</span>
+          <span>历史复用缓存</span>
+          <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>尾部追加</span>
+        </div>
       </div>
     </div>
   );

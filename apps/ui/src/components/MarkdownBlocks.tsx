@@ -175,11 +175,11 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
 
   if (loaded && !failed) {
     return (
-      <span className="my-2 block sv-card p-2">
+      <span className="my-2 block sv-block p-2">
         <img
           src={url}
           alt={alt || '远程图片'}
-          className="block max-w-full rounded-[4px]"
+          className="block max-w-full rounded-[2px]"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
         />
@@ -192,7 +192,7 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
 
   return (
     <span
-      className="my-2 flex flex-wrap items-center justify-between gap-3 px-3 py-2 sv-card"
+      className="my-2 flex flex-wrap items-center justify-between gap-3 px-3 py-2 sv-block"
       data-testid="remote-image-placeholder"
       data-remote-src={url}
     >
@@ -200,7 +200,7 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
         <ShieldAlert
           size={15}
           aria-hidden="true"
-          style={{ color: 'var(--sv-amber-ink)', flexShrink: 0 }}
+          style={{ color: 'var(--sv-ink-muted)', flexShrink: 0 }}
         />
         <span className="text-xs min-w-0 truncate" style={{ color: 'var(--sv-ink-muted)' }}>
           {failed
@@ -239,7 +239,7 @@ function LocalAssetImage({
 
   return (
     <span
-      className="my-2 flex flex-col gap-1.5 px-3 py-2 sv-card"
+      className="my-2 flex flex-col gap-1.5 px-3 py-2 sv-block"
       data-testid="local-asset-card"
       data-asset-url={resolvedUrl}
     >
@@ -250,10 +250,11 @@ function LocalAssetImage({
             {localPath}
           </span>
           <span
-            className="sv-mono text-[11px] px-1.5 py-0.5 rounded-[4px]"
+            className="sv-mono text-[11px] px-1.5 py-0.5 rounded-[2px]"
             style={{
-              backgroundColor: isBlocked ? 'var(--sv-danger-wash)' : 'var(--sv-surface)',
-              color: isBlocked ? 'var(--sv-danger)' : 'var(--sv-ink-subtle)',
+              backgroundColor: 'var(--sv-surface)',
+              color: isBlocked ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)',
+              fontWeight: isBlocked ? 600 : 400,
             }}
           >
             {isBlocked ? '越界已拦截' : 'sv-asset://'}
@@ -276,12 +277,12 @@ function LocalAssetImage({
         <img
           src={resolvedUrl}
           alt={alt || localPath}
-          className="block max-h-48 max-w-full object-contain rounded-[4px]"
+          className="block max-h-48 max-w-full object-contain rounded-[2px]"
           onError={() => setImgError(true)}
         />
       )}
       {(isBlocked || imgError) && (
-        <span className="text-xs" style={{ color: isBlocked ? 'var(--sv-danger)' : 'var(--sv-ink-subtle)' }}>
+        <span className="text-xs" style={{ color: isBlocked ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)' }}>
           {isBlocked
             ? '路径超出已授权工作区与当前会话 .blobs/，已被 sv-asset:// 域隔离拦截。'
             : `本地工作区预览通道已映射（${resolvedUrl}），Tauri 宿主运行时直接流式读取。`}
@@ -322,7 +323,7 @@ function renderInline(
         nodes.push(<RemoteImagePlaceholder key={key} alt={alt} url={src} />);
       } else if (isDisallowedUriScheme(src)) {
         nodes.push(
-          <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-danger)' }}>
+          <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-ink-muted)', textDecoration: 'line-through' }}>
             [已拦截不安全图片协议: {src}]
           </span>,
         );
@@ -340,8 +341,8 @@ function renderInline(
           <button
             key={key}
             type="button"
-            className="inline-flex items-center gap-1 underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 text-inherit"
-            style={{ color: 'var(--sv-amber-ink)' }}
+            className="inline-flex items-center gap-1 underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0"
+            style={{ color: 'var(--sv-ink)' }}
             onClick={() => {
               void client.host.openExternal(href).catch((err: unknown) => {
                 onNotify?.(err instanceof Error ? err.message : '外部链接打开失败');
@@ -354,7 +355,7 @@ function renderInline(
         );
       } else if (isDisallowedUriScheme(href)) {
         nodes.push(
-          <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-danger)' }}>
+          <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-ink-muted)', textDecoration: 'line-through' }}>
             [已拦截链接: {label}]
           </span>,
         );
@@ -380,12 +381,8 @@ function renderInline(
       nodes.push(
         <code
           key={key}
-          className="px-1.5 py-0.5 rounded-[4px] text-[0.88em]"
-          style={{
-            backgroundColor: 'var(--sv-surface)',
-            border: '1px solid var(--sv-border)',
-            color: 'var(--sv-ink)',
-          }}
+          className="text-[0.9em]"
+          style={{ color: 'var(--sv-ink)' }}
         >
           {match[6]}
         </code>,
@@ -490,22 +487,18 @@ const MarkdownBlockView = memo(
 
     case 'code':
       return (
-        <div className={`my-2.5 sv-card overflow-hidden ${wrapperClass ?? ''}`}>
+        <div className={`my-2.5 sv-block overflow-hidden ${wrapperClass ?? ''}`}>
           {block.lang && (
             <div
               className="px-3 py-1 text-[11px] sv-mono border-b flex items-center justify-between"
-              style={{
-                backgroundColor: 'var(--sv-surface)',
-                borderColor: 'var(--sv-border)',
-                color: 'var(--sv-ink-subtle)',
-              }}
+              style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
             >
               <span>{block.lang}</span>
             </div>
           )}
           <pre
             className="m-0 px-3 py-2.5 overflow-x-auto text-[0.8125rem] leading-[1.5]"
-            style={{ backgroundColor: 'var(--sv-card)', color: 'var(--sv-ink)' }}
+            style={{ backgroundColor: 'var(--sv-surface)', color: 'var(--sv-ink)' }}
           >
             <code>{block.code}</code>
           </pre>
@@ -544,10 +537,10 @@ const MarkdownBlockView = memo(
 
     case 'table':
       return (
-        <div className={`my-2.5 sv-card overflow-x-auto ${wrapperClass ?? ''}`}>
+        <div className={`my-2.5 sv-block overflow-x-auto ${wrapperClass ?? ''}`}>
           <table className="w-full border-collapse text-[0.8125rem]">
             <thead>
-              <tr style={{ backgroundColor: 'var(--sv-surface)' }}>
+              <tr>
                 {block.headers.map((h, idx) => (
                   <th
                     key={idx}

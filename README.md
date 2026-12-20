@@ -117,7 +117,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
 | [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，19/19 `m0_5` 安全测试 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 13,102 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 36/36 + Playwright 18/18 |
+| [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 12,291 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 36/36 + Playwright 18/18 |
 
 </details>
 
@@ -125,27 +125,27 @@ base_url = "http://127.0.0.1:3425/v1"
 
 ### 安静的「明窗书桌」主界面
 
-主工作台采用极简三栏排版：左侧收纳会话与信任边界，中间专注对话与改动审阅，右侧 348px 明窗随时透视当前轮次的上下文与执行闭环；晨纸与碳黑双主题原生适配，平时安静干活、不被工具日志刷屏。
+主工作台采用「刻度」排版：没有卡片和阴影，只用发丝线分区。左侧收纳会话与信任边界；中间是对话，Harness 做的每一步（思考、规则、工具、改动）排成一行一事的步骤行，确认与输入合在底部同一个决策区；右侧一根 156px 的上下文刻度尺常驻，斜纹是复用的缓存、实心是本轮新算、留白是余量。朱红只表示一件事：在等你。晨纸与碳黑双主题原生适配。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
-  <img src="docs/assets/desk-light.png" width="900" alt="StarVessel 明窗书桌主界面：安静的三栏编辑流与右侧 348px 闭环和上下文透视">
+  <img src="docs/assets/desk-light.png" width="900" alt="StarVessel 明窗书桌主界面：发丝线步骤行、底部决策区与右侧 156px 上下文刻度尺">
 </picture>
 
 ### 双态明窗透视（`⌘.` 侧栏 · `⌘⇧.` 全景）
 
-平时主界面安安静静，不被工具日志刷屏；好奇这一轮怎么跑的，按 `⌘.` 拉出右侧 348px 明窗，或者点击 `⤢`（`⌘⇧.`）平滑展开到 **64/36 全窗口明窗全景**。整个闭环拆成 **01 上下文 → 02 思考 → 03 工具 ↺ 回流 → 04 答复** 四步，一眼就能看明白为什么 Agent 会带着工具结果回到模型再想一轮。
+平时右侧只有一根刻度尺；好奇这一轮怎么跑的，按 `⌘.` 把刻度尺展开成 348px 明窗，或者点击 `⤢`（`⌘⇧.`）平滑展开到 **64/36 全窗口明窗全景**。整个闭环拆成 **01 上下文 → 02 思考 → 03 工具 ↺ 回流 → 04 答复** 四步，一眼就能看明白为什么 Agent 会带着工具结果回到模型再想一轮。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
-  <img src="docs/assets/lens-light.png" width="900" alt="StarVessel 全窗口明窗全景：左侧 64% 4 拍闭环回流舞台与纯图形缓存色带，右侧 36% 单视图四胶囊检视器">
+  <img src="docs/assets/lens-light.png" width="900" alt="StarVessel 全窗口明窗全景：左侧 64% 四拍循环轨、上下文刻度尺与四桶表，右侧 36% 单视图检视器">
 </picture>
 
 | | |
 | :-- | :-- |
-| **静息优先，点击演示** | 平时静态零干扰；点击 **演示** 才播放单次 4 拍 GPU 合成动效（朱红回流脉冲沿轨道运行），播完安静定格，严格遵从 `prefers-reduced-motion` |
-| **4 段进度点，点哪停哪** | 底部 `01 — 02 — 03 — 04` 可随时点击定格到任意一拍；按 `←` / `→` 直接跨轮次对照缓存与工具变化 |
-| **右侧单视图聚焦** | 顶部 `执行` · `文件` · `记住` · `JSONL` 四个胶囊一次只看一件事，点左侧任意节点或上下文槽自动联动切换，不再把四段日志糊在一屏里 |
+| **静息优先，点击演示** | 平时静态零干扰；点击 **演示** 才按 4 拍逐格走一遍循环轨，播完安静定格，严格遵从 `prefers-reduced-motion` |
+| **4 格循环轨，点哪停哪** | `01 上下文 · 02 思考 · 03 工具 · 04 答复` 四格可随时点击定格到任意一拍；按 `←` / `→` 直接跨轮次对照缓存与工具变化 |
+| **右侧单视图聚焦** | 顶部 `执行` · `文件` · `记住` · `JSONL` 四个页签一次只看一件事，点左侧任意一拍或四桶表里的一行自动联动切换，不再把四段日志糊在一屏里 |
 | **完整键盘无障碍** | 所有 Tablist 完整支持 `←`/`→`、`Home`/`End` 焦点漫游，且与全局轮次切换互不冲突 |
 
 ### 看得见的上下文与「让 AI 记住」
@@ -157,7 +157,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | **系统前缀永久冻结** | `WirePrompt::system()` 在首轮装配后即永久只读，绝不在会话中途改写顶部字节 |
 | **尾插锚定，0 击穿缓存** | 会话中途通过 **让 AI 记住** 新增或修改临时约定，按单调投影索引锚定在消息尾部发送——模型照常遵守，前面已算过的 KV Cache **0 击穿** |
 | **绝不拆散工具配对** | 锚定位置严格避开 `Assistant(tool_calls)` 与 `ToolResult` 之间，跨越自动压缩 `compact()` 后依然保留 |
-| **纯图形缓存色带** | 45° 斜纹代表复用缓存，朱红代表本轮新算，尾部微刻度标出尾插锚点；悬停或点击 `📌 尾插` 可直接查看原理说明 |
+| **一根刻度尺** | 45° 斜纹代表复用缓存，实心墨色代表本轮新算，尾部空心格标出尾插锚点；悬停或点击 `尾插` 可直接查看原理说明 |
 
 ### 5 槽明文规则与 O(1) 分叉
 
@@ -168,7 +168,7 @@ base_url = "http://127.0.0.1:3425/v1"
 <td width="50%">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
-  <img src="docs/assets/rules-light.png" alt="5 槽规则看板：展示全局与项目哈希确认规则，严格区分提醒与静态 argv 执行">
+  <img src="docs/assets/rules-light.png" alt="5 个挂点的规则表：展示全局与项目哈希确认规则，严格区分提醒与静态 argv 执行">
 </picture>
 </td>
 <td width="50%">

@@ -1,17 +1,5 @@
 import { useEffect, useRef, useState, type CompositionEvent, type FormEvent, type KeyboardEvent } from 'react';
-import {
-  AlertCircle,
-  CornerDownLeft,
-  FolderOpen,
-  HelpCircle,
-  KeyRound,
-  Pencil,
-  Pin,
-  RefreshCw,
-  ShieldAlert,
-  Square,
-  X,
-} from 'lucide-react';
+import { CornerDownLeft, FolderOpen, Pin, X } from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
 import type { DeskError } from '../core/stream-reducer';
 import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
@@ -50,10 +38,11 @@ export interface ComposerProps {
 /**
  * Native <textarea> composer (NEVER contenteditable) with CJK IME-safe confirmation bar downgrade.
  *
- * - When `isComposing` is true and a `ConfirmRequest` is active, the confirmation card
- *   automatically downgrades to a non-focus-stealing 40px warm amber bar above the textarea.
- * - Keyboard shortcut reference lives inside a declarative `popover="hint"` toggletip (`?`).
- * - `排队` (FollowUp) appears only while a run is active so idle state stays quiet and airy.
+ * The confirmation and the input share one "decision zone" under a 1.5px ink edge:
+ * - When `isComposing` is true and a `ConfirmRequest` is active, the confirmation
+ *   shrinks to a non-focus-stealing 40px line above the textarea.
+ * - The shortcut hint is the trigger of a declarative `popover="hint"` toggletip.
+ * - `排队` (FollowUp) appears only while a run is active so the idle state stays quiet.
  */
 export function Composer({
   draft,
@@ -157,189 +146,198 @@ export function Composer({
       ? '继续对话…'
       : '输入消息…';
 
-  return (
-    <div
-      className="shrink-0 px-6 pb-4 pt-2"
-      style={{ backgroundColor: 'var(--sv-bg)' }}
-    >
-      <div className="max-w-[780px] mx-auto space-y-2.5">
-        {/* Actionable Chinese Error Banner (HostMismatch, missing API key, daemon offline, etc.) */}
-        {deskError && (
-          <div
-            data-testid="desk-error-banner"
-            role="alert"
-            className="px-3.5 py-2.5 rounded-[6px] border text-xs flex flex-wrap items-center justify-between gap-2"
-            style={{
-              backgroundColor: 'var(--sv-danger-wash)',
-              borderColor: 'var(--sv-danger)',
-              color: 'var(--sv-ink)',
-            }}
-          >
-            <div className="flex items-start gap-2 min-w-0 flex-1">
-              <AlertCircle
-                size={14}
-                aria-hidden="true"
-                className="shrink-0 mt-0.5"
-                style={{ color: 'var(--sv-danger)' }}
-              />
-              <div className="min-w-0 space-y-0.5">
-                <div style={{ color: 'var(--sv-danger)', fontWeight: 600 }}>{deskError.message}</div>
-                {deskError.detail && deskError.detail !== deskError.message && (
-                  <div className="sv-mono text-[11px] truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                    {deskError.detail}
-                  </div>
-                )}
-              </div>
-            </div>
+  const submitDisabled = disabled || !draft.trim();
 
-            <div className="flex items-center gap-1.5 shrink-0">
+  return (
+    <div className="shrink-0 px-8 pb-[18px]">
+      <div className="sv-zone max-w-[800px] mx-auto" data-composing={isComposing ? 'true' : 'false'}>
+        {/* Actionable error strip (HostMismatch, missing API key, daemon offline, …) */}
+        {deskError && (
+          <div data-testid="desk-error-banner" role="alert" className="sv-zone-strip">
+            <span className="sv-wait">
+              <span className="sv-mark" data-kind="wait" aria-hidden="true" />
+              出错
+            </span>
+            <div className="min-w-0 py-2">
+              <div style={{ color: 'var(--sv-ink)' }}>{deskError.message}</div>
+              {deskError.detail && deskError.detail !== deskError.message && (
+                <div className="sv-mono text-[11.5px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
+                  {deskError.detail}
+                </div>
+              )}
+            </div>
+            <div className="sv-zone-actions">
               {(deskError.kind === 'host_mismatch' || deskError.kind === 'keychain') && onOpenSettings && (
                 <button
                   type="button"
                   data-testid="error-open-settings-btn"
-                  className="sv-btn sv-btn-amber text-xs"
+                  className="sv-btn sv-btn-line"
                   onClick={() => {
                     onDismissError?.();
                     onOpenSettings();
                   }}
                 >
-                  <KeyRound size={12} aria-hidden="true" />
                   {deskError.kind === 'host_mismatch' ? '重新授权 Host' : '前往配置密钥'}
                 </button>
               )}
               {deskError.kind === 'offline' && onRetryRefresh && (
                 <button
                   type="button"
-                  className="sv-btn text-xs"
+                  className="sv-btn sv-btn-line"
                   onClick={() => {
                     onDismissError?.();
                     onRetryRefresh();
                   }}
                 >
-                  <RefreshCw size={12} aria-hidden="true" />
                   重试连接
                 </button>
               )}
               {onDismissError && (
                 <button
                   type="button"
-                  className="sv-btn sv-btn-ghost"
+                  className="sv-btn sv-btn-ghost sv-btn-icon"
                   aria-label="关闭错误提示"
                   onClick={onDismissError}
                 >
-                  <X size={13} aria-hidden="true" />
+                  <X size={14} aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {/* Pending Confirmation: downgrades to 40px warm amber bar during IME composition WITHOUT stealing focus */}
+        {/* Pending confirmation shrinks to a 40px line during IME composition WITHOUT stealing focus */}
         {pendingConfirm && isComposing && (
           <div
             data-testid="ime-confirm-bar-40px"
             role="status"
             aria-live="polite"
-            className="sv-card-amber flex items-center justify-between gap-3 px-3"
-            style={{
-              blockSize: '40px',
-              minBlockSize: '40px',
-              overflow: 'hidden',
-            }}
+            className="sv-zone-strip"
+            data-ime="true"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="inline-block w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: 'var(--sv-amber)' }}
-                aria-hidden="true"
-              />
-              <span className="text-xs truncate" style={{ color: 'var(--sv-amber-ink)', fontWeight: 600 }}>
-                组字中 · 待确认：{pendingConfirm.commandOrPath}
-              </span>
+            <span className="sv-wait">
+              <span className="sv-mark" data-kind="wait" aria-hidden="true" />
+              组字中 · 待确认
+            </span>
+            <span className="sv-zone-cmd">
+              <span style={{ color: 'var(--sv-ink-subtle)' }}>{pendingConfirm.toolName}</span>
+              {'　'}
+              {pendingConfirm.commandOrPath}
               {compositionBuffer && (
-                <span className="sv-mono text-xs truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                  [{compositionBuffer}]
+                <span style={{ color: 'var(--sv-ink-subtle)' }}>
+                  {'　'}[{compositionBuffer}]
                 </span>
               )}
-            </div>
-            <span className="text-xs shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
+            </span>
+            <span className="text-[12.5px] shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
               上屏后确认
             </span>
           </div>
         )}
 
-        {/* Full Warm Amber Confirmation Card when NOT composing */}
+        {/* Full confirmation when NOT composing: one line says what is about to happen */}
         {pendingConfirm && !isComposing && (
-          <section
-            data-testid="confirm-card-full"
-            aria-label="操作确认"
-            className="sv-card-amber px-3.5 py-3 space-y-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="inline-block w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: 'var(--sv-amber)' }}
-                  aria-hidden="true"
-                />
-                <span className="text-[0.8125rem]" style={{ color: 'var(--sv-amber-ink)', fontWeight: 600 }}>
-                  {pendingConfirm.title}
-                </span>
-                {pendingConfirm.isConfigWrite && (
-                  <span
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded-[4px]"
-                    style={{
-                      backgroundColor: 'var(--sv-card)',
-                      color: 'var(--sv-amber-ink)',
-                      border: '1px solid var(--sv-amber-border)',
-                    }}
-                  >
-                    <ShieldAlert size={12} aria-hidden="true" />
-                    配置保护
-                  </span>
+          <section data-testid="confirm-card-full" aria-label="操作确认">
+            <div className="sv-zone-strip">
+              <span className="sv-wait">
+                <span className="sv-mark" data-kind="wait" aria-hidden="true" />
+                {pendingConfirm.isConfigWrite ? '配置保护' : '待确认'}
+              </span>
+              <span className="sv-zone-cmd" title={pendingConfirm.commandOrPath}>
+                <span style={{ color: 'var(--sv-ink-subtle)' }}>{pendingConfirm.toolName}</span>
+                {'　'}
+                {pendingConfirm.commandOrPath}
+              </span>
+              <div className="sv-zone-actions">
+                {editingArgs ? (
+                  <>
+                    <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setEditingArgs(false)}>
+                      取消修改
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="confirm-edit-submit-btn"
+                      className="sv-btn sv-btn-ink"
+                      onClick={() => void submitEditedArgs()}
+                    >
+                      重验并执行
+                      <CornerDownLeft size={13} aria-hidden="true" />
+                    </button>
+                  </>
+                ) : skipping ? (
+                  <>
+                    <button
+                      type="button"
+                      className="sv-btn sv-btn-ghost"
+                      aria-label="取消跳过"
+                      onClick={() => setSkipping(false)}
+                    >
+                      取消
+                    </button>
+                    <button type="button" className="sv-btn sv-btn-line" onClick={() => void submitSkip()}>
+                      确认跳过
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setSkipping(true)}>
+                      跳过
+                    </button>
+                    {canEditArgs && (
+                      <button
+                        type="button"
+                        data-testid="confirm-edit-args-btn"
+                        className="sv-btn sv-btn-ghost"
+                        onClick={openArgsEditor}
+                      >
+                        改参数
+                      </button>
+                    )}
+                    {pendingConfirm.canUpgradeToWorkspace && trustMode === 'ask' && (
+                      <button
+                        type="button"
+                        className="sv-btn sv-btn-line"
+                        onClick={() =>
+                          void onResolveConfirm(pendingConfirm.id, {
+                            kind: 'approve',
+                            upgradeTrustMode: 'workspace',
+                          })
+                        }
+                      >
+                        本目录始终放行
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="confirm-approve-btn"
+                      className="sv-btn sv-btn-ink"
+                      onClick={() => void onResolveConfirm(pendingConfirm.id, { kind: 'approve' })}
+                    >
+                      执行
+                      <CornerDownLeft size={13} aria-hidden="true" />
+                    </button>
+                  </>
                 )}
               </div>
-              <span className="sv-mono text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-                {pendingConfirm.toolName}
-              </span>
             </div>
 
-            <div
-              className="px-2.5 py-1.5 rounded-[4px] sv-mono text-xs overflow-x-auto"
-              style={{
-                backgroundColor: 'var(--sv-card)',
-                border: '1px solid var(--sv-amber-border)',
-                color: 'var(--sv-ink)',
-              }}
-            >
-              {pendingConfirm.commandOrPath}
-            </div>
-
-            <p className="m-0 text-xs" style={{ color: 'var(--sv-ink-muted)' }}>
-              {pendingConfirm.reason}
+            <p className="sv-zone-note">
+              <span style={{ color: 'var(--sv-ink-muted)' }}>{pendingConfirm.title}</span>
+              {pendingConfirm.reason ? `　${pendingConfirm.reason}` : ''}
             </p>
 
             {confirmError && (
-              <p
-                data-testid="confirm-error-alert"
-                role="alert"
-                className="m-0 px-2.5 py-1.5 rounded-[4px] text-xs"
-                style={{
-                  backgroundColor: 'var(--sv-danger-wash)',
-                  border: '1px solid var(--sv-danger)',
-                  color: 'var(--sv-danger)',
-                }}
-              >
+              <p data-testid="confirm-error-alert" role="alert" className="sv-zone-alert">
                 {confirmError}
               </p>
             )}
 
             {editingArgs && (
-              <div className="space-y-1.5">
+              <div className="pt-2.5">
                 <label
                   htmlFor="sv-edit-args"
-                  className="block text-xs"
-                  style={{ color: 'var(--sv-ink-muted)', fontWeight: 600 }}
+                  className="block pb-1.5 text-[11.5px]"
+                  style={{ color: 'var(--sv-ink-muted)' }}
                 >
                   修改参数（确认后重新经 PathFacts 与规则二次核验）：
                 </label>
@@ -349,32 +347,14 @@ export function Composer({
                   rows={3}
                   value={editedArgsJson}
                   onChange={(e) => setEditedArgsJson(e.target.value)}
-                  className="w-full p-2 rounded-[4px] sv-mono text-xs"
-                  style={{
-                    backgroundColor: 'var(--sv-card)',
-                    border: '1px solid var(--sv-border-strong)',
-                    color: 'var(--sv-ink)',
-                  }}
+                  className="sv-zone-args"
                 />
-                <div className="flex items-center justify-end gap-2">
-                  <button type="button" className="sv-btn" onClick={() => setEditingArgs(false)}>
-                    取消修改
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="confirm-edit-submit-btn"
-                    className="sv-btn sv-btn-amber"
-                    onClick={() => void submitEditedArgs()}
-                  >
-                    重验并执行
-                  </button>
-                </div>
               </div>
             )}
 
             {skipping && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="sv-skip-reason" className="sv-sr-only">
+              <div className="pt-2 flex flex-col">
+                <label htmlFor="sv-skip-reason" className="text-[11.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
                   跳过原因
                 </label>
                 <input
@@ -390,86 +370,19 @@ export function Composer({
                     }
                   }}
                   placeholder="说明原因（将写回上下文让模型调整方案）"
-                  className="flex-1 px-2.5 py-1.5 rounded-[8px] text-xs"
-                  style={{
-                    backgroundColor: 'var(--sv-card)',
-                    border: '1px solid var(--sv-border-strong)',
-                    color: 'var(--sv-ink)',
-                  }}
+                  className="sv-input-line"
                 />
-                <button type="button" className="sv-btn" onClick={() => void submitSkip()}>
-                  确认跳过
-                </button>
-                <button
-                  type="button"
-                  className="sv-btn sv-btn-ghost"
-                  aria-label="取消跳过"
-                  onClick={() => setSkipping(false)}
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            {!editingArgs && !skipping && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  {canEditArgs && (
-                    <button
-                      type="button"
-                      data-testid="confirm-edit-args-btn"
-                      className="sv-btn"
-                      onClick={openArgsEditor}
-                    >
-                      <Pencil size={13} aria-hidden="true" />
-                      改参数
-                    </button>
-                  )}
-                  <button type="button" className="sv-btn" onClick={() => setSkipping(true)}>
-                    跳过
-                  </button>
-                  {pendingConfirm.canUpgradeToWorkspace && trustMode === 'ask' && (
-                    <button
-                      type="button"
-                      className="sv-btn"
-                      onClick={() =>
-                        void onResolveConfirm(pendingConfirm.id, {
-                          kind: 'approve',
-                          upgradeTrustMode: 'workspace',
-                        })
-                      }
-                    >
-                      本目录始终放行
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  data-testid="confirm-approve-btn"
-                  className="sv-btn sv-btn-amber"
-                  onClick={() => void onResolveConfirm(pendingConfirm.id, { kind: 'approve' })}
-                >
-                  执行
-                  <CornerDownLeft size={13} aria-hidden="true" />
-                </button>
               </div>
             )}
           </section>
         )}
 
-        {/* Sharp 4px Architectural Native <textarea> Input Card (NEVER contenteditable) */}
-        <form
-          onSubmit={handleFormSubmit}
-          className="rounded-[4px] px-3.5 pt-3 pb-2.5 transition-colors"
-          style={{
-            backgroundColor: 'var(--sv-card)',
-            border: `1px solid ${isComposing ? 'var(--sv-amber)' : 'var(--sv-border-strong)'}`,
-          }}
-        >
+        {/* Native <textarea> (NEVER contenteditable) */}
+        <form onSubmit={handleFormSubmit}>
           <label htmlFor="sv-composer-input" className="sv-sr-only">
             向星舟发送指令、运行中插话或排队续做
           </label>
-          <div className="sv-composer-field" data-replicated-value={draft}>
+          <div className="sv-composer-field pt-3 pb-1" data-replicated-value={draft}>
             <textarea
               id="sv-composer-input"
               data-testid="composer-textarea"
@@ -485,32 +398,21 @@ export function Composer({
             />
           </div>
 
-          <div
-            className="mt-2 pt-2 border-t flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--sv-border)' }}
-          >
-            <div className="flex items-center gap-1 text-xs min-w-0">
+          <div className="sv-zone-foot">
+            <div className="flex items-center gap-[18px] text-xs min-w-0">
               {isComposing ? (
                 <span
                   data-testid="ime-status-pill"
-                  className="px-2 py-0.5 rounded-full sv-mono text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--sv-amber-wash)',
-                    color: 'var(--sv-amber-ink)',
-                    border: '1px solid var(--sv-amber-border)',
-                  }}
+                  className="sv-mono text-[11.5px]"
+                  style={{ color: 'var(--sv-amber-ink)' }}
                 >
                   IME 组字中 · Enter 保护
                 </span>
               ) : (
                 <>
                   {!workspace && (
-                    <button
-                      type="button"
-                      className="sv-btn sv-btn-ghost text-xs px-2"
-                      onClick={onPickWorkspace}
-                    >
-                      <FolderOpen size={13} aria-hidden="true" />
+                    <button type="button" className="sv-link inline-flex items-center gap-1.5" onClick={onPickWorkspace}>
+                      <FolderOpen size={12} aria-hidden="true" />
                       绑定目录
                     </button>
                   )}
@@ -520,21 +422,17 @@ export function Composer({
                         type="button"
                         data-testid="composer-notes-btn"
                         aria-describedby="sv-remember-composer-tip"
-                        className="sv-remember-composer-trigger sv-btn sv-btn-ghost text-xs px-2"
+                        className="sv-remember-composer-trigger sv-link inline-flex items-center gap-1.5"
                         {...rememberTip.triggerProps}
                         onClick={() => {
                           rememberTip.closeNow();
                           onOpenNotes();
                         }}
                       >
-                        <Pin size={12} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                        <Pin size={12} aria-hidden="true" />
                         <span>
                           让 AI 记住
-                          {notesCount > 0 && (
-                            <span className="sv-mono sv-tabular ml-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-                              ({notesCount})
-                            </span>
-                          )}
+                          {notesCount > 0 && <span className="sv-num"> · {notesCount}</span>}
                         </span>
                       </button>
                       <RememberPrinciplePopover
@@ -551,10 +449,10 @@ export function Composer({
                     popoverTarget="sv-composer-help"
                     aria-label="快捷键与输入说明"
                     aria-expanded={helpOpen}
-                    title="快捷键说明"
-                    className="sv-help-trigger sv-btn sv-btn-ghost sv-btn-icon"
+                    className="sv-help-trigger sv-link sv-mono text-[11.5px] truncate"
+                    style={{ color: 'var(--sv-ink-subtle)' }}
                   >
-                    <HelpCircle size={14} aria-hidden="true" />
+                    Enter {isRunning ? '插话' : '发送'} · ⌘Enter 排队 · Esc Esc 急停
                   </button>
                   <div
                     ref={helpPopoverRef}
@@ -574,23 +472,17 @@ export function Composer({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               {isRunning && (
                 <>
-                  <button
-                    type="button"
-                    className="sv-btn text-xs"
-                    onClick={onCancelRun}
-                    title="优雅急停 (Esc Esc)"
-                  >
-                    <Square size={11} aria-hidden="true" />
+                  <button type="button" className="sv-btn sv-btn-ghost" onClick={onCancelRun} title="优雅急停 (Esc Esc)">
                     停止
                   </button>
                   <button
                     type="button"
                     data-testid="composer-followup-btn"
-                    className="sv-btn text-xs"
-                    disabled={disabled || !draft.trim()}
+                    className="sv-btn sv-btn-ghost"
+                    disabled={submitDisabled}
                     onClick={onFollowUp}
                     title="等待本轮结束后自动续做 (⌘Enter)"
                   >
@@ -598,12 +490,7 @@ export function Composer({
                   </button>
                 </>
               )}
-              <button
-                type="submit"
-                data-testid="composer-submit"
-                className={`sv-btn text-xs px-3.5 ${isRunning ? 'sv-btn-amber' : 'sv-btn-ink'}`}
-                disabled={disabled || !draft.trim()}
-              >
+              <button type="submit" data-testid="composer-submit" className="sv-btn sv-btn-ink" disabled={submitDisabled}>
                 {isRunning ? '插话' : '发送'}
                 <CornerDownLeft size={12} aria-hidden="true" />
               </button>

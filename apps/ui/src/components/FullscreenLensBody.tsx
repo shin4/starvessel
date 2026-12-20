@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowUpRight, GitBranch, HelpCircle, Pin, Plus, X } from 'lucide-react';
+import { GitBranch, Pin, Plus, X } from 'lucide-react';
 import type {
   ConfirmRequest,
   ContextSnapshot,
@@ -18,6 +18,8 @@ import {
   type KineticBeatNum,
   type KineticPlaybackController,
 } from './LoopKineticStage';
+import { BUCKET_SPEC, rulerScaleMarks } from './context-ruler';
+import { DiffLine } from './DiffDialog';
 import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 import { handleTabListKeyDown } from './tablist-keys';
 
@@ -55,11 +57,11 @@ export interface FullscreenLensBodyProps {
 }
 
 const KANBAN_SLOTS: { slot: RuleSlot; code: string; name: string }[] = [
-  { slot: 'before_prompt', code: '01 · BEFORE_PROMPT', name: '发给模型前' },
-  { slot: 'before_tool', code: '02 · BEFORE_TOOL', name: '调工具前' },
-  { slot: 'after_tool', code: '03 · AFTER_TOOL', name: '调工具后' },
-  { slot: 'on_stuck', code: '04 · ON_STUCK', name: '反复卡住时' },
-  { slot: 'before_stop', code: '05 · BEFORE_STOP', name: '交付收尾前' },
+  { slot: 'before_prompt', code: '01', name: '发给模型前' },
+  { slot: 'before_tool', code: '02', name: '调工具前' },
+  { slot: 'after_tool', code: '03', name: '调工具后' },
+  { slot: 'on_stuck', code: '04', name: '反复卡住时' },
+  { slot: 'before_stop', code: '05', name: '交付收尾前' },
 ];
 
 const SLOT_SHORT: Record<RuleSlot, string> = {
@@ -87,17 +89,17 @@ const BUCKET_VIEW: Record<BucketKey, InspectorView> = {
 function ruleActionBadge(kind: RuleActionKind): string {
   switch (kind) {
     case 'run':
-      return '⚙ 执行';
+      return '执行';
     case 'ask':
-      return '⏳ 确认';
+      return '确认';
     case 'skip':
-      return '⊘ 跳过';
+      return '跳过';
     case 'allow':
-      return '✓ 放行';
+      return '放行';
     case 'pause':
-      return '⏸ 暂停';
+      return '暂停';
     default:
-      return '💬 提醒';
+      return '提醒';
   }
 }
 
@@ -254,8 +256,6 @@ export function FullscreenLensBody({
   const turnHooks = turnEntries.flatMap((e) => e.hook_applied ?? []);
   const filesBucket = context.buckets.find((b) => b.key === 'files_and_tools');
   const systemBucket = context.buckets.find((b) => b.key === 'system');
-  const rulesBucket = context.buckets.find((b) => b.key === 'rules_and_notes');
-  const convBucket = context.buckets.find((b) => b.key === 'conversation');
   const enabledRules = rules.filter((r) => r.enabled);
 
   const turnTs = turnEntries.map((e) => e.ts).filter((t) => t > 0);
@@ -344,14 +344,6 @@ export function FullscreenLensBody({
   const availPct = 100 - tailPct;
   const cachedPct = context.totalTokens > 0 ? (model.cachePct / 100) * availPct : 0;
   const newPct = context.totalTokens > 0 ? Math.max(0, availPct - cachedPct) : 0;
-  const prefixPct = Math.min(
-    cachedPct,
-    Math.max(
-      cachedPct > 0 ? 4 : 0,
-      Math.round((((systemBucket?.tokens ?? 0) + (rulesBucket?.tokens ?? 0)) / bucketTotal) * 100),
-    ),
-  );
-  const hatchPct = Math.max(0, cachedPct - prefixPct);
 
   // ---------- Notes editing ----------
   const latestNoteTexts = notesInsight.map((n) => n.text);
@@ -418,80 +410,41 @@ export function FullscreenLensBody({
     setRuleError(null);
   };
 
-  /* ==================== TAB 1: 64% VISUAL STAGE | 36% FOCUSED INSPECTOR ==================== */
+  /* ==================== TAB 1: 64% LOOP + CONTEXT | 36% INSPECTOR ==================== */
   if (activeTab === 'context') {
-    // Quadrant node facts (2-line metric cards)
-    const nodeFacts: Record<
-      KineticBeatNum,
-      { label: string; value: string; tag: string; side: 'left' | 'right' }
-    > = {
+    const waitingOnUser = activeBeat === null && Boolean(pendingConfirm);
+
+    const cells: Record<KineticBeatNum, { name: string; value: string; tag: string }> = {
       1: {
-        label: '上下文',
+        name: '上下文',
         value: formatTokensCompact(context.totalTokens),
-        tag: context.totalTokens === 0 ? '待发送' : model.cachePct > 0 ? `${model.cachePct}% 缓存` : '首轮建缓存',
-        side: 'left',
+        tag:
+          context.totalTokens === 0
+            ? '待发送'
+            : model.cachePct > 0
+              ? `装配 4 桶 · ${model.cachePct}% 复用缓存`
+              : '装配 4 桶 · 首轮建缓存',
       },
       2: {
-        label: '思考',
-        value: isRunning && beat.stage === 'reason' ? '…' : thinkElapsed ?? (latestThought ? '✓' : '–'),
-        tag: latestThought?.summary ? `${latestThought.summary.length} 字摘要` : '直接答复',
-        side: 'right',
+        name: '思考',
+        value: isRunning && beat.stage === 'reason' ? '…' : thinkElapsed ?? (latestThought ? '已推理' : '–'),
+        tag: latestThought?.summary ? `摘要 ${latestThought.summary.length} 字` : '直接答复',
       },
       3: {
-        label: '工具 ↺',
+        name: '工具',
         value: pendingConfirm ? '待确认' : model.hasTools ? `${model.toolActivityCount} 步` : '直通',
-        tag: pendingConfirm ? pendingConfirm.toolName : toolTags.length > 0 ? toolTags.join(' · ') : '未调用',
-        side: 'right',
+        tag: pendingConfirm
+          ? `${pendingConfirm.toolName} · ${pendingConfirm.commandOrPath}`
+          : model.hasTools
+            ? toolChain || toolTags.join(' · ')
+            : '未调用',
       },
       4: {
-        label: '答复',
+        name: '答复',
         value: model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '–',
-        tag: pendingConfirm ? '待收口' : isRunning ? '输出中' : firstAssistant?.text ? '落盘' : '–',
-        side: 'left',
+        tag: pendingConfirm ? '待收口' : isRunning ? '输出中' : firstAssistant?.text ? '已写入 .jsonl' : '–',
       },
     };
-
-    // Center sculpture: 2–4 char headline + 1 concise mono line
-    const coreFor = (b: KineticBeatNum | null): { big: string; sub: string; hot: boolean } => {
-      if (b === 1) {
-        return {
-          big: formatTokensCompact(context.totalTokens),
-          sub: model.cachePct > 0 ? `${model.cachePct}% 缓存复用 · 0 击穿` : '首轮建立冻结前缀',
-          hot: false,
-        };
-      }
-      if (b === 2) {
-        const excerpt = latestThought?.summary
-          ? latestThought.summary.length > 26
-            ? `${latestThought.summary.slice(0, 26)}…`
-            : latestThought.summary
-          : '推理与规划';
-        return { big: '思考', sub: excerpt, hot: false };
-      }
-      if (b === 3) {
-        if (pendingConfirm) return { big: '待确认', sub: pendingConfirm.commandOrPath, hot: true };
-        return model.hasTools
-          ? { big: '↺ 工具回流', sub: toolChain || `${model.toolActivityCount} 步`, hot: true }
-          : { big: '直通', sub: '纯对话 · 跳过工具', hot: false };
-      }
-      if (b === 4) {
-        return {
-          big: model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '落盘',
-          sub: '写入 .jsonl',
-          hot: false,
-        };
-      }
-      // Settled overview
-      if (pendingConfirm) return { big: '待确认', sub: pendingConfirm.commandOrPath, hot: true };
-      if (model.hasTools) return { big: '↺ 工具回流', sub: toolChain || `${model.toolActivityCount} 步`, hot: true };
-      if (context.totalTokens > 0) {
-        return model.cachePct > 0
-          ? { big: `${model.cachePct}%`, sub: 'CACHE HIT', hot: false }
-          : { big: formatTokensCompact(context.totalTokens), sub: '首轮建缓存', hot: false };
-      }
-      return { big: 'READY', sub: '等待首轮', hot: false };
-    };
-    const core = coreFor(activeBeat);
 
     const views: { id: InspectorView; label: string; count: number | null }[] = [
       { id: 'exec', label: '执行', count: execCount },
@@ -501,279 +454,27 @@ export function FullscreenLensBody({
     ];
 
     const jsonlTail = (turnEntries.length > 0 ? turnEntries : entries).slice(-8);
+    const limit = Math.max(1, context.limitTokens);
+    const usedShare = Math.min(100, (context.totalTokens / limit) * 100);
+    const cachedLimitShare = Math.min(usedShare, (Math.max(0, context.cachedTokens) / limit) * 100);
+    const scaleMarks = rulerScaleMarks(limit);
+    const bucketRows = BUCKET_SPEC.map((spec) => ({
+      ...spec,
+      bucket: context.buckets.find((b) => b.key === spec.key),
+    }));
+    const turnLabel = `T${String(selectedTurnIndex).padStart(2, '0')}`;
 
     return (
       <div className="sv-fs-body flex-1 min-h-0" data-testid="fs-context-observatory">
-        {/* LEFT 64% VISUAL STAGE */}
-        <section
-          className="sv-fs-stage border-r"
-          style={{ backgroundColor: 'var(--sv-stage)', borderColor: 'var(--sv-border)' }}
-          aria-label="闭环与上下文舞台"
-        >
-          {/* Upper: Airy Sculptural Closed-Loop Canvas */}
-          <div
-            data-testid="loop-kinetic-stage"
-            data-active-beat={activeBeat ?? 'settled'}
-            className="px-11 pt-8 pb-6 border-b flex flex-col justify-between gap-6"
-            style={{ borderColor: 'var(--sv-border)' }}
-          >
-            <div className="flex items-center justify-between">
-              <span
-                className="sv-mono text-[11px] uppercase tracking-[0.1em] inline-flex items-center gap-2"
-                style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-              >
-                <span
-                  className="inline-block w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--sv-amber)' }}
-                  aria-hidden="true"
-                />
-                AGENT LOOP
-              </span>
-              {turnElapsed && (
-                <span className="sv-mono sv-tabular text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-                  {turnElapsed}
-                </span>
-              )}
+        <section className="sv-fs-stage sv-scroll border-r" style={{ borderColor: 'var(--sv-border)' }} aria-label="循环与上下文">
+          {/* The loop: four beats on one track. Static until 演示 is pressed. */}
+          <div data-testid="loop-kinetic-stage" data-active-beat={activeBeat ?? 'settled'}>
+            <div className="sv-label flex items-center justify-between pb-4">
+              <span>循环 · {turnLabel}</span>
+              {turnElapsed && <span style={{ letterSpacing: 0 }}>已用 {turnElapsed}</span>}
             </div>
 
-            <div className="sv-orbit">
-              <svg
-                viewBox="0 0 832 316"
-                fill="none"
-                preserveAspectRatio="xMidYMid meet"
-                className="absolute inset-0 w-full h-full pointer-events-none"
-                aria-hidden="true"
-              >
-                {/* Flush stadium corridor */}
-                <rect x="196" y="54" width="440" height="208" rx="104" stroke="var(--sv-loop-track)" strokeWidth="1.6" />
-
-                {/* 01 → 02 top flow */}
-                {(activeBeat === null ? context.totalTokens > 0 : activeBeat >= 2) && (
-                  <g key={`top-${activeBeat === 2 ? 'live' : 'done'}`}>
-                    <path
-                      d="M 184 54 H 644"
-                      pathLength={1}
-                      stroke={activeBeat === 2 ? 'var(--sv-amber)' : 'var(--sv-ink)'}
-                      strokeWidth={activeBeat === 2 ? '2.4' : '2'}
-                      strokeLinecap="round"
-                      className={activeBeat === 2 ? 'sv-svg-trace' : undefined}
-                    />
-                    <path
-                      d="M 636 49 L 646 54 L 636 59"
-                      stroke={activeBeat === 2 ? 'var(--sv-amber)' : 'var(--sv-ink)'}
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </g>
-                )}
-
-                {/* Beat 1: single precision ripple leaving 01 */}
-                {activeBeat === 1 && (
-                  <g key="b1">
-                    <circle cx="184" cy="54" r="4.5" fill="var(--sv-amber)" />
-                    <circle cx="184" cy="54" r="12" stroke="var(--sv-amber)" strokeWidth="1.2" className="sv-svg-ripple" />
-                  </g>
-                )}
-
-                {/* Beat 2: traveling pulse along 01 → 02 */}
-                {activeBeat === 2 && (
-                  <g key="b2">
-                    <circle cx="0" cy="0" r="5" fill="var(--sv-amber)" className="sv-pulse-travel sv-pulse-travel-top" />
-                    <circle cx="644" cy="54" r="5" fill="var(--sv-amber)" className="sv-pulse-static" />
-                    <circle cx="644" cy="54" r="13" stroke="var(--sv-amber)" strokeWidth="1.2" className="sv-svg-ripple" />
-                  </g>
-                )}
-
-                {/* 02 → 03 right-side downward connector */}
-                {(activeBeat === null ? context.totalTokens > 0 : activeBeat >= 3) && (
-                  <g key={`drop-${activeBeat === 3 ? 'live' : 'done'}`}>
-                    <path
-                      d="M 744 106 V 206"
-                      pathLength={1}
-                      stroke={activeBeat === 3 ? 'var(--sv-amber)' : 'var(--sv-ink)'}
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      className={activeBeat === 3 ? 'sv-svg-trace' : undefined}
-                    />
-                    <path
-                      d="M 739 199 L 744 208 L 749 199"
-                      stroke={activeBeat === 3 ? 'var(--sv-amber)' : 'var(--sv-ink)'}
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </g>
-                )}
-
-                {/* 03 ↺ 01 flush vermilion return loop (live on Beat 3, dashed hint when settled) */}
-                {model.hasTools && (activeBeat === 3 || (activeBeat === null && pendingConfirm)) && (
-                  <g key="b3-loop">
-                    <path
-                      d="M 646 262 H 300 A 104 104 0 0 1 300 54"
-                      pathLength={1}
-                      stroke="var(--sv-amber)"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      className="sv-svg-trace"
-                    />
-                    <path
-                      d="M 291 49 L 302 54 L 291 59"
-                      stroke="var(--sv-amber)"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <circle cx="0" cy="0" r="6" fill="var(--sv-amber)" className="sv-pulse-travel sv-pulse-travel-loop" />
-                    <circle cx="196" cy="158" r="6" fill="var(--sv-amber)" className="sv-pulse-static" />
-                    <circle cx="196" cy="158" r="16" stroke="var(--sv-amber)" strokeWidth="1.2" opacity="0.32" />
-                    <circle cx="196" cy="158" r="16" stroke="var(--sv-amber)" strokeWidth="1.2" opacity="0.34" className="sv-svg-ripple" />
-                  </g>
-                )}
-
-                {model.hasTools && activeBeat === null && !pendingConfirm && (
-                  <g>
-                    <path
-                      d="M 646 262 H 300 A 104 104 0 0 1 300 54"
-                      stroke="var(--sv-amber)"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M 291 49 L 302 54 L 291 59"
-                      stroke="var(--sv-amber)"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <circle cx="196" cy="158" r="5" fill="var(--sv-amber)" />
-                    <circle cx="196" cy="158" r="14" stroke="var(--sv-amber)" strokeWidth="1.1" opacity="0.3" />
-                  </g>
-                )}
-
-                {/* Pure chat: crisp direct bypass 03 → 04 */}
-                {!model.hasTools && activeBeat === 3 && (
-                  <g key="b3-skip">
-                    <path
-                      d="M 646 262 H 184"
-                      pathLength={1}
-                      stroke="var(--sv-amber)"
-                      strokeWidth="2.2"
-                      strokeDasharray="5 4"
-                      strokeLinecap="round"
-                      className="sv-svg-trace"
-                    />
-                    <circle cx="184" cy="262" r="4.5" fill="var(--sv-amber)" />
-                  </g>
-                )}
-
-                {/* 03 → 04 completion stroke */}
-                {(activeBeat === 4 || (activeBeat === null && !model.hasTools && context.totalTokens > 0)) && (
-                  <g key={`b4-${activeBeat === 4 ? 'live' : 'done'}`}>
-                    <path
-                      d="M 646 262 H 184"
-                      pathLength={1}
-                      stroke="var(--sv-ink)"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      className={activeBeat === 4 ? 'sv-svg-trace' : undefined}
-                    />
-                    <path
-                      d="M 192 257 L 182 262 L 192 267"
-                      stroke="var(--sv-ink)"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </g>
-                )}
-              </svg>
-
-              {/* 4 minimal quadrant nodes */}
-              {model.nodes.map((node) => {
-                const facts = nodeFacts[node.beat];
-                const isActiveNode =
-                  activeBeat === node.beat ||
-                  (activeBeat === null && node.beat === 3 && (Boolean(pendingConfirm) || model.hasTools));
-                const isDimmed =
-                  activeBeat !== null
-                    ? node.beat > activeBeat && !(activeBeat === 3 && node.beat === 1 && model.hasTools)
-                    : Boolean(node.dimmed);
-                const pos =
-                  node.beat === 1
-                    ? { insetInlineStart: 0, insetBlockStart: '2.5%' }
-                    : node.beat === 2
-                      ? { insetInlineEnd: 0, insetBlockStart: '2.5%' }
-                      : node.beat === 3
-                        ? { insetInlineEnd: 0, insetBlockEnd: '2.5%' }
-                        : { insetInlineStart: 0, insetBlockEnd: '2.5%' };
-                const num = `0${node.beat}`;
-                const accent = isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)';
-
-                return (
-                  <button
-                    key={node.id}
-                    type="button"
-                    data-testid={`loop-node-${node.id}`}
-                    data-active={isActiveNode ? 'true' : 'false'}
-                    data-dimmed={isDimmed ? 'true' : 'false'}
-                    data-side={facts.side}
-                    aria-pressed={playback.frozenBeat === node.beat}
-                    aria-label={`${num} ${PIP_LABEL[node.beat]} · ${facts.value}`}
-                    onClick={() => handleSelectStageBeat(node.beat)}
-                    className="sv-orbit-node"
-                    style={pos}
-                  >
-                    <span
-                      className="flex items-center justify-between gap-2 sv-mono text-[11px]"
-                      style={{ color: accent, fontWeight: isActiveNode ? 600 : 400 }}
-                    >
-                      {facts.side === 'left' ? (
-                        <>
-                          <span>{num}</span>
-                          <span>{facts.label}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{facts.label}</span>
-                          <span>{num}</span>
-                        </>
-                      )}
-                    </span>
-                    <span
-                      className="sv-mono sv-tabular text-[22px] leading-[1.1] tracking-[-0.03em] truncate"
-                      style={{ color: isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink)', fontWeight: 600 }}
-                    >
-                      {facts.value}
-                    </span>
-                    <span className="sv-mono text-[11.5px] truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                      {facts.tag}
-                    </span>
-                  </button>
-                );
-              })}
-
-              {/* Center sculpture */}
-              <div className="sv-orbit-core" data-testid="kinetic-center-core">
-                <div key={`core-${activeBeat ?? 'settled'}`} className="sv-core-swap">
-                  <div
-                    className="sv-mono text-[34px] leading-[1.05] tracking-[-0.04em] whitespace-nowrap"
-                    style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-                  >
-                    {core.big}
-                  </div>
-                  <div
-                    className="sv-mono text-[12.5px] mt-1.5 truncate"
-                    style={{ color: core.hot ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)', fontWeight: 600 }}
-                  >
-                    {core.sub}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Minimal 4-pip progress indicator */}
-            <div className="flex items-center justify-center gap-7" data-testid="fs-pips" role="group" aria-label="四拍进度">
+            <div className="sv-track" data-testid="fs-pips" role="group" aria-label="四拍进度">
               {model.nodes.map((node) => {
                 const state =
                   activeBeat === node.beat
@@ -783,124 +484,68 @@ export function FullscreenLensBody({
                       : activeBeat === null && context.totalTokens > 0 && !node.dimmed
                         ? 'done'
                         : 'idle';
+                const isWait = waitingOnUser && node.beat === 3;
+                const cell = cells[node.beat];
                 return (
                   <button
                     key={node.id}
                     type="button"
                     data-testid={`fs-pip-${node.beat}`}
                     data-state={state}
+                    data-wait={isWait ? 'true' : 'false'}
                     data-playing={isPlaying && state === 'active' ? 'true' : 'false'}
                     aria-label={`第 ${node.beat} 拍 · ${PIP_LABEL[node.beat]}（点击定格）`}
                     onClick={() => handleSelectStageBeat(node.beat)}
-                    className="sv-pip"
+                    className="sv-track-cell"
                   >
-                    <span
-                      key={`pip-${node.beat}-${state}-${isPlaying ? 'p' : 's'}`}
-                      className="sv-pip-bar"
-                      aria-hidden="true"
-                    />
-                    <span>0{node.beat}</span>
+                    <span className="sv-track-head">
+                      <span className="sv-num">0{node.beat}</span>
+                      <span>{cell.name}</span>
+                    </span>
+                    <span className="sv-track-value">{cell.value}</span>
+                    <span className="sv-track-tag">{cell.tag}</span>
                   </button>
                 );
               })}
             </div>
+
+            {model.hasTools || pendingConfirm ? (
+              <>
+                <div className="sv-track-return" aria-hidden="true" />
+                <p className="m-0 pt-2 text-[12.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                  回流：工具结果写回「文件与工具」桶，再回到 01 进入下一拍
+                </p>
+              </>
+            ) : (
+              <p className="m-0 pt-3 text-[12.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                {context.totalTokens > 0 ? '本轮未调用工具，直接从 02 思考走到 04 答复' : '等待首轮发送'}
+              </p>
+            )}
           </div>
 
-          {/* Lower: Pure Graphic Context Spectrum */}
-          <div className="px-11 pt-7 pb-6 flex flex-col justify-between gap-6" style={{ backgroundColor: 'var(--sv-bg)' }}>
-            <div className="flex items-end justify-between gap-6">
-              <div className="flex flex-wrap items-baseline gap-9">
-                <div className="leading-none">
-                  <span
-                    className="sv-mono sv-tabular text-[38px] tracking-[-0.04em]"
-                    style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-                  >
-                    {formatTokensCompact(context.totalTokens)}
-                  </span>
-                  <span className="sv-mono sv-tabular text-sm ml-1.5" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    / {formatTokensCompact(context.limitTokens)}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-0.5" data-testid="lens-cache-chip">
-                  <b className="sv-mono sv-tabular text-xl leading-tight" style={{ color: 'var(--sv-ink)' }}>
-                    {model.cachePct}%
-                  </b>
-                  <span className="text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    {model.cachePct > 0 ? '缓存复用' : '首轮建缓存'}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <b className="sv-mono sv-tabular text-xl leading-tight" style={{ color: 'var(--sv-amber-ink)' }}>
-                    {model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '+0'}
-                  </b>
-                  <span className="text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    本轮新增
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-end gap-[7px] h-[34px]" data-testid="cross-turn-cache-trend" aria-label="跨轮缓存命中趋势">
-                {cacheTrend.map((pt) => (
-                  <button
-                    key={pt.turnIndex}
-                    type="button"
-                    onClick={() => onSelectTurn(pt.turnIndex)}
-                    title={`${pt.label} · 缓存命中 ${pt.cachePct}%`}
-                    aria-label={`${pt.label} 缓存命中 ${pt.cachePct}%`}
-                    className="block w-[18px] rounded-[1px] border-0 p-0 cursor-pointer"
-                    style={{
-                      height: `${Math.max(4, Math.round((pt.cachePct / 100) * 32))}px`,
-                      backgroundColor: pt.isCurrent ? 'var(--sv-amber)' : 'var(--sv-border-strong)',
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div
-                data-testid="cache-tape-strip"
-                data-beat={activeBeat ?? 'settled'}
-                className="sv-tape-pure"
-                role="img"
-                aria-label={`缓存复用 ${model.cachePct}%，本轮新算 ${model.newPct}%`}
-              >
-                {prefixPct > 0 && (
-                  <div
-                    data-testid={hatchPct <= 0 ? 'tape-cached-seg' : undefined}
-                    className="sv-tp sv-tp-prefix"
-                    style={{ width: `${prefixPct}%` }}
-                  />
-                )}
-                {hatchPct > 0 && (
-                  <div data-testid="tape-cached-seg" className="sv-tp sv-tp-hatch" style={{ width: `${hatchPct}%` }} />
-                )}
-                {newPct > 0 && <div data-testid="tape-new-seg" className="sv-tp sv-tp-new" style={{ width: `${newPct}%` }} />}
-                {tailPct > 0 && <div data-testid="tape-tail-seg" className="sv-tp sv-tp-tail" style={{ width: `${tailPct}%` }} />}
-              </div>
-
-              <div className="mt-2 flex items-center justify-between gap-3 sv-mono sv-tabular text-[11.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
-                <div className="flex items-center gap-[18px]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="sv-swatch-hatch" aria-hidden="true" />
-                    复用缓存 {model.cachePct}%
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block w-[9px] h-[9px] rounded-[1px]" style={{ backgroundColor: 'var(--sv-amber)' }} aria-hidden="true" />
-                    新算 {model.newPct}%
-                  </span>
-                </div>
+          {/* The context window: one ruler against the limit, one tape for what was reused vs computed */}
+          <div className="pt-12">
+            <div className="flex items-center justify-between gap-4">
+              <span className="sv-label">上下文窗口</span>
+              <div className="flex items-center gap-[18px] text-[12.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                <span className="inline-flex items-center gap-1.5" data-testid="lens-cache-chip">
+                  <span className="sv-swatch sv-hatch" aria-hidden="true" />
+                  {model.cachePct > 0 ? `${model.cachePct}% 缓存复用` : '首轮建缓存'}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="sv-swatch" data-kind="new" aria-hidden="true" />
+                  新算 <span className="sv-num">{model.newPct}%</span>
+                </span>
                 {context.totalTokens > 0 && (
                   <>
                     <button
                       type="button"
                       data-testid="fs-tail-pin-btn"
                       aria-describedby="sv-remember-fs-tip"
-                      className="sv-remember-fs-trigger inline-flex items-center gap-1.5 bg-transparent border-0 p-0 cursor-pointer sv-mono text-[11.5px]"
-                      style={{ color: 'var(--sv-ink-muted)' }}
+                      className="sv-remember-fs-trigger sv-link inline-flex items-center gap-1.5"
                       {...tapeTip.triggerProps}
                     >
-                      <Pin size={11} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                      <Pin size={11} aria-hidden="true" />
                       尾插 0 击穿
                     </button>
                     <RememberPrinciplePopover
@@ -914,31 +559,104 @@ export function FullscreenLensBody({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 border-t" style={{ borderColor: 'var(--sv-border)' }} data-testid="fs-bucket-grid">
-              {(
-                [
-                  { key: 'system', name: '系统', bucket: systemBucket },
-                  { key: 'rules_and_notes', name: '规则与记住', bucket: rulesBucket },
-                  { key: 'files_and_tools', name: '文件与工具', bucket: filesBucket },
-                  { key: 'conversation', name: '对话', bucket: convBucket },
-                ] as const
-              ).map((col) => {
-                const isSelected = highlightedBucket === col.key;
-                const color = isSelected ? 'var(--sv-amber-ink)' : undefined;
+            <div className="flex items-end justify-between gap-6 pt-3">
+              <div className="flex items-baseline gap-2.5">
+                <span className="sv-fs-total">{formatTokensCompact(context.totalTokens)}</span>
+                <span className="sv-num text-[15px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                  / {formatTokensCompact(limit)}
+                </span>
+              </div>
+              <div className="flex items-end gap-6">
+                <span className="sv-num text-[13px] pb-0.5" style={{ color: 'var(--sv-ink-muted)' }}>
+                  本轮 {model.netDelta !== 0 ? formatTokenDelta(model.netDelta) : '+0'}
+                </span>
+                <div className="sv-trend" data-testid="cross-turn-cache-trend" aria-label="跨轮缓存命中趋势">
+                  {cacheTrend.map((pt) => (
+                    <button
+                      key={pt.turnIndex}
+                      type="button"
+                      onClick={() => onSelectTurn(pt.turnIndex)}
+                      title={`${pt.label} · 缓存命中 ${pt.cachePct}%`}
+                      aria-label={`${pt.label} 缓存命中 ${pt.cachePct}%`}
+                      data-current={pt.isCurrent ? 'true' : 'false'}
+                      style={{ blockSize: `${Math.max(3, Math.round((pt.cachePct / 100) * 28))}px` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Against the limit */}
+            <div className="sv-ruler-h mt-4" aria-hidden="true">
+              <div className="sv-ruler-h-bar">
+                {cachedLimitShare > 0 && <span className="sv-hatch" style={{ inlineSize: `${cachedLimitShare}%` }} />}
+                {usedShare - cachedLimitShare > 0 && (
+                  <span data-kind="new" style={{ inlineSize: `${usedShare - cachedLimitShare}%` }} />
+                )}
+              </div>
+              <div className="sv-ruler-h-scale">
+                {scaleMarks.map((m) => (
+                  <span key={m}>{m}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* Zoomed to what is used */}
+            <div
+              data-testid="cache-tape-strip"
+              data-beat={activeBeat ?? 'settled'}
+              className="sv-tape sv-tape-lg mt-3"
+              role="img"
+              aria-label={`缓存复用 ${model.cachePct}%，本轮新算 ${model.newPct}%`}
+            >
+              {cachedPct > 0 && <div data-testid="tape-cached-seg" className="sv-hatch" style={{ width: `${cachedPct}%` }} />}
+              {newPct > 0 && <div data-testid="tape-new-seg" data-kind="new" style={{ width: `${newPct}%` }} />}
+              {tailPct > 0 && <div data-testid="tape-tail-seg" data-kind="tail" style={{ width: `${tailPct}%` }} />}
+            </div>
+            <div className="sv-tape-keys" aria-hidden="true">
+              {bucketRows.map((row) => {
+                const share = (Math.max(0, row.bucket?.tokens ?? 0) / bucketTotal) * 100;
+                return share > 0 ? (
+                  <span key={row.key} style={{ inlineSize: `${share}%` }}>
+                    {row.num}
+                  </span>
+                ) : null;
+              })}
+            </div>
+
+            <div className="sv-table mt-7" data-testid="fs-bucket-grid">
+              <div className="sv-table-head">
+                <span>桶</span>
+                <span>名称</span>
+                <span>里面有什么</span>
+                <span className="text-right">tokens</span>
+                <span className="text-right">占比</span>
+              </div>
+              {bucketRows.map((row) => {
+                const tokens = Math.max(0, row.bucket?.tokens ?? 0);
+                const isSelected = highlightedBucket === row.key;
+                const preview = row.bucket?.preview ?? [];
                 return (
                   <button
-                    key={col.key}
+                    key={row.key}
                     type="button"
-                    data-testid={`fs-bucket-${col.key}`}
+                    data-testid={`fs-bucket-${row.key}`}
                     data-selected={isSelected ? 'true' : 'false'}
-                    onClick={() => handleSelectBucket(col.key)}
-                    className="sv-fs-bucket"
+                    onClick={() => handleSelectBucket(row.key)}
+                    className="sv-table-row"
                   >
-                    <span className="text-xs" style={{ color: color ?? 'var(--sv-ink-muted)', fontWeight: isSelected ? 600 : 400 }}>
-                      {col.name}
+                    <span className="sv-num" style={{ color: 'var(--sv-ink-subtle)' }}>
+                      {row.num}
                     </span>
-                    <span className="sv-mono sv-tabular text-xl leading-tight" style={{ color: color ?? 'var(--sv-ink)', fontWeight: 600 }}>
-                      {formatTokensCompact(col.bucket?.tokens ?? 0)}
+                    <span style={{ fontWeight: 600 }}>{row.shortLabel}</span>
+                    <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                      {preview.length > 0 ? preview.slice(0, 2).join(' · ') : tokens > 0 ? '—' : '空'}
+                    </span>
+                    <span className="sv-num text-right" style={{ fontWeight: 600 }}>
+                      {formatTokensCompact(tokens)}
+                    </span>
+                    <span className="sv-num text-right" style={{ color: 'var(--sv-ink-muted)' }}>
+                      {Math.round((tokens / bucketTotal) * 100)}%
                     </span>
                   </button>
                 );
@@ -947,16 +665,10 @@ export function FullscreenLensBody({
           </div>
         </section>
 
-        {/* RIGHT 36% FOCUSED INSPECTOR — strictly one view at a time */}
-        <aside
-          data-testid="fs-live-inspector"
-          data-view={view}
-          aria-label="检视器"
-          className="flex flex-col min-h-0"
-          style={{ backgroundColor: 'var(--sv-bg)' }}
-        >
-          <div className="px-7 pt-5 pb-4 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--sv-border)' }}>
-            <div role="tablist" aria-label="检视内容" className="sv-seg" onKeyDown={handleTabListKeyDown}>
+        {/* 36% inspector — strictly one view at a time */}
+        <aside data-testid="fs-live-inspector" data-view={view} aria-label="检视器" className="flex flex-col min-h-0">
+          <div className="px-10 pt-7 flex items-end justify-between gap-3">
+            <div role="tablist" aria-label="检视内容" className="flex items-center gap-5" onKeyDown={handleTabListKeyDown}>
               {views.map((v) => (
                 <button
                   key={v.id}
@@ -968,23 +680,15 @@ export function FullscreenLensBody({
                   data-testid={`fs-view-${v.id}`}
                   aria-selected={view === v.id}
                   onClick={() => setManualView(v.id)}
-                  className={`sv-seg-btn sv-seg-btn-lg ${v.id === 'jsonl' ? 'sv-mono' : ''}`}
+                  className="sv-swiss-tab sv-swiss-tab-sm"
                 >
                   {v.label}
-                  {v.count !== null && <span className="sv-mono sv-tabular ml-1">{v.count}</span>}
+                  {v.count !== null && <span className="sv-num ml-1">{v.count}</span>}
                 </button>
               ))}
             </div>
-            <span
-              className="sv-mono text-[11px] inline-flex items-center gap-1.5 shrink-0"
-              style={{ color: synced ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)', fontWeight: 600 }}
-            >
-              <span
-                className="inline-block w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: synced ? 'var(--sv-amber)' : 'var(--sv-border-strong)' }}
-                aria-hidden="true"
-              />
-              {synced ? '联动' : '手动'}
+            <span className="sv-label shrink-0 pb-2" style={{ letterSpacing: 0 }}>
+              {synced ? `联动 ${turnLabel}` : '手动'}
             </span>
           </div>
 
@@ -994,53 +698,48 @@ export function FullscreenLensBody({
             role="tabpanel"
             aria-labelledby={`sv-fs-view-tab-${view}`}
             tabIndex={0}
-            className="sv-scroll flex-1 min-h-0 px-7 py-6 space-y-5 sv-inspector-enter"
+            className="sv-scroll flex-1 min-h-0 px-10 pb-6"
           >
-            {/* 执行 */}
             {view === 'exec' && (
-              <>
-                {execCount === 0 && (
-                  <p className="m-0 py-10 text-center text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    本轮未调用工具
-                  </p>
-                )}
+              <div className="sv-rows sv-rows-top">
+                {execCount === 0 && <p className="sv-empty">本轮未调用工具</p>}
 
                 {pendingConfirm && (
-                  <div className="sv-step-card" data-tone="hot">
-                    <div className="flex items-center justify-between gap-3 sv-mono">
-                      <span className="text-sm truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                        {pendingConfirm.toolName} · {pendingConfirm.commandOrPath}
+                  <div className="sv-fact">
+                    <div className="sv-fact-head">
+                      <span className="sv-mono truncate">
+                        <span style={{ color: 'var(--sv-ink-muted)', fontWeight: 400 }}>{pendingConfirm.toolName}</span>
+                        {'　'}
+                        {pendingConfirm.commandOrPath}
+                      </span>
+                      <span className="sv-wait shrink-0">
+                        <span className="sv-mark" data-kind="wait" aria-hidden="true" />
+                        待确认
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className="sv-chip" data-tone="warn">等待确认</span>
-                      <span className="sv-chip">{pendingConfirm.trustMode}</span>
-                    </div>
+                    <p className="sv-fact-note">{pendingConfirm.reason || pendingConfirm.title}</p>
                   </div>
                 )}
 
                 {svEdited.map((change) => (
-                  <div key={change.path} className="sv-step-card" data-tone="hot">
-                    <div className="flex items-center justify-between gap-3 sv-mono">
-                      <span className="text-sm truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                        edit · {change.path}
+                  <div key={change.path} className="sv-fact">
+                    <div className="sv-fact-head">
+                      <span className="sv-mono truncate">
+                        <span style={{ color: 'var(--sv-ink-muted)', fontWeight: 400 }}>edit</span>
+                        {'　'}
+                        {change.path}
                       </span>
-                      <span className="text-xs sv-tabular shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
+                      <span className="sv-num shrink-0" style={{ color: 'var(--sv-ink-muted)', fontWeight: 400 }}>
                         +{change.added} −{change.removed}
                       </span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className="sv-chip" data-tone="ok">安检 ✓</span>
-                      <span className="sv-chip">{change.reverted ? '已撤回' : '可撤回 .undo'}</span>
-                    </div>
+                    <p className="sv-fact-note">已过路径安检 · {change.reverted ? '已撤回' : '可撤回 .undo'}</p>
                     {change.diffPreview && (
                       <pre className="sv-diff">
                         {diffContentLines(change.diffPreview)
                           .slice(0, 4)
                           .map((l, i) => (
-                            <span key={i} className="sv-diff-line" data-kind={l.startsWith('+') ? 'add' : 'del'}>
-                              {l}
-                            </span>
+                            <DiffLine key={i} line={l} />
                           ))}
                       </pre>
                     )}
@@ -1050,137 +749,93 @@ export function FullscreenLensBody({
                 {turnToolResults.map((tr) => {
                   const failed = tr.ok === false || tr.interrupted || tr.uncertain;
                   return (
-                    <div key={tr.id} className="sv-step-card" data-tone={failed ? 'hot' : undefined}>
-                      <div className="flex items-center justify-between gap-3 sv-mono">
-                        <span className="text-sm truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                          {tr.tool_name ?? 'tool'}
-                        </span>
-                        {tr.duration_ms !== undefined && (
-                          <span className="text-xs sv-tabular shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
-                            {tr.duration_ms}ms
-                          </span>
-                        )}
-                      </div>
-                      {tr.summary && (
-                        <div className="sv-mono text-xs truncate -mt-1" style={{ color: 'var(--sv-ink-muted)' }}>
-                          {tr.summary}
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-1.5">
-                        <span className="sv-chip" data-tone={failed ? 'warn' : 'ok'}>
+                    <div key={tr.id} className="sv-fact">
+                      <div className="sv-fact-head">
+                        <span className="sv-mono truncate">{tr.tool_name ?? 'tool'}</span>
+                        <span className="sv-num shrink-0" style={{ color: 'var(--sv-ink-muted)', fontWeight: failed ? 600 : 400 }}>
                           {tr.interrupted ? '中断' : tr.uncertain ? '不确定' : failed ? '失败' : '通过'}
+                          {tr.duration_ms !== undefined ? ` · ${tr.duration_ms}ms` : ''}
                         </span>
                       </div>
+                      {tr.summary && <p className="sv-fact-note sv-mono truncate">{tr.summary}</p>}
                     </div>
                   );
                 })}
 
                 {turnHooks.map((hook) => (
-                  <div key={hook.ruleId} className="sv-step-card">
-                    <div className="flex items-center justify-between gap-3 sv-mono">
-                      <span className="text-sm truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                        {hook.kind === 'run' ? `⚙ ${hook.summary}` : `💬 ${hook.ruleName}`}
+                  <div key={hook.ruleId} className="sv-fact">
+                    <div className="sv-fact-head">
+                      <span className="truncate">{hook.ruleName}</span>
+                      <span className="sv-num shrink-0" style={{ color: 'var(--sv-ink-muted)', fontWeight: 400 }}>
+                        {hook.slot}
                       </span>
-                      {hook.kind === 'run' && (
-                        <span className="text-xs sv-tabular shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
-                          exit {hook.exitCode ?? 0}
-                          {hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''}
-                        </span>
-                      )}
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <p className="sv-fact-note">
                       {hook.kind === 'run' ? (
-                        <span className="sv-chip" data-tone={(hook.exitCode ?? 0) === 0 ? 'ok' : 'warn'}>
-                          {(hook.exitCode ?? 0) === 0 ? '通过' : '失败'}
-                        </span>
+                        <>
+                          规则 · 执行　<span className="sv-mono">{hook.summary}</span>　exit {hook.exitCode ?? 0}
+                          {hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''}
+                        </>
                       ) : (
-                        <span className="sv-chip">提醒</span>
+                        <>规则 · 提醒　{hook.summary !== hook.ruleName ? hook.summary : ''}</>
                       )}
-                      <span className="sv-chip">{hook.slot}</span>
-                    </div>
+                    </p>
                   </div>
                 ))}
-              </>
+              </div>
             )}
 
-            {/* 文件 */}
             {view === 'files' && (
-              <div className="border-t" style={{ borderColor: 'var(--sv-border)' }}>
+              <div className="sv-rows sv-rows-top">
                 {contextFiles.length === 0 ? (
-                  <p className="m-0 py-10 text-center text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    上下文中暂无文件
-                  </p>
+                  <p className="sv-empty">上下文中暂无文件</p>
                 ) : (
                   contextFiles.map((f) => (
-                    <div
-                      key={f.line}
-                      data-testid="fs-file-row"
-                      className="py-3 border-b flex items-center justify-between gap-3"
-                      style={{ borderColor: 'var(--sv-border)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="sv-mono text-[12.5px] truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                          {f.path}
-                        </div>
-                        {f.meta && (
-                          <div className="sv-mono text-[11px] truncate mt-0.5" style={{ color: 'var(--sv-ink-subtle)' }}>
-                            {f.meta}
-                          </div>
-                        )}
+                    <div key={f.line} data-testid="fs-file-row" className="sv-fact">
+                      <div className="sv-fact-head">
+                        <span className="sv-mono truncate">{f.path}</span>
+                        <span className="inline-flex items-center gap-3 shrink-0">
+                          {f.size && (
+                            <span className="sv-num" style={{ color: 'var(--sv-ink-muted)', fontWeight: f.size.startsWith('+') ? 600 : 400 }}>
+                              {f.size}
+                            </span>
+                          )}
+                          {session.workspace && (
+                            <button
+                              type="button"
+                              className="sv-link"
+                              style={{ fontWeight: 400 }}
+                              aria-label={`在文件管理器定位 ${f.path}`}
+                              title={`定位 ${f.path}`}
+                              onClick={() => onRevealPath(`${session.workspace}/${f.path}`)}
+                            >
+                              定位 ↗
+                            </button>
+                          )}
+                        </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {f.size && (
-                          <span
-                            className="sv-mono sv-tabular text-[11.5px]"
-                            style={{
-                              color: f.size.startsWith('+') ? 'var(--sv-amber-ink)' : 'var(--sv-ink-muted)',
-                              fontWeight: f.size.startsWith('+') ? 600 : 400,
-                            }}
-                          >
-                            {f.size}
-                          </span>
-                        )}
-                        {session.workspace && (
-                          <button
-                            type="button"
-                            className="sv-btn sv-btn-ghost sv-btn-icon"
-                            aria-label={`在文件管理器定位 ${f.path}`}
-                            title={`定位 ${f.path}`}
-                            onClick={() => onRevealPath(`${session.workspace}/${f.path}`)}
-                          >
-                            <ArrowUpRight size={13} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
+                      {f.meta && <p className="sv-fact-note sv-mono truncate">{f.meta}</p>}
                     </div>
                   ))
                 )}
               </div>
             )}
 
-            {/* 记住 */}
             {view === 'notes' && (
               <>
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="sv-mono text-[11px] uppercase tracking-[0.08em]"
-                      style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-                    >
-                      让 AI 记住 · {notesInsight.length}
-                    </span>
-                    <span className="inline-flex items-center gap-2">
-                      <span className="sv-mono text-[11px]" style={{ color: 'var(--sv-amber-ink)', fontWeight: 600 }}>
-                        0 缓存击穿
-                      </span>
+                <section>
+                  <div className="sv-label flex items-center justify-between gap-2 pt-5 pb-2">
+                    <span>让 AI 记住 · {notesInsight.length}</span>
+                    <span className="inline-flex items-center gap-3" style={{ letterSpacing: 0 }}>
+                      <span>0 缓存击穿</span>
                       <button
                         type="button"
                         aria-label="让 AI 记住 · 原理与实现"
                         aria-describedby="sv-remember-fsnotes-tip"
-                        className="sv-remember-fsnotes-trigger sv-btn sv-btn-ghost sv-btn-icon"
+                        className="sv-remember-fsnotes-trigger sv-link"
                         {...notesTip.triggerProps}
                       >
-                        <HelpCircle size={13} aria-hidden="true" />
+                        原理
                       </button>
                       <RememberPrinciplePopover
                         id="sv-remember-fsnotes-tip"
@@ -1191,43 +846,33 @@ export function FullscreenLensBody({
                     </span>
                   </div>
 
-                  <div className="border-t" style={{ borderColor: 'var(--sv-border)' }}>
+                  <div className="sv-rows">
                     {notesInsight.map((item, i) => (
-                      <div
-                        key={`${item.text}-${i}`}
-                        className="py-2.5 border-b flex items-center justify-between gap-3 text-[12.5px]"
-                        style={{ borderColor: 'var(--sv-border)' }}
-                      >
-                        <span className="inline-flex items-center gap-2 min-w-0">
-                          <Pin size={11} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)', flexShrink: 0 }} />
-                          <span className="truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                            {item.text}
+                      <div key={`${item.text}-${i}`} className="sv-fact">
+                        <div className="sv-fact-head">
+                          <span className="truncate">{item.text}</span>
+                          <span className="inline-flex items-center gap-3 shrink-0" style={{ fontWeight: 400 }}>
+                            <span className="text-[11.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                              {item.placement === 'prefix' ? '第 1 轮冻结前缀' : '尾部锚定追加'}
+                            </span>
+                            {onUpdateNotes && (
+                              <button
+                                type="button"
+                                className="sv-link inline-flex"
+                                aria-label={`移除记住 ${item.text}`}
+                                onClick={() => onUpdateNotes(latestNoteTexts.filter((_, idx) => idx !== i))}
+                              >
+                                <X size={12} aria-hidden="true" />
+                              </button>
+                            )}
                           </span>
-                        </span>
-                        <span className="inline-flex items-center gap-2 shrink-0">
-                          <span
-                            className="sv-mono text-[11px]"
-                            style={{ color: item.placement === 'tail' ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)' }}
-                          >
-                            {item.placement === 'prefix' ? '第 1 轮冻结前缀' : '尾部锚定追加'}
-                          </span>
-                          {onUpdateNotes && (
-                            <button
-                              type="button"
-                              className="sv-btn sv-btn-ghost sv-btn-icon"
-                              aria-label={`移除记住 ${item.text}`}
-                              onClick={() => onUpdateNotes(latestNoteTexts.filter((_, idx) => idx !== i))}
-                            >
-                              <X size={12} aria-hidden="true" />
-                            </button>
-                          )}
-                        </span>
+                        </div>
                       </div>
                     ))}
                   </div>
 
                   {onUpdateNotes && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3 pt-1">
                       <label htmlFor="sv-fs-note-input" className="sv-sr-only">
                         新增让 AI 记住
                       </label>
@@ -1239,15 +884,9 @@ export function FullscreenLensBody({
                         onChange={(e) => setNoteDraft(e.target.value)}
                         onKeyDown={handleNoteKeyDown}
                         placeholder="新增一条…"
-                        className="flex-1 h-8 px-2.5 rounded-[3px] text-xs"
-                        style={{
-                          backgroundColor: 'var(--sv-card)',
-                          border: '1px solid var(--sv-border-strong)',
-                          color: 'var(--sv-ink)',
-                        }}
+                        className="sv-input-line"
                       />
-                      <button type="button" className="sv-btn text-xs" disabled={!noteDraft.trim()} onClick={handleAddNote}>
-                        <Plus size={12} aria-hidden="true" />
+                      <button type="button" className="sv-link text-[13px]" data-strong="true" disabled={!noteDraft.trim()} onClick={handleAddNote}>
                         添加
                       </button>
                     </div>
@@ -1255,31 +894,17 @@ export function FullscreenLensBody({
                 </section>
 
                 {enabledRules.length > 0 && (
-                  <section className="space-y-2">
-                    <span
-                      className="sv-mono text-[11px] uppercase tracking-[0.08em]"
-                      style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-                    >
-                      规则 · {enabledRules.length}
-                    </span>
-                    <div className="border-t" style={{ borderColor: 'var(--sv-border)' }}>
+                  <section>
+                    <div className="sv-label pt-7 pb-2">规则 · {enabledRules.length}</div>
+                    <div className="sv-rows">
                       {enabledRules.map((r) => (
-                        <div
-                          key={r.id}
-                          className="py-2 border-b flex items-center justify-between gap-3 text-xs"
-                          style={{ borderColor: 'var(--sv-border)' }}
-                        >
-                          <span className="truncate" style={{ color: 'var(--sv-ink)' }}>
-                            {r.name}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 shrink-0">
-                            <span className="sv-chip" data-tone={r.actionKind === 'run' ? 'warn' : undefined}>
-                              {ruleActionBadge(r.actionKind)}
+                        <div key={r.id} className="sv-fact">
+                          <div className="sv-fact-head" style={{ fontWeight: 400 }}>
+                            <span className="truncate">{r.name}</span>
+                            <span className="sv-num text-[11.5px] shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
+                              {ruleActionBadge(r.actionKind)} · {SLOT_SHORT[r.slot]}
                             </span>
-                            <span className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                              {SLOT_SHORT[r.slot]}
-                            </span>
-                          </span>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1287,14 +912,9 @@ export function FullscreenLensBody({
                 )}
 
                 {systemBucket && systemBucket.preview.length > 0 && (
-                  <section className="space-y-2">
-                    <span
-                      className="sv-mono text-[11px] uppercase tracking-[0.08em]"
-                      style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-                    >
-                      固定前缀 · {formatTokensCompact(systemBucket.tokens)}
-                    </span>
-                    <ul className="m-0 pl-0 list-none space-y-1 text-[11.5px]" style={{ color: 'var(--sv-ink-muted)' }}>
+                  <section>
+                    <div className="sv-label pt-7 pb-2">固定前缀 · {formatTokensCompact(systemBucket.tokens)}</div>
+                    <ul className="m-0 p-0 list-none text-[12.5px] leading-[1.7]" style={{ color: 'var(--sv-ink-muted)' }}>
                       {systemBucket.preview.map((line, i) => (
                         <li key={i} className="truncate">
                           {line}
@@ -1306,40 +926,35 @@ export function FullscreenLensBody({
               </>
             )}
 
-            {/* JSONL */}
             {view === 'jsonl' && (
               <>
                 {latestThought?.summary && (
-                  <div className="sv-step-card">
-                    <div className="flex items-center justify-between gap-2 sv-mono text-xs">
-                      <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>ThoughtBlock</span>
-                      {latestThought.opaque && (
-                        <span className="truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
-                          {latestThought.opaque.wire}
-                        </span>
-                      )}
+                  <div className="sv-rows sv-rows-top">
+                    <div className="sv-fact">
+                      <div className="sv-fact-head">
+                        <span className="sv-mono">ThoughtBlock</span>
+                        {latestThought.opaque && (
+                          <span className="sv-mono truncate" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}>
+                            {latestThought.opaque.wire}
+                          </span>
+                        )}
+                      </div>
+                      <p className="sv-fact-note" style={{ lineHeight: 1.65 }}>
+                        {latestThought.summary}
+                      </p>
                     </div>
-                    <p className="m-0 text-[12.5px] leading-[1.65]" style={{ color: 'var(--sv-ink-muted)' }}>
-                      {latestThought.summary}
-                    </p>
                   </div>
                 )}
 
-                <div className="sv-card p-3.5 sv-mono text-[11.5px] leading-[1.7]" data-testid="fs-jsonl-tail">
+                <div className="sv-label pt-6 pb-2">本轮落盘</div>
+                <div className="sv-jsonl" data-testid="fs-jsonl-tail">
                   {jsonlTail.length === 0 ? (
                     <span style={{ color: 'var(--sv-ink-subtle)' }}>等待首轮写入</span>
                   ) : (
                     jsonlTail.map((e) => (
-                      <div key={e.id} className="flex items-baseline gap-2.5 min-w-0">
-                        <span className="shrink-0" style={{ color: 'var(--sv-ink-subtle)' }}>
-                          {e.id.slice(0, 10)}
-                        </span>
-                        <span
-                          className="w-[76px] shrink-0"
-                          style={{ color: e.type === 'tool_result' ? 'var(--sv-amber-ink)' : 'var(--sv-ink)', fontWeight: 600 }}
-                        >
-                          {e.type}
-                        </span>
+                      <div key={e.id}>
+                        <span style={{ color: 'var(--sv-ink-subtle)' }}>{e.id.slice(0, 10)}</span>
+                        <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>{e.type}</span>
                         <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
                           {e.summary ?? e.text?.slice(0, 48) ?? e.branch_label ?? (e.items ? `notes(${e.items.length})` : '')}
                         </span>
@@ -1348,40 +963,22 @@ export function FullscreenLensBody({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-3 sv-mono text-[11.5px]">
-                  <span className="truncate" style={{ color: 'var(--sv-ink-subtle)' }} title={session.jsonlPath}>
-                    {session.jsonlPath}
-                  </span>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer sv-mono text-[11.5px] shrink-0 hover:underline underline-offset-2"
-                    style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-                    onClick={onRevealJsonl}
-                  >
-                    打开 .jsonl
-                    <ArrowUpRight size={12} aria-hidden="true" />
-                  </button>
-                </div>
+                <p className="m-0 pt-3 sv-mono text-[11.5px] truncate" style={{ color: 'var(--sv-ink-subtle)' }} title={session.jsonlPath}>
+                  {session.jsonlPath}
+                </p>
               </>
             )}
           </div>
 
           <div
-            className="h-11 shrink-0 px-7 border-t flex items-center justify-between gap-2 text-xs sv-mono"
-            style={{ backgroundColor: 'var(--sv-stage)', borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
+            className="h-11 shrink-0 mx-10 border-t flex items-center justify-between gap-2 text-xs sv-mono"
+            style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
           >
             <span className="truncate" title={session.model}>
               {session.model}
             </span>
-            <button
-              type="button"
-              data-testid="fs-open-jsonl-btn"
-              className="inline-flex items-center gap-1 bg-transparent border-0 p-0 text-xs sv-mono cursor-pointer hover:underline underline-offset-2 shrink-0"
-              style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-              onClick={onRevealJsonl}
-            >
-              打开 .jsonl
-              <ArrowUpRight size={12} aria-hidden="true" />
+            <button type="button" data-testid="fs-open-jsonl-btn" className="sv-link shrink-0" data-strong="true" onClick={onRevealJsonl}>
+              打开 .jsonl ↗
             </button>
           </div>
         </aside>
@@ -1389,7 +986,7 @@ export function FullscreenLensBody({
     );
   }
 
-  /* ==================== TAB 2: QUIET SPLIT BRANCH EXPLORER ==================== */
+  /* ==================== TAB 2: BRANCH TREE | SELECTED NODE ==================== */
   if (activeTab === 'branches') {
     const selectedBranch =
       branchNodes.find((n) => n.entry.id === selectedBranchId) ?? branchNodes[branchNodes.length - 1] ?? null;
@@ -1399,256 +996,214 @@ export function FullscreenLensBody({
 
     return (
       <div className="sv-fs-body flex-1 min-h-0" data-testid="fs-branches-split">
-        <section className="sv-scroll px-11 py-8 border-r space-y-4" style={{ backgroundColor: 'var(--sv-stage)', borderColor: 'var(--sv-border)' }}>
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className="sv-mono text-[11px] uppercase tracking-[0.1em]"
-              style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-            >
-              因果树 · {branchNodes.length}
-            </span>
-            <button type="button" data-testid="lens-fork-btn" className="sv-btn text-xs" onClick={onForkCurrent}>
+        <section className="sv-fs-stage sv-scroll border-r" style={{ borderColor: 'var(--sv-border)' }}>
+          <div className="flex items-center justify-between gap-2 pb-3">
+            <span className="sv-label">因果树 · {branchNodes.length}</span>
+            <button type="button" data-testid="lens-fork-btn" className="sv-btn sv-btn-line" onClick={onForkCurrent}>
               <GitBranch size={12} aria-hidden="true" />
               从当前轮分叉
             </button>
           </div>
 
-          <ol className="m-0 p-0 list-none space-y-1.5" aria-label="因果分叉树节点">
+          <ol className="sv-rows m-0 p-0 list-none" aria-label="因果分叉树节点">
             {branchNodes.map(({ entry, turnNumber, depth, isForkChild }) => {
               const active = selectedBranch?.entry.id === entry.id;
               return (
-                <li key={entry.id} style={{ paddingInlineStart: depth > 0 ? '20px' : '0px' }}>
+                <li key={entry.id}>
                   <button
                     type="button"
                     onClick={() => setSelectedBranchId(entry.id)}
-                    className="w-full text-left sv-card px-3.5 py-2.5 text-xs space-y-1 cursor-pointer transition-colors"
-                    style={{
-                      borderColor: active ? 'var(--sv-amber)' : 'var(--sv-border)',
-                      backgroundColor: active ? 'var(--sv-amber-wash)' : 'var(--sv-card)',
-                    }}
+                    data-selected={active ? 'true' : 'false'}
+                    aria-current={active ? 'true' : undefined}
+                    className="sv-tree-row"
                   >
-                    <div className="flex items-center justify-between gap-2 sv-mono">
-                      <span style={{ color: active ? 'var(--sv-amber-ink)' : 'var(--sv-ink)', fontWeight: 600 }}>
-                        {isForkChild ? '⑂ ' : ''}
-                        {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : '分叉点'}
-                      </span>
-                      {entry.branch_label && (
-                        <span className="text-[10.5px] px-1.5 py-0.5 rounded-[2px]" style={{ backgroundColor: 'var(--sv-hover)', color: 'var(--sv-ink-muted)' }}>
-                          {entry.branch_label}
-                        </span>
-                      )}
-                    </div>
-                    <div className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                    <span className="sv-mark" data-kind="ink" style={{ visibility: active ? 'visible' : 'hidden' }} aria-hidden="true" />
+                    <span className="sv-num" style={{ paddingInlineStart: depth > 0 ? 20 : 0, fontWeight: active ? 600 : 400 }}>
+                      {isForkChild ? '⑂ ' : ''}
+                      {turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : '分叉点'}
+                    </span>
+                    <span className="truncate" style={{ color: active ? 'var(--sv-ink)' : 'var(--sv-ink-muted)', fontWeight: active ? 600 : 400 }}>
                       {entry.text ?? entry.branch_label ?? '会话分叉节点'}
-                    </div>
+                    </span>
+                    <span className="text-xs text-right truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                      {entry.branch_label ?? ''}
+                    </span>
                   </button>
                 </li>
               );
             })}
           </ol>
+          <p className="m-0 pt-4 text-[12.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+            分叉只复制对话，磁盘文件保持原样。
+          </p>
         </section>
 
-        <aside className="sv-scroll px-7 py-8 space-y-4" style={{ backgroundColor: 'var(--sv-bg)' }}>
+        <aside className="sv-scroll px-10 py-7">
           {selectedBranch ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--sv-border)' }}>
-                <span className="sv-mono text-xs" style={{ color: 'var(--sv-amber-ink)', fontWeight: 600 }}>
-                  {selectedBranch.turnNumber > 0 ? `T${String(selectedBranch.turnNumber).padStart(2, '0')}` : '分叉点'} ·{' '}
-                  {selectedBranch.entry.id}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--sv-ink)' }}>
+                <span className="sv-num text-[13px]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                  {selectedBranch.turnNumber > 0 ? `T${String(selectedBranch.turnNumber).padStart(2, '0')}` : '分叉点'}
+                  <span style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}> · {selectedBranch.entry.id}</span>
                 </span>
                 <div className="flex items-center gap-2">
-                  <button type="button" className="sv-btn text-xs" onClick={() => onForkFromEntry(selectedBranch.entry.id)}>
+                  <button type="button" className="sv-btn sv-btn-ghost" onClick={() => onForkFromEntry(selectedBranch.entry.id)}>
                     <GitBranch size={12} aria-hidden="true" />
                     从此处分叉
                   </button>
-                  <button type="button" className="sv-btn sv-btn-ink text-xs" onClick={() => onJumpToEntry(selectedBranch.entry)}>
+                  <button type="button" className="sv-btn sv-btn-ink" onClick={() => onJumpToEntry(selectedBranch.entry)}>
                     跳转
                   </button>
                 </div>
               </div>
 
-              <p className="m-0 text-sm leading-[1.6]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+              <p className="m-0 pt-4 text-[17px] leading-[1.5]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
                 {selectedBranch.entry.text ?? selectedBranch.entry.branch_label ?? '分叉起点'}
               </p>
 
-              {pairedReplies.map((rep) => (
-                <div key={rep.id} className="sv-step-card">
-                  <span className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    {rep.id}
-                  </span>
-                  <p className="m-0 text-xs leading-[1.65] whitespace-pre-wrap" style={{ color: 'var(--sv-ink-muted)' }}>
-                    {rep.text?.slice(0, 420) ?? '（无正文）'}
-                  </p>
-                </div>
-              ))}
+              <div className="sv-rows mt-5">
+                {pairedReplies.map((rep) => (
+                  <div key={rep.id} className="sv-fact">
+                    <span className="sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+                      {rep.id}
+                    </span>
+                    <p className="sv-fact-note whitespace-pre-wrap" style={{ lineHeight: 1.65 }}>
+                      {rep.text?.slice(0, 420) ?? '（无正文）'}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </>
           ) : (
-            <p className="m-0 text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-              暂无分支
-            </p>
+            <p className="sv-empty">暂无分支</p>
           )}
         </aside>
       </div>
     );
   }
 
-  /* ==================== TAB 3: QUIET 5-SLOT HORIZONTAL RULE KANBAN ==================== */
+  /* ==================== TAB 3: FIVE SLOTS, ONE TABLE ==================== */
   return (
-    <div data-testid="fs-rules-kanban" className="flex-1 min-h-0 flex flex-col px-8 py-6 space-y-4 overflow-y-auto" style={{ backgroundColor: 'var(--sv-bg)' }}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="sv-mono text-[11px] uppercase tracking-[0.1em]" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}>
-          5 SLOT × ACTION
-        </span>
-        <span className="sv-mono text-[11px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-          run · 静态 argv · 30s · ≤2
-        </span>
-      </div>
+    <div data-testid="fs-rules-kanban" className="sv-scroll flex-1 min-h-0 px-12 py-8">
+      <div className="max-w-[1100px] mx-auto">
+        <div className="flex items-baseline justify-between gap-2 pb-4">
+          <span className="sv-label">规则 · 5 个挂点</span>
+          <span className="sv-label" style={{ letterSpacing: 0 }}>
+            run 只接受静态 argv · 30s 超时 · 每轮最多触发 2 次
+          </span>
+        </div>
 
-      {creatingSlot && (
-        <form onSubmit={handleSubmitKanbanRule} data-testid="create-rule-form" className="sv-card p-4 space-y-3 text-xs" style={{ borderColor: 'var(--sv-amber)' }}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="sv-mono" style={{ color: 'var(--sv-amber-ink)', fontWeight: 600 }}>
-              + {KANBAN_SLOTS.find((s) => s.slot === creatingSlot)?.code}
-            </span>
-            <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label="取消新增规则" onClick={() => setCreatingSlot(null)}>
-              <X size={13} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="sv-kb-name" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                名称
-              </label>
-              <input
-                id="sv-kb-name"
-                data-testid="rule-name-input"
-                type="text"
-                value={ruleName}
-                onChange={(e) => setRuleName(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-[3px] text-xs"
-                style={{ backgroundColor: 'var(--sv-bg)', border: '1px solid var(--sv-border-strong)', color: 'var(--sv-ink)' }}
-                autoFocus
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="sv-kb-action" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                动作
-              </label>
-              <select
-                id="sv-kb-action"
-                data-testid="rule-action-select"
-                value={ruleAction}
-                onChange={(e) => setRuleAction(e.target.value as RuleActionKind)}
-                className="w-full h-8 px-2 rounded-[3px] text-xs"
-                style={{ backgroundColor: 'var(--sv-bg)', border: '1px solid var(--sv-border-strong)', color: 'var(--sv-ink)' }}
-              >
-                {allowedActionsBySlot[creatingSlot].map((act) => (
-                  <option key={act.value} value={act.value}>
-                    {act.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="sv-kb-payload" className="block text-[11px]" style={{ fontWeight: 600 }}>
-                {ruleAction === 'run' ? 'argv' : '内容'}
-              </label>
-              <input
-                id="sv-kb-payload"
-                data-testid={ruleAction === 'run' ? 'rule-argv-input' : 'rule-desc-input'}
-                type="text"
-                value={ruleAction === 'run' ? ruleArgvText : ruleDesc}
-                onChange={(e) => (ruleAction === 'run' ? setRuleArgvText(e.target.value) : setRuleDesc(e.target.value))}
-                placeholder={ruleAction === 'run' ? 'cargo check --quiet' : ''}
-                className={`w-full h-8 px-2.5 rounded-[3px] text-xs ${ruleAction === 'run' ? 'sv-mono' : ''}`}
-                style={{ backgroundColor: 'var(--sv-bg)', border: '1px solid var(--sv-border-strong)', color: 'var(--sv-ink)' }}
-              />
-            </div>
-          </div>
-
-          {ruleError && (
-            <p className="m-0 text-xs" role="alert" style={{ color: 'var(--sv-danger)' }}>
-              {ruleError}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <button type="button" className="sv-btn text-xs" onClick={() => setCreatingSlot(null)}>
-              取消
-            </button>
-            <button type="submit" data-testid="save-rule-submit" className="sv-btn sv-btn-amber text-xs">
-              保存
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="sv-kanban-5 flex-1">
         {KANBAN_SLOTS.map(({ slot, code, name }) => {
           const slotRules = rules.filter((r) => r.slot === slot);
           return (
-            <section key={slot} data-testid={`kanban-slot-${slot}`} className="sv-kanban-col" aria-label={`${code} ${name}`}>
-              <div className="space-y-3 min-h-0 flex-1 flex flex-col">
-                <div className="space-y-0.5">
-                  <div className="sv-mono text-[10px] tracking-[0.06em]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                    {code}
-                  </div>
-                  <div className="text-[13px]" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                    {name}
-                  </div>
-                </div>
-
-                <div className="space-y-2 flex-1">
-                  {slotRules.map((rule) => {
-                    const isRun = rule.actionKind === 'run';
-                    return (
-                      <div
-                        key={rule.id}
-                        className="sv-card p-2.5 space-y-1.5 text-xs"
-                        style={{
-                          borderInlineStart: `2px solid ${isRun ? 'var(--sv-amber)' : 'var(--sv-ink)'}`,
-                          opacity: rule.enabled ? 1 : 0.55,
-                        }}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="leading-snug" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                            {rule.name}
-                          </span>
-                          <span className="sv-chip shrink-0" data-tone={isRun ? 'warn' : undefined}>
-                            {ruleActionBadge(rule.actionKind)}
-                          </span>
-                        </div>
-                        {rule.argv && (
-                          <div className="sv-mono text-[11px] leading-snug break-words" style={{ color: 'var(--sv-ink-muted)' }}>
-                            {JSON.stringify(rule.argv)}
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between pt-0.5 text-[10.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                          <span>{rule.scope === 'global' ? '全局' : '项目 · 哈希确认'}</span>
-                          <label className="inline-flex items-center gap-1 cursor-pointer">
-                            <input type="checkbox" checked={rule.enabled} onChange={() => onSaveRule({ ...rule, enabled: !rule.enabled })} />
-                            <span>{rule.enabled ? '启用' : '停用'}</span>
-                          </label>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+            <section key={slot} data-testid={`kanban-slot-${slot}`} className="sv-slot" aria-label={`${code} ${name}`}>
+              <div className="sv-slot-head">
+                <span className="sv-num" style={{ color: 'var(--sv-ink-subtle)' }}>
+                  {SLOT_SHORT[slot]}
+                </span>
+                <span className="text-[15px]" style={{ fontWeight: 600 }}>
+                  {name}
+                </span>
+                <span className="sv-mono text-[11.5px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
+                  {allowedActionsBySlot[slot].map((a) => a.value).join(' · ')}
+                </span>
+                <button
+                  type="button"
+                  data-testid={`kanban-add-rule-${slot}`}
+                  onClick={() => openKanbanCreate(slot)}
+                  className="sv-link inline-flex items-center gap-1 text-[13px]"
+                >
+                  <Plus size={12} aria-hidden="true" />
+                  新增
+                </button>
               </div>
 
-              <button
-                type="button"
-                data-testid={`kanban-add-rule-${slot}`}
-                onClick={() => openKanbanCreate(slot)}
-                className="w-full py-1.5 px-2 rounded-[2px] text-[11.5px] cursor-pointer bg-transparent transition-colors hover:bg-[var(--sv-hover)] inline-flex items-center justify-center gap-1"
-                style={{ border: '1px dashed var(--sv-border-strong)', color: 'var(--sv-ink-muted)' }}
-              >
-                <Plus size={12} aria-hidden="true" />
-                新增
-              </button>
+              {creatingSlot === slot && (
+                <form onSubmit={handleSubmitKanbanRule} data-testid="create-rule-form" className="sv-slot-form">
+                  <div className="grid grid-cols-1 md:grid-cols-[1fr_220px_1.2fr] gap-x-6 gap-y-2">
+                    <div className="sv-form">
+                      <label htmlFor="sv-kb-name">名称</label>
+                      <input
+                        id="sv-kb-name"
+                        data-testid="rule-name-input"
+                        type="text"
+                        value={ruleName}
+                        onChange={(e) => setRuleName(e.target.value)}
+                        className="sv-input-line"
+                        autoFocus
+                      />
+                    </div>
+                    <div className="sv-form">
+                      <label htmlFor="sv-kb-action">动作</label>
+                      <select
+                        id="sv-kb-action"
+                        data-testid="rule-action-select"
+                        value={ruleAction}
+                        onChange={(e) => setRuleAction(e.target.value as RuleActionKind)}
+                        className="sv-input-line"
+                      >
+                        {allowedActionsBySlot[slot].map((act) => (
+                          <option key={act.value} value={act.value}>
+                            {act.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sv-form">
+                      <label htmlFor="sv-kb-payload">{ruleAction === 'run' ? '静态 argv' : '内容'}</label>
+                      <input
+                        id="sv-kb-payload"
+                        data-testid={ruleAction === 'run' ? 'rule-argv-input' : 'rule-desc-input'}
+                        type="text"
+                        value={ruleAction === 'run' ? ruleArgvText : ruleDesc}
+                        onChange={(e) => (ruleAction === 'run' ? setRuleArgvText(e.target.value) : setRuleDesc(e.target.value))}
+                        placeholder={ruleAction === 'run' ? 'cargo check --quiet' : ''}
+                        className={`sv-input-line ${ruleAction === 'run' ? 'sv-mono' : ''}`}
+                      />
+                    </div>
+                  </div>
+
+                  {ruleError && (
+                    <p className="sv-zone-alert" role="alert" style={{ marginBlockStart: 12 }}>
+                      {ruleError}
+                    </p>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-3">
+                    <button type="button" className="sv-btn sv-btn-ghost" onClick={() => setCreatingSlot(null)}>
+                      取消
+                    </button>
+                    <button type="submit" data-testid="save-rule-submit" className="sv-btn sv-btn-ink">
+                      保存
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {slotRules.length === 0 && creatingSlot !== slot ? (
+                <p className="sv-slot-empty">这个挂点还没有规则</p>
+              ) : (
+                slotRules.map((rule) => (
+                  <div key={rule.id} className="sv-slot-row" data-enabled={rule.enabled ? 'true' : 'false'}>
+                    <span aria-hidden="true" />
+                    <span className="truncate" style={{ fontWeight: 600 }}>
+                      {rule.name}
+                    </span>
+                    <span className="truncate" style={{ color: 'var(--sv-ink-muted)' }}>
+                      <span className="sv-mono">{rule.actionKind}</span>
+                      {'　'}
+                      {rule.argv ? <span className="sv-mono">{rule.argv.join(' ')}</span> : rule.description}
+                    </span>
+                    <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
+                      {rule.scope === 'global' ? '全局' : '项目 · 哈希确认'}
+                    </span>
+                    <label className="inline-flex items-center justify-end gap-1.5 cursor-pointer text-xs">
+                      <input type="checkbox" checked={rule.enabled} onChange={() => onSaveRule({ ...rule, enabled: !rule.enabled })} />
+                      <span style={{ color: 'var(--sv-ink-muted)' }}>{rule.enabled ? '启用' : '停用'}</span>
+                    </label>
+                  </div>
+                ))
+              )}
             </section>
           );
         })}

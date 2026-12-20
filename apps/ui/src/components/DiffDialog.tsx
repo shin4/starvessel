@@ -8,6 +8,35 @@ export interface DiffDialogProps {
   onClose: () => void;
 }
 
+/**
+ * One monochrome diff line: added lines sit on a surface row; removed lines fade and
+ * strike through their text only (never the marker or the indentation).
+ */
+export function DiffLine({ line, inset }: { line: string; inset?: number }) {
+  const isAdd = line.startsWith('+') && !line.startsWith('+++');
+  const isDel = line.startsWith('-') && !line.startsWith('---');
+  const isMeta = line.startsWith('@@') || line.startsWith('+++') || line.startsWith('---');
+  const style = {
+    paddingInline: inset,
+    color: isMeta ? 'var(--sv-ink-subtle)' : undefined,
+  };
+  if (isDel) {
+    const body = line.slice(1);
+    const indent = body.length - body.trimStart().length;
+    return (
+      <span className="sv-diff-line" data-kind="del" style={style}>
+        −{body.slice(0, indent)}
+        <s>{body.slice(indent)}</s>
+      </span>
+    );
+  }
+  return (
+    <span className="sv-diff-line" data-kind={isAdd ? 'add' : undefined} style={style}>
+      {line || ' '}
+    </span>
+  );
+}
+
 export function DiffDialog({ change, onClose }: DiffDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   useDialogLightDismiss(dialogRef);
@@ -38,57 +67,28 @@ export function DiffDialog({ change, onClose }: DiffDialogProps) {
     >
       {change && (
         <div>
-          <div
-            className="px-4 py-3 border-b flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--sv-border)' }}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <h1 id="sv-diff-title" className="m-0 sv-mono text-sm truncate" style={{ fontWeight: 600 }}>
+          <div className="h-12 pl-4 pr-2 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--sv-border)' }}>
+            <div className="flex items-baseline gap-3 min-w-0">
+              <h1 id="sv-diff-title" className="m-0 sv-mono text-[13px] truncate" style={{ fontWeight: 600 }}>
                 {change.path}
               </h1>
-              <span className="sv-mono sv-tabular text-xs" style={{ color: 'var(--sv-ok)' }}>
-                +{change.added}
-              </span>
-              <span className="sv-mono sv-tabular text-xs" style={{ color: 'var(--sv-danger)' }}>
-                -{change.removed}
+              <span className="sv-num text-xs shrink-0" style={{ color: 'var(--sv-ink-muted)' }}>
+                +{change.added} −{change.removed}
               </span>
             </div>
-            <button type="button" className="sv-btn sv-btn-ghost" aria-label="关闭 Diff 预览" onClick={onClose}>
+            <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label="关闭 Diff 预览" onClick={onClose}>
               <X size={15} aria-hidden="true" />
             </button>
           </div>
-          <pre
-            className="m-0 p-3 overflow-x-auto max-h-[60vh] text-xs leading-[1.55]"
-            style={{ backgroundColor: 'var(--sv-bg)' }}
-          >
-            {lines.map((line, idx) => {
-              const isAdd = line.startsWith('+') && !line.startsWith('+++');
-              const isDel = line.startsWith('-') && !line.startsWith('---');
-              const isHunk = line.startsWith('@@');
-              return (
-                <div
-                  key={idx}
-                  className="px-2 rounded-[2px]"
-                  style={{
-                    backgroundColor: isAdd
-                      ? 'var(--sv-ok-wash)'
-                      : isDel
-                        ? 'var(--sv-danger-wash)'
-                        : 'transparent',
-                    color: isAdd
-                      ? 'var(--sv-ok)'
-                      : isDel
-                        ? 'var(--sv-danger)'
-                        : isHunk
-                          ? 'var(--sv-amber-ink)'
-                          : 'var(--sv-ink)',
-                  }}
-                >
-                  {line || ' '}
-                </div>
-              );
-            })}
+          {/* Monochrome diff: added lines sit on a surface row, removed lines fade and strike through */}
+          <pre className="sv-diff m-0 py-3 overflow-x-auto max-h-[60vh]" style={{ marginBlockStart: 0, fontSize: '0.75rem' }}>
+            {lines.map((line, idx) => (
+              <DiffLine key={idx} line={line} inset={16} />
+            ))}
           </pre>
+          <p className="m-0 px-4 py-2.5 border-t text-[11.5px]" style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}>
+            改动前的版本已存入 .undo
+          </p>
         </div>
       )}
     </dialog>

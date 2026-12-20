@@ -373,7 +373,7 @@ const INITIAL_RULES: Rule[] = [
     scope: 'global',
     enabled: true,
     actionKind: 'ask',
-    description: '对 git push 及配置文件改动弹出暖琥珀确认卡。',
+    description: '对 git push 及配置文件改动先停下来问你。',
   },
   {
     id: 'rust-fmt-after-edit',

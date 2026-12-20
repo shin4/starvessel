@@ -459,17 +459,17 @@
         ui: {
           id: 'ui',
           name: '明窗书桌 UI',
-          sub: 'React 19 · 极简瑞士编辑风',
+          sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '13.1k LOC TS/CSS · 36 单测 · 18 E2E',
+          loc: '12.3k LOC TS/CSS · 36 单测 · 18 E2E',
           milestone: 'v2.0 已落地 · 双态明窗全景',
           x: 96, y: 52, w: 264, h: 68,
-          role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E) + 国际信号朱红；日常极低文字噪音，按 ⌘. 开 348px 侧栏或 ⌘⇧. 展开 64/36 全景明窗。',
+          role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。右侧常驻 156px 上下文刻度尺，按 ⌘. 展开为 348px 侧栏或 ⌘⇧. 展开 64/36 全景明窗。',
           highlights: [
-            { title: '双态明窗透视（348px 侧栏 ↔ 64/36 全景）', desc: 'View Transition (flushSync) 平滑展开；GPU offset-path 朱红回流脉冲（静息优先）、4 段可点击进度点、零内嵌文字 45° 斜纹缓存色带、右侧单视图四胶囊（执行 | 文件 | 记住 | JSONL）及 5 槽横向规则看板。' },
-            { title: '低文字密度主界面与诚实改动分层', desc: '悬停浮现分叉操作、简洁 Diff/撤回卡与静默生成指示；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
-            { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认卡降级为 40px 轻条。' },
+            { title: '刻度尺 ↔ 明窗（156px 刻度 → 348px 侧栏 → 64/36 全景）', desc: 'View Transition (flushSync) 平滑展开；静息优先的 4 格循环轨（点击定格、演示逐格走）、零内嵌文字刻度尺（斜纹 = 复用缓存，实心 = 本轮新算）、四桶表、右侧单视图检视器（执行 | 文件 | 记住 | JSONL）及 5 挂点规则表。' },
+            { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；外部协作者一律用虚线；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
+            { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认条降级为 40px 轻条。' },
             { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
           ],
           snippetTitle: '4 拍明窗闭环（侧栏与全景同源）',

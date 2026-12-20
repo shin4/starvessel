@@ -31,6 +31,7 @@ import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
 import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
+import { ContextGauge } from './components/ContextGauge';
 import { DiffDialog } from './components/DiffDialog';
 import { EmptyDeskState } from './components/EmptyDeskState';
 import { LeftRail } from './components/LeftRail';
@@ -97,7 +98,7 @@ export function App({ clientOverride }: AppProps) {
   const [lastUndoReport, setLastUndoReport] = useState<UndoReport | null>(null);
 
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [lensOpen, setLensOpen] = useState(true);
+  const [lensOpen, setLensOpen] = useState(false);
   const [lensExpanded, setLensExpanded] = useState(false);
   const [lensTab, setLensTab] = useState<LensTab>('context');
   const [spikeOpen, setSpikeOpen] = useState(
@@ -753,7 +754,7 @@ export function App({ clientOverride }: AppProps) {
       {/* 2px Top Edge Status Filament — SOLE looping animation in the app */}
       <StatusFilament state={filamentState} label={beat.headline} />
 
-      {/* Three-Column Luminous Studio Desk (or Fullscreen Observatory when lensExpanded) */}
+      {/* Session rail | main | context ruler (the ruler grows into the Lens; ⌘⇧. takes the whole desk) */}
       <div
         className="sv-desk-columns"
         data-rail-collapsed={railCollapsed ? 'true' : 'false'}
@@ -787,9 +788,6 @@ export function App({ clientOverride }: AppProps) {
           <main className="flex flex-col min-w-0 min-h-0" aria-label="主工作区">
             <TopBar
               session={activeSession}
-              context={context}
-              lensOpen={lensOpen}
-              onToggleLens={toggleLensVisibility}
               onOpenCommandPalette={() => setCommandOpen(true)}
               onRevealWorkspace={() => {
                 if (activeSession.workspace) {
@@ -906,6 +904,16 @@ export function App({ clientOverride }: AppProps) {
           </main>
         )}
 
+        {!lensOpen && (
+          <ContextGauge
+            context={context}
+            beat={beat}
+            isRunning={isRunning}
+            pendingConfirm={pendingConfirm}
+            onOpenLens={toggleLensVisibility}
+          />
+        )}
+
         {lensOpen && (
           <LuminousLens
             session={activeSession}
@@ -980,16 +988,12 @@ export function App({ clientOverride }: AppProps) {
         role="status"
         aria-live="polite"
         aria-atomic="true"
-        className="fixed bottom-14 right-5 z-50 pointer-events-none"
+        className="fixed top-[60px] left-1/2 -translate-x-1/2 z-50 pointer-events-none"
       >
         {toastMessage && (
           <div
             data-testid="desk-toast"
-            className="sv-card px-3.5 py-2 text-xs pointer-events-auto"
-            style={{
-              borderColor: 'var(--sv-border-strong)',
-              color: 'var(--sv-ink)',
-            }}
+            className="sv-card px-4 py-2.5 text-[13px] pointer-events-auto"
           >
             {toastMessage}
           </div>

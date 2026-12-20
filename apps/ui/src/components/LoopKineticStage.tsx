@@ -402,10 +402,10 @@ export interface LoopKineticStageProps {
 }
 
 /**
- * Avant-Garde Sculptural Closed-Loop Kinetic Stage + Precision Hatched Cache Tape + 4-Row Swiss Ledger.
+ * The Lens side panel body: the loop as four rows, one cache tape and the four-bucket ledger.
  * - Static by default (zero automatic infinite loops).
- * - Click `▶ 演示本轮` to choreograph the 4 beats (~3.6s total) and settle quietly on completion.
- * - Click any of the 4 nodes to freeze-inspect that beat and cross-highlight the corresponding ledger row.
+ * - `演示` steps through the 4 beats (~3.6s total) and settles quietly on completion.
+ * - Clicking a beat freezes it and cross-highlights the matching ledger row.
  */
 export function LoopKineticStage({
   session,
@@ -477,465 +477,193 @@ export function LoopKineticStage({
 
   const statusHot = isPlaying || Boolean(pendingConfirm) || isRunning;
   const telemetryLine = activeNode ? activeNode.telemetry : model.confirmTelemetry;
+  const telemetryBeat = activeBeat ?? (model.confirmTelemetry ? 3 : null);
+  const waitingOnUser = activeBeat === null && Boolean(pendingConfirm);
 
   return (
     <div className="flex flex-col">
-      {/* Row 1: Turn Index + Sharp Rounded Play/Stop Capsule (NO aria-pressed per modern-web-guidance) */}
-      <div
-        className="px-[18px] py-3 border-b flex items-center justify-between gap-2"
-        style={{ borderColor: 'var(--sv-border)' }}
-      >
-        <div className="flex items-baseline gap-2 min-w-0">
-          <span
-            className="sv-mono sv-tabular text-[15px] leading-none tracking-[-0.02em]"
-            style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-          >
-            T{String(selectedTurnIndex).padStart(2, '0')}
-          </span>
-          <span
-            data-testid="lens-turn-status"
-            className="sv-mono text-[11px] inline-flex items-center gap-1.5 whitespace-nowrap"
-            style={{ color: statusHot ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)' }}
-          >
-            {statusHot && (
-              <span
-                className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: 'var(--sv-amber)' }}
-                aria-hidden="true"
-              />
-            )}
-            {turnStatusText}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          data-testid="kinetic-play-btn"
-          data-playing={isPlaying ? 'true' : 'false'}
-          className="sv-play-pill shrink-0"
-          onClick={handleTogglePlay}
-        >
-          {isPlaying ? (
-            <>
-              <Square size={10} fill="currentColor" aria-hidden="true" />
-              <span>停止</span>
-            </>
-          ) : (
-            <>
-              <Play size={10} fill="currentColor" aria-hidden="true" />
-              <span>演示</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Row 2: HERO SCULPTURAL CLOSED-LOOP SVG STAGE (Zero Nested Boxes) */}
+      {/* The loop as four plain rows: nothing moves until the user asks for the demo */}
       <section
-        aria-label="闭环轨道舞台"
+        aria-label="本轮循环"
         data-testid="loop-kinetic-stage"
         data-active-beat={activeBeat ?? 'settled'}
-        className="px-[18px] py-3.5 border-b space-y-2.5"
-        style={{ borderColor: 'var(--sv-border)' }}
+        className="sv-lens-sec"
       >
-        <div
-          className="flex items-center gap-1.5 text-[10px] sv-mono uppercase tracking-[0.09em]"
-          style={{ color: 'var(--sv-ink-subtle)', fontWeight: 600 }}
-        >
-          <span>AGENT LOOP</span>
+        <div className="flex items-center justify-between gap-2 pb-2.5">
+          <div className="sv-label flex items-baseline gap-2 min-w-0">
+            <span>T{String(selectedTurnIndex).padStart(2, '0')} 循环</span>
+            <span
+              data-testid="lens-turn-status"
+              className="whitespace-nowrap"
+              style={{
+                color: waitingOnUser ? 'var(--sv-amber-ink)' : statusHot ? 'var(--sv-ink)' : undefined,
+                fontWeight: statusHot ? 600 : 400,
+              }}
+            >
+              {turnStatusText}
+            </span>
+          </div>
+
+          {/* No aria-pressed: the label itself flips between 演示 and 停止 */}
+          <button
+            type="button"
+            data-testid="kinetic-play-btn"
+            data-playing={isPlaying ? 'true' : 'false'}
+            className="sv-play-pill shrink-0"
+            onClick={handleTogglePlay}
+          >
+            {isPlaying ? (
+              <>
+                <Square size={9} fill="currentColor" aria-hidden="true" />
+                <span>停止</span>
+              </>
+            ) : (
+              <>
+                <Play size={9} fill="currentColor" aria-hidden="true" />
+                <span>演示</span>
+              </>
+            )}
+          </button>
         </div>
 
-        <div className="sv-k-canvas">
-          {/* Precision Closed-Loop SVG */}
-          <svg
-            width="312"
-            height="176"
-            viewBox="0 0 312 176"
-            fill="none"
-            className="absolute inset-0 pointer-events-none"
-            aria-hidden="true"
-          >
-            {/* Base architectural pill track */}
-            <rect
-              x="44"
-              y="24"
-              width="224"
-              height="128"
-              rx="64"
-              stroke="var(--sv-loop-track)"
-              strokeWidth="1.5"
-            />
-
-            {/* Settled completed loop ring */}
-            {activeBeat === null && context.totalTokens > 0 && (
-              <rect
-                x="44"
-                y="24"
-                width="224"
-                height="128"
-                rx="64"
-                stroke="var(--sv-ink)"
-                strokeWidth="1.5"
-                opacity="0.72"
-              />
-            )}
-
-            {/* Completed top arc 01 -> 02 (active or past beat 2) */}
-            {(activeBeat === 2 || activeBeat === 3 || activeBeat === 4) && (
-              <path
-                key={`p12-${activeBeat === 2 ? 'live' : 'done'}`}
-                d="M 108 24 H 204"
-                pathLength={1}
-                stroke={activeBeat === 2 ? 'var(--sv-amber)' : 'var(--sv-ink)'}
-                strokeWidth={activeBeat === 2 ? '2.2' : '1.8'}
-                strokeLinecap="round"
-                className={activeBeat === 2 ? 'sv-svg-trace' : undefined}
-              />
-            )}
-
-            {/* Beat 2: Single non-looping precision ripple at node 02 entry */}
-            {activeBeat === 2 && (
-              <g key="b2-ripple">
-                <circle cx="204" cy="24" r="4" fill="var(--sv-amber)" />
-                <circle
-                  cx="204"
-                  cy="24"
-                  r="10"
-                  stroke="var(--sv-amber)"
-                  strokeWidth="1.2"
-                  className="sv-svg-ripple"
-                />
-              </g>
-            )}
-
-            {/* Beat 3 with tools: Signal Vermilion loop-back arc 03 -> 01 curving around center */}
-            {model.hasTools && (activeBeat === 3 || (activeBeat === null && pendingConfirm)) && (
-              <g key="b3-loopback">
-                <path
-                  d="M 204 24 A 64 64 0 0 1 268 88"
-                  stroke="var(--sv-ink)"
-                  strokeWidth="1.8"
-                />
-                <path
-                  d="M 268 88 A 64 64 0 0 1 204 152 H 124 C 76 152 68 118 68 88 C 68 68 78 52 94 44"
-                  pathLength={1}
-                  stroke="var(--sv-amber)"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  className="sv-svg-trace"
-                />
-                <path
-                  d="M 86 41 L 95 43 L 91 52"
-                  stroke="var(--sv-amber)"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="68" cy="88" r="4.5" fill="var(--sv-amber)" />
-                <circle
-                  cx="68"
-                  cy="88"
-                  r="10"
-                  stroke="var(--sv-amber)"
-                  strokeWidth="1.2"
-                  opacity="0.34"
-                  className="sv-svg-ripple"
-                />
-              </g>
-            )}
-
-            {/* Subtle settled dashed loopback hint when tools ran */}
-            {model.hasTools && activeBeat === null && !pendingConfirm && (
-              <g>
-                <path
-                  d="M 218 142 C 186 142 162 138 122 136 C 78 134 68 108 68 86 C 68 68 78 52 94 46"
-                  stroke="var(--sv-amber)"
-                  strokeWidth="1.6"
-                  strokeDasharray="4 3"
-                  strokeLinecap="round"
-                  opacity="0.82"
-                />
-                <circle cx="94" cy="46" r="3" fill="var(--sv-amber)" />
-              </g>
-            )}
-
-            {/* Beat 3 without tools (pure chat): crisp direct bypass chord skipping 03 -> 04 */}
-            {!model.hasTools && activeBeat === 3 && (
-              <g key="b3-bypass">
-                <path
-                  d="M 204 24 A 64 64 0 0 1 268 88 A 64 64 0 0 1 204 152 H 108"
-                  pathLength={1}
-                  stroke="var(--sv-amber)"
-                  strokeWidth="2"
-                  strokeDasharray="5 3"
-                  strokeLinecap="round"
-                  className="sv-svg-trace"
-                />
-                <circle cx="108" cy="152" r="4" fill="var(--sv-amber)" />
-              </g>
-            )}
-
-            {/* Beat 4: Convergent completion arc into 04 REPLY */}
-            {activeBeat === 4 && (
-              <g key="b4-settle">
-                <path
-                  d="M 204 24 A 64 64 0 0 1 268 88 A 64 64 0 0 1 204 152 H 108"
-                  pathLength={1}
-                  stroke="var(--sv-ink)"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  className="sv-svg-trace"
-                />
-                <circle cx="108" cy="152" r="4.5" fill="var(--sv-ink)" />
-              </g>
-            )}
-          </svg>
-
-          {/* 4 Clickable Quadrant Nodes */}
+        <div className="sv-loop-list" data-testid="compact-pips" role="group" aria-label="四拍进度">
           {model.nodes.map((node) => {
-            const isActiveNode =
-              activeBeat === node.beat ||
-              (activeBeat === null && node.beat === 3 && (Boolean(pendingConfirm) || model.hasTools));
+            const state =
+              activeBeat === node.beat
+                ? 'active'
+                : activeBeat !== null && node.beat < activeBeat
+                  ? 'done'
+                  : activeBeat === null && context.totalTokens > 0 && !node.dimmed
+                    ? 'done'
+                    : 'idle';
+            const isWaitRow = waitingOnUser && node.beat === 3;
+            const isActiveNode = activeBeat === node.beat || isWaitRow;
             const isDimmed =
               activeBeat !== null
                 ? node.beat > activeBeat && !(activeBeat === 3 && node.beat === 1 && model.hasTools)
                 : Boolean(node.dimmed);
-            const posStyle =
-              node.beat === 1
-                ? { insetInlineStart: 0, insetBlockStart: '4px', textAlign: 'left' as const }
-                : node.beat === 2
-                  ? { insetInlineEnd: 0, insetBlockStart: '4px', textAlign: 'right' as const }
-                  : node.beat === 3
-                    ? { insetInlineEnd: 0, insetBlockEnd: '4px', textAlign: 'right' as const }
-                    : { insetInlineStart: 0, insetBlockEnd: '4px', textAlign: 'left' as const };
+            const markKind = isWaitRow ? 'wait' : state === 'active' ? 'run' : state === 'done' ? 'ink' : 'todo';
 
             return (
-              <button
+              <div
                 key={node.id}
-                type="button"
-                data-testid={`loop-node-${node.id}`}
+                className="sv-loop-row"
                 data-active={isActiveNode ? 'true' : 'false'}
+                data-wait={isWaitRow ? 'true' : 'false'}
                 data-dimmed={isDimmed ? 'true' : 'false'}
-                aria-pressed={frozenBeat === node.beat}
-                aria-label={`${node.code} ${node.name} · ${node.metric}`}
-                onClick={() => handleClickNode(node.beat)}
-                className="sv-k-node"
-                style={posStyle}
               >
-                <span
-                  className="sv-mono text-[10.5px] leading-none flex items-center justify-between gap-1.5"
-                  style={{
-                    color: isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)',
-                    fontWeight: isActiveNode ? 600 : 400,
-                  }}
-                >
-                  {node.beat === 1 || node.beat === 4 ? (
-                    <>
-                      <span>{node.code}</span>
-                      <span>{node.name}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{node.name}</span>
-                      <span>{node.code}</span>
-                    </>
-                  )}
-                </span>
-                <span
-                  className="sv-mono sv-tabular text-[13.5px] leading-tight truncate"
-                  style={{
-                    color: isActiveNode ? 'var(--sv-amber-ink)' : 'var(--sv-ink)',
-                    fontWeight: 600,
-                  }}
-                >
-                  {node.metric}
-                </span>
-              </button>
-            );
-          })}
-
-          {/* Center Solid Mask Telemetry (Arcs NEVER cross text) */}
-          <div className="sv-k-center" data-testid="kinetic-center-core">
-            <div
-              className="sv-mono sv-tabular text-[18px] leading-tight tracking-[-0.03em] whitespace-nowrap"
-              style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-            >
-              {activeNode ? activeNode.centerBig : model.settledCenterBig}
-            </div>
-            <div
-              className="sv-mono text-[10px] mt-0.5 tracking-[0.02em] whitespace-nowrap"
-              style={{
-                color:
-                  activeBeat === 3 || pendingConfirm ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)',
-                fontWeight: 600,
-              }}
-            >
-              {activeNode ? activeNode.centerSub : model.settledCenterSub}
-            </div>
-          </div>
-        </div>
-
-        {/* Minimal 4-Pip Beat Strip + Optional Single-Line Telemetry Tag (zero prose paragraphs) */}
-        <div className="space-y-1.5 pt-0.5">
-          <div
-            className="flex items-center justify-center gap-3.5"
-            data-testid="compact-pips"
-            role="group"
-            aria-label="四拍进度"
-          >
-            {model.nodes.map((node) => {
-              const state =
-                activeBeat === node.beat
-                  ? 'active'
-                  : activeBeat !== null && node.beat < activeBeat
-                    ? 'done'
-                    : activeBeat === null && context.totalTokens > 0 && !node.dimmed
-                      ? 'done'
-                      : 'idle';
-              return (
                 <button
-                  key={node.id}
                   type="button"
                   data-testid={`compact-pip-${node.beat}`}
                   data-state={state}
                   data-playing={isPlaying && state === 'active' ? 'true' : 'false'}
                   aria-label={`第 ${node.beat} 拍 · ${node.name}（点击定格）`}
                   onClick={() => handleClickNode(node.beat)}
-                  className="sv-pip sv-pip-compact"
+                  className="sv-loop-pip"
                 >
-                  <span
-                    key={`cpip-${node.beat}-${state}-${isPlaying ? 'p' : 's'}`}
-                    className="sv-pip-bar"
-                    aria-hidden="true"
-                  />
+                  <span className="sv-mark" data-kind={markKind} aria-hidden="true" />
                   <span>{node.code}</span>
                 </button>
-              );
-            })}
-          </div>
-
-          {telemetryLine && (
-            <div
-              key={`tel-${activeBeat ?? 'confirm'}`}
-              data-testid="kinetic-telemetry"
-              className="sv-mono text-[11px] leading-snug text-center truncate px-2 sv-k-caption-enter"
-              style={{
-                color:
-                  activeBeat === 3 || (activeBeat === null && pendingConfirm)
-                    ? 'var(--sv-amber-ink)'
-                    : 'var(--sv-ink-muted)',
-              }}
-              title={telemetryLine}
-            >
-              {telemetryLine}
-            </div>
-          )}
+                <button
+                  type="button"
+                  data-testid={`loop-node-${node.id}`}
+                  data-active={isActiveNode ? 'true' : 'false'}
+                  data-dimmed={isDimmed ? 'true' : 'false'}
+                  aria-pressed={frozenBeat === node.beat}
+                  aria-label={`${node.code} ${node.name} · ${node.metric}`}
+                  onClick={() => handleClickNode(node.beat)}
+                  className="sv-loop-node"
+                >
+                  <span>{node.name}</span>
+                  <span className="sv-num truncate">{node.metric}</span>
+                </button>
+                {telemetryLine && telemetryBeat === node.beat && (
+                  <div
+                    key={`tel-${activeBeat ?? 'confirm'}`}
+                    data-testid="kinetic-telemetry"
+                    className="sv-loop-tel"
+                    title={telemetryLine}
+                  >
+                    {telemetryLine}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* Row 3: PRECISION CONTEXT SPECTRUM + BORDERLESS 4-ROW SWISS LEDGER */}
-      <section aria-label="上下文频谱与账本" className="px-[18px] py-4 space-y-3.5">
-        {/* Big Token Hero + Single Quiet Cache Stat */}
+      {/* The context window: one tape (hatch = reused cache, solid = computed this turn) + four buckets */}
+      <section aria-label="上下文窗口" className="sv-lens-sec">
         <div className="flex items-baseline justify-between gap-2">
-          <div className="leading-none">
-            <span
-              className="sv-mono sv-tabular text-[24px] tracking-[-0.03em]"
-              style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-            >
-              {formatTokensCompact(context.totalTokens)}
-            </span>
-            <span className="sv-mono sv-tabular text-xs ml-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-              / {formatTokensCompact(context.limitTokens)}
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="sv-lens-total">{formatTokensCompact(context.totalTokens)}</span>
+            <span className="sv-label" style={{ letterSpacing: 0 }}>
+              / {formatTokensCompact(context.limitTokens)} · {model.usagePct}%
             </span>
           </div>
-
           <span
             data-testid="lens-cache-chip"
-            className="sv-mono sv-tabular text-xs shrink-0"
-            style={{
-              color: model.cachePct > 0 ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
-              fontWeight: 600,
-            }}
+            className="sv-num text-xs shrink-0"
+            style={{ color: model.cachePct > 0 ? 'var(--sv-ink)' : 'var(--sv-ink-muted)', fontWeight: 600 }}
           >
-            {context.totalTokens === 0
-              ? '待发送'
-              : model.cachePct > 0
-                ? `${model.cachePct}% 缓存`
-                : '首轮建缓存'}
+            {context.totalTokens === 0 ? '待发送' : model.cachePct > 0 ? `${model.cachePct}% 缓存` : '首轮建缓存'}
           </span>
         </div>
 
-        {/* Precision 45° Hatched-Carbon vs Signal-Vermilion Tape Strip */}
-        <div className="space-y-1.5">
-          <div
-            data-testid="cache-tape-strip"
-            data-beat={activeBeat ?? 'settled'}
-            className="sv-tape"
-            aria-label={`缓存命中 ${model.cachePct}%，本轮新算 ${model.newPct}%`}
-          >
-            {cachedWidthPct > 0 && (
-              <div
-                data-testid="tape-cached-seg"
-                className="sv-tape-cached"
-                style={{ width: `${cachedWidthPct}%` }}
-              />
-            )}
-            {newWidthPct > 0 && (
-              <div
-                data-testid="tape-new-seg"
-                className="sv-tape-new"
-                style={{ width: `${newWidthPct}%` }}
-              />
-            )}
-            {tailWidthPct > 0 && (
-              <div
-                data-testid="tape-tail-seg"
-                className="sv-tape-tail"
-                style={{ width: `${tailWidthPct}%` }}
-              />
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 text-[11px] sv-mono sv-tabular" style={{ color: 'var(--sv-ink-muted)' }}>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="sv-swatch-hatch" aria-hidden="true" />
-              <span>{model.cachePct > 0 ? `复用 ${model.cachePct}%` : '首轮建缓存'}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="inline-block w-[9px] h-[9px] rounded-[1px]"
-                style={{ backgroundColor: 'var(--sv-amber)' }}
-                aria-hidden="true"
-              />
-              <span>新算 {model.newPct}%</span>
-            </span>
-            {context.totalTokens > 0 && (
-              <>
-                <button
-                  type="button"
-                  data-testid="compact-tail-pin-btn"
-                  popoverTarget="sv-remember-compact-tip"
-                  popoverTargetAction="show"
-                  aria-expanded={tapeTip.isOpen}
-                  className="sv-remember-compact-trigger inline-flex items-center gap-1 bg-transparent border-0 p-0 sv-mono text-[11px] cursor-pointer hover:underline underline-offset-2"
-                  style={{ color: 'var(--sv-ink-subtle)' }}
-                  {...tapeTip.triggerProps}
-                >
-                  <Pin size={10} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
-                  <span>尾插</span>
-                </button>
-                <RememberPrinciplePopover
-                  id="sv-remember-compact-tip"
-                  testId="remember-compact-popover"
-                  popoverRef={tapeTip.popoverRef}
-                  {...tapeTip.popoverProps}
-                />
-              </>
-            )}
-          </div>
+        <div
+          data-testid="cache-tape-strip"
+          data-beat={activeBeat ?? 'settled'}
+          className="sv-tape mt-3"
+          role="img"
+          aria-label={`缓存命中 ${model.cachePct}%，本轮新算 ${model.newPct}%`}
+        >
+          {cachedWidthPct > 0 && (
+            <div data-testid="tape-cached-seg" className="sv-hatch" style={{ width: `${cachedWidthPct}%` }} />
+          )}
+          {newWidthPct > 0 && <div data-testid="tape-new-seg" data-kind="new" style={{ width: `${newWidthPct}%` }} />}
+          {tailWidthPct > 0 && (
+            <div data-testid="tape-tail-seg" data-kind="tail" style={{ width: `${tailWidthPct}%` }} />
+          )}
         </div>
 
-        {/* Borderless 4-Row Swiss Tabular Ledger */}
-        <div className="sv-ledger" data-testid="swiss-context-ledger">
+        <div
+          className="flex items-center justify-between gap-2 pt-2 text-[11.5px] sv-num"
+          style={{ color: 'var(--sv-ink-muted)' }}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span className="sv-swatch sv-hatch" aria-hidden="true" />
+            <span>{model.cachePct > 0 ? `复用 ${model.cachePct}%` : '首轮建缓存'}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="sv-swatch" data-kind="new" aria-hidden="true" />
+            <span>新算 {model.newPct}%</span>
+          </span>
+          {context.totalTokens > 0 && (
+            <>
+              <button
+                type="button"
+                data-testid="compact-tail-pin-btn"
+                popoverTarget="sv-remember-compact-tip"
+                popoverTargetAction="show"
+                aria-expanded={tapeTip.isOpen}
+                className="sv-remember-compact-trigger sv-link inline-flex items-center gap-1"
+                {...tapeTip.triggerProps}
+              >
+                <Pin size={10} aria-hidden="true" />
+                <span>尾插</span>
+              </button>
+              <RememberPrinciplePopover
+                id="sv-remember-compact-tip"
+                testId="remember-compact-popover"
+                popoverRef={tapeTip.popoverRef}
+                {...tapeTip.popoverProps}
+              />
+            </>
+          )}
+        </div>
+
+        <div className="sv-ledger mt-3.5" data-testid="swiss-context-ledger">
           {LEDGER_SPEC.map((spec) => {
             const bucket = context.buckets.find((b) => b.key === spec.key) ?? {
               key: spec.key,
@@ -947,7 +675,7 @@ export function LoopKineticStage({
             const expandable = !isEmpty && bucket.preview.length > 0;
             const expanded = Boolean(openBuckets[spec.key]);
             const focused = linkedBucketKeys.has(spec.key);
-            const fillPct = isEmpty ? 0 : Math.max(4, Math.round((bucket.tokens / bucketSum) * 100));
+            const sharePct = isEmpty ? 0 : Math.max(1, Math.round((bucket.tokens / bucketSum) * 100));
             const showLoopTag =
               spec.key === 'files_and_tools' &&
               (activeBeat === 3 || (activeBeat === null && Boolean(pendingConfirm))) &&
@@ -959,6 +687,7 @@ export function LoopKineticStage({
                   type="button"
                   data-testid={`ctx-bucket-${spec.key}`}
                   data-focused={focused ? 'true' : 'false'}
+                  data-empty={isEmpty ? 'true' : 'false'}
                   data-expandable={expandable ? 'true' : 'false'}
                   data-expanded={expanded ? 'true' : 'false'}
                   aria-expanded={expandable ? expanded : undefined}
@@ -969,26 +698,14 @@ export function LoopKineticStage({
                   }}
                   className="sv-ledger-row"
                 >
-                  <span
-                    className="sv-mono text-[10.5px]"
-                    style={{ color: focused ? 'var(--sv-amber-ink)' : 'var(--sv-ink-subtle)' }}
-                  >
-                    {spec.num}
-                  </span>
-
-                  <span
-                    className="inline-flex items-center gap-1 min-w-0 truncate"
-                    style={{
-                      color: isEmpty ? 'var(--sv-ink-subtle)' : 'var(--sv-ink)',
-                      fontWeight: focused || expanded ? 600 : 400,
-                    }}
-                  >
+                  <span className="sv-num">{spec.num}</span>
+                  <span className="inline-flex items-center gap-1 min-w-0">
                     <span className="truncate">
                       {spec.shortLabel}
                       {showLoopTag ? ' ← 回流' : ''}
                     </span>
                     {bucket.detailCount !== undefined && bucket.detailCount > 0 && (
-                      <span className="sv-mono text-[10.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+                      <span className="sv-num" style={{ fontWeight: 400 }}>
                         ({bucket.detailCount})
                       </span>
                     )}
@@ -998,48 +715,16 @@ export function LoopKineticStage({
                       </span>
                     )}
                   </span>
-
-                  <span className="flex items-center" aria-hidden="true">
-                    <span
-                      className="block w-full h-[3px] rounded-[1px] overflow-hidden"
-                      style={{ backgroundColor: 'var(--sv-border)' }}
-                    >
-                      <span
-                        className="block h-full"
-                        style={{
-                          width: `${fillPct}%`,
-                          backgroundColor: focused || expanded ? 'var(--sv-amber)' : 'var(--sv-ink)',
-                        }}
-                      />
-                    </span>
+                  <span className="sv-num" style={{ fontWeight: 400 }}>
+                    {isEmpty ? '' : `${sharePct}%`}
                   </span>
-
-                  <span
-                    className="sv-mono sv-tabular text-right text-[11.5px]"
-                    style={{
-                      color:
-                        focused || expanded
-                          ? 'var(--sv-amber-ink)'
-                          : isEmpty
-                            ? 'var(--sv-ink-subtle)'
-                            : 'var(--sv-ink-muted)',
-                      fontWeight: focused || expanded ? 600 : 400,
-                    }}
-                  >
-                    {isEmpty ? '0' : formatTokensCompact(bucket.tokens)}
-                  </span>
+                  <span className="sv-num sv-ledger-tokens">{isEmpty ? '0' : formatTokensCompact(bucket.tokens)}</span>
                 </button>
 
-                {/* Hairline Drill-Down (Zero Nested Cards!) */}
                 {expanded && expandable && (
-                  <ul
-                    data-testid={`ctx-bucket-detail-${spec.key}`}
-                    className="m-0 list-none sv-ledger-drill space-y-1 sv-mono"
-                  >
+                  <ul data-testid={`ctx-bucket-detail-${spec.key}`} className="sv-ledger-drill m-0 list-none">
                     {bucket.preview.map((line, i) => (
-                      <li key={i} className="leading-snug break-words">
-                        {line}
-                      </li>
+                      <li key={i}>{line}</li>
                     ))}
                   </ul>
                 )}
@@ -1048,17 +733,10 @@ export function LoopKineticStage({
           })}
         </div>
 
-        {/* Inline Minimal Turn Delta Line */}
         {context.turnDeltas.length > 0 && (
-          <div className="flex items-center justify-between gap-2 pt-0.5 text-[11.5px] sv-mono">
+          <div className="flex items-center justify-between gap-2 pt-2.5 text-xs">
             <span style={{ color: 'var(--sv-ink-subtle)' }}>本轮</span>
-            <span
-              className="sv-tabular shrink-0"
-              style={{
-                color: model.netDelta < 0 ? 'var(--sv-ok)' : 'var(--sv-amber-ink)',
-                fontWeight: 600,
-              }}
-            >
+            <span className="sv-num" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
               {formatTokenDelta(model.netDelta)}
             </span>
           </div>

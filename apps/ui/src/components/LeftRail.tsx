@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Check,
   ChevronDown,
   FolderOpen,
   Moon,
@@ -8,7 +7,7 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
-  Settings,
+  SlidersHorizontal,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -92,7 +91,7 @@ export function LeftRail({
   const activeTrustOption =
     TRUST_MODE_OPTIONS.find((opt) => opt.value === activeTrustMode) ?? TRUST_MODE_OPTIONS[0];
   const themeToggleLabel =
-    resolvedTheme === 'dark' ? '切换至晨纸前卫白主题' : '切换至碳黑星夜主题';
+    resolvedTheme === 'dark' ? '切换至晨纸主题' : '切换至星夜主题';
 
   useEffect(() => {
     const el = trustPopoverRef.current;
@@ -127,18 +126,10 @@ export function LeftRail({
       <nav
         aria-label="会话侧栏（折叠）"
         className="flex flex-col items-center justify-between pb-2.5 px-1.5 border-r"
-        style={{
-          backgroundColor: 'var(--sv-surface)',
-          borderColor: 'var(--sv-border)',
-          paddingTop: macOverlay ? '38px' : '12px',
-        }}
+        style={{ borderColor: 'var(--sv-border)', paddingTop: macOverlay ? '38px' : '10px' }}
       >
         {macOverlay && (
-          <div
-            data-tauri-drag-region
-            className="fixed top-0 left-0 w-[78px] h-[36px]"
-            aria-hidden="true"
-          />
+          <div data-tauri-drag-region className="fixed top-0 left-0 w-[78px] h-[36px]" aria-hidden="true" />
         )}
         <div className="flex flex-col items-center gap-2">
           <button
@@ -152,31 +143,35 @@ export function LeftRail({
           </button>
           <button
             type="button"
-            className="sv-btn sv-btn-ghost sv-btn-icon"
+            className="sv-btn sv-btn-line sv-btn-icon"
             aria-label="新对话"
             title="新对话"
             onClick={() => onCreateSession(false)}
           >
-            <Plus size={15} aria-hidden="true" />
+            <Plus size={14} aria-hidden="true" />
           </button>
-          <div className="mt-2 flex flex-col items-center gap-1.5">
-            {sessions.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-label={s.title}
-                title={s.title}
-                onClick={() => onSelectSession(s.id)}
-                className="w-8 h-8 rounded-[3px] flex items-center justify-center border cursor-pointer sv-mono text-xs"
-                style={{
-                  backgroundColor: s.id === activeSessionId ? 'var(--sv-card)' : 'transparent',
-                  borderColor: s.id === activeSessionId ? 'var(--sv-amber)' : 'transparent',
-                  color: s.id === activeSessionId ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
-                }}
-              >
-                {s.title.slice(0, 1)}
-              </button>
-            ))}
+          <div className="mt-2 flex flex-col items-center gap-1">
+            {sessions.map((s) => {
+              const isActive = s.id === activeSessionId;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={s.title}
+                  title={s.title}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectSession(s.id)}
+                  className="sv-btn sv-btn-ghost sv-btn-icon-md text-xs"
+                  style={{
+                    color: isActive ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
+                    fontWeight: isActive ? 600 : 400,
+                    backgroundColor: isActive ? 'var(--sv-surface)' : undefined,
+                  }}
+                >
+                  {s.title.slice(0, 1)}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -199,7 +194,7 @@ export function LeftRail({
             title="设置 (⌘,)"
             onClick={onOpenSettings}
           >
-            <Settings size={14} aria-hidden="true" />
+            <SlidersHorizontal size={14} aria-hidden="true" />
           </button>
         </div>
       </nav>
@@ -209,11 +204,8 @@ export function LeftRail({
   return (
     <nav
       aria-label="会话侧栏"
-      className="flex flex-col min-h-0 border-r"
-      style={{
-        backgroundColor: 'var(--sv-surface)',
-        borderColor: 'var(--sv-border)',
-      }}
+      className="flex flex-col min-h-0 px-4 pb-3.5 border-r"
+      style={{ borderColor: 'var(--sv-border)' }}
     >
       {/* macOS Overlay titleBarStyle traffic-light clearance (x=12..72px, y=12..28px) */}
       {macOverlay && (
@@ -225,23 +217,17 @@ export function LeftRail({
         />
       )}
 
-      {/* Swiss Editorial Wordmark */}
-      <div
-        data-tauri-drag-region
-        className="h-12 shrink-0 px-3.5 flex items-center justify-between"
-      >
+      <div data-tauri-drag-region className="h-12 shrink-0 flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0">
-          <StarVesselMark size={18} className="shrink-0" />
-          <span
-            className="text-[13px] leading-none tracking-[0.04em] truncate"
-            style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-          >
+          <StarVesselMark size={19} className="shrink-0" />
+          <span className="text-[15px] leading-none truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
             星舟
           </span>
         </div>
         <button
           type="button"
           className="sv-btn sv-btn-ghost sv-btn-icon"
+          style={{ color: 'var(--sv-ink-subtle)' }}
           aria-label="收起侧栏"
           title="收起侧栏"
           onClick={onToggleCollapse}
@@ -250,182 +236,147 @@ export function LeftRail({
         </button>
       </div>
 
-      {/* Primary Action Row (flat 3px buttons) & Minimal Underline Search */}
-      <div className="px-3 pb-3 space-y-2.5 shrink-0">
-        <div className="grid grid-cols-[minmax(0,1fr)_32px] gap-1.5">
-          <button
-            type="button"
-            data-testid="new-chat-session"
-            className="sv-btn h-8 text-xs justify-center"
-            style={{ fontWeight: 600 }}
-            onClick={() => onCreateSession(false)}
-          >
-            <Plus size={13} aria-hidden="true" />
-            新对话
-          </button>
-          <button
-            type="button"
-            data-testid="new-workspace-session"
-            className="sv-btn sv-btn-icon-md"
-            style={{ backgroundColor: 'transparent' }}
-            aria-label="打开本地项目目录"
-            title="打开本地项目目录"
-            onClick={() => onCreateSession(true)}
-          >
-            <FolderOpen size={14} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div
-          className="relative flex items-center border-b"
-          style={{ borderColor: 'var(--sv-border-strong)' }}
+      <div className="pt-2 pb-3.5 shrink-0 grid grid-cols-[minmax(0,1fr)_32px] gap-2">
+        <button
+          type="button"
+          data-testid="new-chat-session"
+          className="sv-btn sv-btn-line h-8 justify-start gap-2"
+          onClick={() => onCreateSession(false)}
         >
-          <label htmlFor="sv-session-search" className="sv-sr-only">
-            搜索会话
-          </label>
-          <Search
-            size={12}
-            aria-hidden="true"
-            className="shrink-0 ml-1 pointer-events-none"
-            style={{ color: 'var(--sv-ink-subtle)' }}
-          />
-          <input
-            id="sv-session-search"
-            data-testid="session-search-input"
-            type="search"
-            value={query}
-            onChange={(e) => void handleQueryChange(e.target.value)}
-            placeholder="搜索…"
-            className="w-full h-[30px] pl-2 pr-1.5 bg-transparent border-0 text-xs outline-none"
-            style={{ color: 'var(--sv-ink)' }}
-          />
-        </div>
+          <Plus size={13} aria-hidden="true" />
+          新对话
+        </button>
+        <button
+          type="button"
+          data-testid="new-workspace-session"
+          className="sv-btn sv-btn-icon-md"
+          style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-muted)' }}
+          aria-label="打开本地项目目录"
+          title="打开本地项目目录"
+          onClick={() => onCreateSession(true)}
+        >
+          <FolderOpen size={14} aria-hidden="true" />
+        </button>
       </div>
 
-      {/* Session List or Search Hits */}
-      <div className="sv-scroll flex-1 min-h-0 px-2.5 pb-2">
+      <div className="sv-field-line shrink-0 flex items-center gap-2">
+        <label htmlFor="sv-session-search" className="sv-sr-only">
+          搜索会话
+        </label>
+        <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--sv-ink-subtle)' }} />
+        <input
+          id="sv-session-search"
+          data-testid="session-search-input"
+          type="search"
+          value={query}
+          onChange={(e) => void handleQueryChange(e.target.value)}
+          placeholder="搜索会话"
+          className="sv-bare-input w-full h-8 text-[13px]"
+          style={{ color: 'var(--sv-ink)' }}
+        />
+      </div>
+
+      <div className="sv-label shrink-0 pt-[22px] pb-2">
+        {hits ? `命中 ${hits.length} 条可见文本` : `会话 · ${sessions.length}`}
+      </div>
+
+      {/* Session list or search hits */}
+      <div className="sv-scroll flex-1 min-h-0 -mr-4 pr-4" style={{ scrollbarGutter: 'auto' }}>
         {hits ? (
-          <div className="space-y-1">
-            <div className="px-1.5 py-1 text-[11px] sv-tabular" style={{ color: 'var(--sv-ink-subtle)' }}>
-              命中 {hits.length} 条可见文本
-            </div>
+          <ul className="sv-session-list m-0 p-0 list-none">
             {hits.map((hit) => (
-              <button
-                key={`${hit.sessionId}-${hit.entryId}`}
-                type="button"
-                onClick={() => {
-                  onSelectSession(hit.sessionId);
-                  setQuery('');
-                  setHits(null);
-                }}
-                className="w-full text-left px-2.5 py-2 rounded-[3px] border cursor-pointer space-y-0.5"
-                style={{
-                  backgroundColor: 'var(--sv-card)',
-                  borderColor: 'var(--sv-border)',
-                }}
-              >
-                <div className="text-xs truncate" style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>
-                  {hit.sessionTitle}
-                </div>
-                <div className="text-[11px] line-clamp-2" style={{ color: 'var(--sv-ink-muted)' }}>
-                  {hit.snippet}
-                </div>
-              </button>
+              <li key={`${hit.sessionId}-${hit.entryId}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectSession(hit.sessionId);
+                    setQuery('');
+                    setHits(null);
+                  }}
+                  className="sv-session-row w-full text-left py-2.5 bg-transparent border-x-0 border-b-0 cursor-pointer"
+                >
+                  <span aria-hidden="true" />
+                  <span className="min-w-0 flex flex-col gap-px">
+                    <span className="text-[13px] truncate" style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>
+                      {hit.sessionTitle}
+                    </span>
+                    <span className="text-[11.5px] line-clamp-2" style={{ color: 'var(--sv-ink-muted)' }}>
+                      {hit.snippet}
+                    </span>
+                  </span>
+                </button>
+              </li>
             ))}
+          </ul>
+        ) : sessions.length === 0 ? (
+          <div
+            className="py-2.5 text-[12.5px] border-t"
+            style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
+          >
+            还没有会话
           </div>
         ) : (
-          <ul className="m-0 p-0 list-none space-y-0.5">
-              {sessions.map((s) => {
-                const isActive = s.id === activeSessionId;
-                const isConfirmingDelete = confirmDeleteId === s.id;
-                const dirName = s.workspace
-                  ? s.workspace.split(/[\\/]/).filter(Boolean).pop() ?? s.workspace
-                  : null;
-                const timeStr = formatSessionTime(s.updatedAt);
+          <ul className="sv-session-list m-0 p-0 list-none">
+            {sessions.map((s) => {
+              const isActive = s.id === activeSessionId;
+              const isConfirmingDelete = confirmDeleteId === s.id;
+              const dirName = s.workspace
+                ? s.workspace.split(/[\\/]/).filter(Boolean).pop() ?? s.workspace
+                : null;
+              const timeStr = formatSessionTime(s.updatedAt);
 
-                return (
-                  <li key={s.id} className="group relative">
-                    {isConfirmingDelete ? (
-                      <div
-                        className="px-2.5 py-2 rounded-[3px] border space-y-1.5"
-                        style={{
-                          backgroundColor: 'var(--sv-danger-wash)',
-                          borderColor: 'var(--sv-danger)',
-                        }}
-                      >
-                        <div className="text-[11px] truncate" style={{ color: 'var(--sv-danger)', fontWeight: 600 }}>
-                          删除「{s.title}」？
-                        </div>
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            className="sv-btn text-[11px]"
-                            onClick={() => setConfirmDeleteId(null)}
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`confirm-delete-${s.id}`}
-                            className="sv-btn text-[11px]"
-                            style={{
-                              backgroundColor: 'var(--sv-danger)',
-                              borderColor: 'var(--sv-danger)',
-                              color: '#FFFFFF',
-                              fontWeight: 600,
-                            }}
-                            onClick={() => {
-                              onDeleteSession(s.id);
-                              setConfirmDeleteId(null);
-                            }}
-                          >
-                            确认删除
-                          </button>
-                        </div>
+              return (
+                <li key={s.id} className="group relative">
+                  {isConfirmingDelete ? (
+                    <div
+                      className="sv-session-confirm py-2.5 border-t flex flex-col gap-2"
+                      style={{ borderColor: 'var(--sv-border)' }}
+                    >
+                      <div className="text-[12.5px] truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                        删除「{s.title}」？
                       </div>
-                    ) : (
-                      <div
-                        data-active={isActive ? 'true' : 'false'}
-                        className="sv-session-row flex items-stretch"
-                      >
+                      <div className="flex items-center justify-end gap-2">
+                        <button type="button" className="sv-btn sv-btn-ghost text-xs" onClick={() => setConfirmDeleteId(null)}>
+                          取消
+                        </button>
                         <button
                           type="button"
-                          onClick={() => onSelectSession(s.id)}
-                          className="flex-1 min-w-0 text-left px-2.5 py-2 bg-transparent border-0 cursor-pointer"
-                          aria-current={isActive ? 'page' : undefined}
+                          data-testid={`confirm-delete-${s.id}`}
+                          className="sv-btn sv-btn-line text-xs"
+                          onClick={() => {
+                            onDeleteSession(s.id);
+                            setConfirmDeleteId(null);
+                          }}
                         >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span
-                              className="text-[12.5px] truncate leading-snug"
-                              style={{
-                                color: isActive ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
-                                fontWeight: isActive ? 600 : 400,
-                              }}
-                            >
-                              {s.title}
-                            </span>
-                            {s.needsAttention && (
-                              <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: 'var(--sv-amber)' }}
-                                title="有待确认操作"
-                              />
-                            )}
-                          </div>
-                          <div
-                            className="mt-0.5 flex items-center gap-1.5 text-[11px] sv-mono truncate"
-                            style={{ color: 'var(--sv-ink-subtle)' }}
-                          >
-                            <span className="truncate">{dirName ?? '纯对话'}</span>
-                            {timeStr && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="sv-tabular shrink-0">{timeStr}</span>
-                              </>
-                            )}
-                          </div>
+                          确认删除
                         </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div data-active={isActive ? 'true' : 'false'} className="sv-session-row">
+                      <span className="sv-mark" data-kind="ink" style={{ visibility: isActive ? 'visible' : 'hidden' }} aria-hidden="true" />
+                      <button
+                        type="button"
+                        onClick={() => onSelectSession(s.id)}
+                        className="min-w-0 text-left py-2.5 bg-transparent border-0 cursor-pointer flex flex-col gap-px"
+                        aria-current={isActive ? 'page' : undefined}
+                      >
+                        <span
+                          className="text-[14px] truncate leading-snug"
+                          style={{
+                            color: isActive ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
+                            fontWeight: isActive ? 600 : 400,
+                          }}
+                        >
+                          {s.title}
+                        </span>
+                        <span className="sv-mono sv-tabular text-[11.5px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
+                          {dirName ?? '纯对话'}
+                          {timeStr ? ` · ${timeStr}` : ''}
+                        </span>
+                      </button>
 
+                      <span className="flex items-center gap-1">
                         {sessions.length > 1 && (
                           <button
                             type="button"
@@ -433,96 +384,78 @@ export function LeftRail({
                             aria-label={`删除会话 ${s.title}`}
                             title="删除此会话"
                             onClick={() => setConfirmDeleteId(s.id)}
-                            className="px-1.5 bg-transparent border-0 cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                            className="p-1 bg-transparent border-0 cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                             style={{ color: 'var(--sv-ink-subtle)' }}
                           >
                             <Trash2 size={12} aria-hidden="true" />
                           </button>
                         )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                        {s.needsAttention && (
+                          <span className="sv-mark" data-kind="wait" role="img" aria-label="有待确认操作" title="有待确认操作" />
+                        )}
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
 
-      {/* Ultra-Lean 44px Hairline Footer: Trust Pill (native popover="auto") + Theme Toggle + Settings */}
-      <div
-        className="h-11 shrink-0 px-3 border-t flex items-center justify-between gap-2"
-        style={{ borderColor: 'var(--sv-border)' }}
-      >
-        <button
-          type="button"
-          data-testid="trust-popover-trigger"
-          popoverTarget="sv-trust-popover"
-          aria-expanded={trustPopoverOpen}
-          className="sv-trust-trigger sv-btn h-7 px-2 text-[11.5px] min-w-0"
-          style={{ fontWeight: 600 }}
-          title="切换信任边界与权限模式"
-        >
-          <span
-            className="w-1.5 h-1.5 rounded-full shrink-0"
-            style={{ backgroundColor: 'var(--sv-amber)' }}
-            aria-hidden="true"
-          />
-          <span className="truncate">{activeTrustOption.shortLabel}</span>
-          <ChevronDown size={11} aria-hidden="true" style={{ color: 'var(--sv-ink-subtle)' }} />
-        </button>
-
-        {/* Native popover="auto" (NO role="menu" per modern-web-guidance/viewport-aware-dropdowns) */}
-        <div
-          ref={trustPopoverRef}
-          id="sv-trust-popover"
-          popover="auto"
-          data-testid="trust-popover"
-          className="sv-popover space-y-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              信任边界
+      {/* Footer: honest boundary note, trust mode (native popover="auto"), theme, settings */}
+      <div className="shrink-0 pt-3 flex flex-col gap-2.5">
+        <p className="m-0 text-[11.5px] leading-[1.55]" style={{ color: 'var(--sv-ink-subtle)' }}>
+          文件工具限工作区；exec 以当前用户权限运行，无系统沙箱。
+        </p>
+        <div className="pt-2.5 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--sv-border)' }}>
+          <button
+            type="button"
+            data-testid="trust-popover-trigger"
+            popoverTarget="sv-trust-popover"
+            aria-expanded={trustPopoverOpen}
+            className="sv-trust-trigger sv-link inline-flex items-center gap-1.5 h-7 min-w-0 text-[13px]"
+            title="切换信任边界与权限模式"
+          >
+            <span style={{ color: 'var(--sv-ink-subtle)' }}>信任</span>
+            <span className="truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+              {activeTrustOption.shortLabel}
             </span>
-            {activeWorkspace && (
-              <div
-                role="group"
-                aria-label="信任模式作用域"
-                className="inline-flex rounded-[2px] border overflow-hidden text-[10.5px]"
-                style={{ borderColor: 'var(--sv-border-strong)', backgroundColor: 'var(--sv-surface)' }}
-              >
-                {(
-                  [
-                    { value: 'workspace', label: '本目录' },
-                    { value: 'session', label: '本会话' },
-                  ] as const
-                ).map((opt) => {
-                  const active = effectiveScope === opt.value;
-                  return (
+            <ChevronDown size={12} aria-hidden="true" style={{ color: 'var(--sv-ink)' }} />
+          </button>
+
+          {/* Native popover="auto" (NO role="menu" per modern-web-guidance/viewport-aware-dropdowns) */}
+          <div ref={trustPopoverRef} id="sv-trust-popover" popover="auto" data-testid="trust-popover" className="sv-popover">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="text-[14px]" style={{ fontWeight: 600 }}>
+                信任边界
+              </span>
+              {activeWorkspace && (
+                <div role="group" aria-label="信任模式作用域" className="sv-seg">
+                  {(
+                    [
+                      { value: 'workspace', label: '本目录' },
+                      { value: 'session', label: '本会话' },
+                    ] as const
+                  ).map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       data-testid={`trust-scope-${opt.value}`}
-                      aria-pressed={active}
+                      aria-pressed={effectiveScope === opt.value}
                       onClick={() => {
                         onChangeTrustScope(opt.value);
                         onChangeTrustMode(activeTrustMode, opt.value);
                       }}
-                      className="px-2 py-0.5 border-0 cursor-pointer"
-                      style={{
-                        backgroundColor: active ? 'var(--sv-card)' : 'transparent',
-                        color: active ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)',
-                        fontWeight: active ? 600 : 400,
-                      }}
+                      className="sv-seg-btn"
                     >
                       {opt.label}
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
-          <div className="space-y-1">
             {TRUST_MODE_OPTIONS.map((opt) => {
               const selected = opt.value === activeTrustMode;
               return (
@@ -535,62 +468,55 @@ export function LeftRail({
                     onChangeTrustMode(opt.value, effectiveScope);
                     trustPopoverRef.current?.hidePopover?.();
                   }}
-                  className="w-full text-left px-2.5 py-2 rounded-[3px] border cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor: selected ? 'var(--sv-amber-wash)' : 'var(--sv-bg)',
-                    borderColor: selected ? 'var(--sv-amber-border)' : 'var(--sv-border)',
-                  }}
+                  className="sv-option border-t"
+                  style={{ borderColor: 'var(--sv-border)', paddingBlock: 10, alignItems: 'start' }}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span
-                      style={{
-                        color: selected ? 'var(--sv-amber-ink)' : 'var(--sv-ink)',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {opt.label}
+                  <span
+                    className="sv-mark mt-[7px]"
+                    data-kind="ink"
+                    style={{ visibility: selected ? 'visible' : 'hidden' }}
+                    aria-hidden="true"
+                  />
+                  <span className="flex flex-col">
+                    <span style={{ color: selected ? 'var(--sv-ink)' : 'var(--sv-ink-muted)' }}>{opt.label}</span>
+                    <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}>
+                      {opt.desc}
                     </span>
-                    {selected && (
-                      <Check size={12} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
-                    )}
-                  </div>
-                  <div className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--sv-ink-muted)' }}>
-                    {opt.desc}
-                  </div>
+                  </span>
                 </button>
               );
             })}
+
+            <p
+              className="m-0 px-4 pt-2.5 pb-3 border-t text-[11.5px] leading-[1.6]"
+              style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
+            >
+              文件工具限工作区；exec 以当前用户权限运行，无系统沙箱。
+            </p>
           </div>
 
-          <p
-            className="m-0 pt-2 border-t text-[11px] leading-[1.45]"
-            style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
-          >
-            文件工具限工作区；exec 以当前用户权限运行，无系统沙箱。
-          </p>
-        </div>
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            data-testid="theme-cycle-btn"
-            className="sv-btn sv-btn-ghost sv-btn-icon"
-            aria-label={themeToggleLabel}
-            title={themeToggleLabel}
-            onClick={onToggleTheme}
-          >
-            {renderThemeIcon()}
-          </button>
-          <button
-            type="button"
-            data-testid="open-settings-btn"
-            className="sv-btn sv-btn-ghost sv-btn-icon"
-            aria-label="打开设置 (⌘,)"
-            title="设置 (⌘,)"
-            onClick={onOpenSettings}
-          >
-            <Settings size={14} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              data-testid="theme-cycle-btn"
+              className="sv-btn sv-btn-ghost sv-btn-icon"
+              aria-label={themeToggleLabel}
+              title={themeToggleLabel}
+              onClick={onToggleTheme}
+            >
+              {renderThemeIcon()}
+            </button>
+            <button
+              type="button"
+              data-testid="open-settings-btn"
+              className="sv-btn sv-btn-ghost sv-btn-icon"
+              aria-label="打开设置 (⌘,)"
+              title="设置 (⌘,)"
+              onClick={onOpenSettings}
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </nav>

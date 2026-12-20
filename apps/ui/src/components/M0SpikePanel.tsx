@@ -61,13 +61,10 @@ export function M0SpikePanel({
     <section
       data-testid="m0-spike-panel"
       aria-label="M0-1 技术门禁验证台"
-      className="shrink-0 border-b px-6 py-3 max-h-[42vh] sv-scroll"
-      style={{
-        backgroundColor: 'var(--sv-surface)',
-        borderColor: 'var(--sv-border)',
-      }}
+      className="shrink-0 border-b px-8 py-3 max-h-[42vh] sv-scroll"
+      style={{ borderColor: 'var(--sv-border)' }}
     >
-      <div className="max-w-[780px] mx-auto space-y-3">
+      <div className="max-w-[800px] mx-auto space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-xs" style={{ fontWeight: 600, color: 'var(--sv-ink)' }}>
@@ -77,27 +74,23 @@ export function M0SpikePanel({
               CoreClient ({client.mode}) · 零 @tauri-apps 泄漏
             </span>
           </div>
-          <button type="button" className="sv-btn sv-btn-ghost" aria-label="收起 M0-1 验证台" onClick={onClose}>
+          <button type="button" className="sv-btn sv-btn-ghost sv-btn-icon" aria-label="收起 M0-1 验证台" onClick={onClose}>
             <X size={14} aria-hidden="true" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {/* Card 1: 200 tok/s Streaming Markdown + FPS Meter */}
-          <div className="sv-card p-3 space-y-2">
+          <div className="sv-block p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs" style={{ fontWeight: 600 }}>
-                <Activity size={13} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                <Activity size={13} aria-hidden="true" style={{ color: 'var(--sv-ink-muted)' }} />
                 200 tok/s 流式 Markdown 帧率
               </span>
               <span
                 data-testid="fps-readout"
-                className="sv-mono sv-tabular text-xs px-1.5 py-0.5 rounded-[4px]"
-                style={{
-                  backgroundColor: fpsStats.fps >= 55 ? 'var(--sv-ok-wash)' : 'var(--sv-amber-wash)',
-                  color: fpsStats.fps >= 55 ? 'var(--sv-ok)' : 'var(--sv-amber-ink)',
-                  fontWeight: 600,
-                }}
+                className="sv-num text-xs"
+                style={{ color: fpsStats.fps >= 55 ? 'var(--sv-ink)' : 'var(--sv-amber-ink)', fontWeight: 600 }}
               >
                 {fpsStats.paused ? '后台暂停' : `${fpsStats.fps} FPS · p95 ${fpsStats.p95FrameMs}ms`}
               </span>
@@ -107,7 +100,7 @@ export function M0SpikePanel({
             </p>
             <div className="flex items-center gap-2">
               {isStreamingStress ? (
-                <button type="button" className="sv-btn text-xs" onClick={onStopStress}>
+                <button type="button" className="sv-btn sv-btn-line text-xs" onClick={onStopStress}>
                   <Square size={12} aria-hidden="true" />
                   停止压测
                 </button>
@@ -115,7 +108,7 @@ export function M0SpikePanel({
                 <button
                   type="button"
                   data-testid="start-stress-btn"
-                  className="sv-btn sv-btn-amber text-xs"
+                  className="sv-btn sv-btn-ink text-xs"
                   onClick={onStartStress}
                 >
                   <Play size={12} aria-hidden="true" />
@@ -126,19 +119,16 @@ export function M0SpikePanel({
           </div>
 
           {/* Card 2: CJK IME & 40px Downgrade Bar Telemetry */}
-          <div className="sv-card p-3 space-y-2">
+          <div className="sv-block p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs" style={{ fontWeight: 600 }}>
-                <Keyboard size={13} aria-hidden="true" style={{ color: 'var(--sv-amber-ink)' }} />
+                <Keyboard size={13} aria-hidden="true" style={{ color: 'var(--sv-ink-muted)' }} />
                 CJK IME 50ms 防抖 &amp; 40px 降级条
               </span>
               <span
                 data-testid="spike-ime-state"
-                className="sv-mono text-[11px] px-1.5 py-0.5 rounded-[4px]"
-                style={{
-                  backgroundColor: isComposing ? 'var(--sv-amber-wash)' : 'var(--sv-surface)',
-                  color: isComposing ? 'var(--sv-amber-ink)' : 'var(--sv-ink-muted)',
-                }}
+                className="sv-mono text-[11px]"
+                style={{ color: isComposing ? 'var(--sv-amber-ink)' : 'var(--sv-ink-muted)' }}
               >
                 {isComposing ? 'isComposing = true' : 'isComposing = false'}
               </span>
@@ -147,13 +137,13 @@ export function M0SpikePanel({
               <button
                 type="button"
                 data-testid="sim-ime-toggle"
-                className="sv-btn text-xs"
+                className="sv-btn sv-btn-line text-xs"
                 onClick={onToggleSimComposing}
               >
                 {isComposing ? '结束模拟组字' : '模拟中文组字态'}
               </button>
-              <button type="button" className="sv-btn text-xs" onClick={onTriggerHighImpactConfirm}>
-                触发配置写保护确认卡
+              <button type="button" className="sv-btn sv-btn-line text-xs" onClick={onTriggerHighImpactConfirm}>
+                触发配置写保护确认
               </button>
             </div>
             <div className="sv-mono text-[11px] max-h-14 overflow-y-auto space-y-0.5" style={{ color: 'var(--sv-ink-subtle)' }}>
@@ -170,10 +160,10 @@ export function M0SpikePanel({
           </div>
 
           {/* Card 3: Strict CSP Remote Image & sv-asset:// Scope */}
-          <div className="sv-card p-3 space-y-1.5 md:col-span-2">
+          <div className="sv-block p-3 space-y-1.5 md:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs" style={{ fontWeight: 600 }}>
-                <ShieldCheck size={13} aria-hidden="true" style={{ color: 'var(--sv-ok)' }} />
+                <ShieldCheck size={13} aria-hidden="true" style={{ color: 'var(--sv-ink-muted)' }} />
                 WebView CSP 远程图片拦截 · 零原始 HTML · sv-asset:// 域隔离
               </span>
               <span className="inline-flex items-center gap-1.5 sv-mono text-[11px] flex-wrap" style={{ color: 'var(--sv-ink-subtle)' }}>
@@ -184,8 +174,8 @@ export function M0SpikePanel({
                 </span>
                 <button
                   type="button"
-                  className="underline bg-transparent border-0 p-0 cursor-pointer text-inherit whitespace-nowrap shrink-0"
-                  style={{ color: 'var(--sv-amber-ink)' }}
+                  className="sv-link underline underline-offset-2 whitespace-nowrap shrink-0"
+                  data-strong="true"
                   onClick={() => void handleSaveDemoKey()}
                 >
                   测试写入
