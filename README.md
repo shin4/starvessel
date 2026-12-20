@@ -1,176 +1,226 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" width="96" alt="StarVessel">
+</picture>
+
 # StarVessel
 
-**最容易理解的 Agent Harness。**  
-把黑盒拆成一扇明窗：每一轮上下文装了什么、缓存省了多少、工具与规则如何运转，摊开给你看明白。
+### AI 和 Harness 是这么干活的。
 
-[![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml)
+**最容易理解的 Agent Harness。**<br>
+每一轮上下文装了什么、缓存省了多少、工具与规则如何接力，打开明窗一眼看清。<br>
+平时安静干活，想看的时候摊开给你看明白——纯本地、零黑盒、一下午能读完内核。
 
-- **100% 本地优先 · BYOK**：会话、规则、备份全以人类可读的明文存在本机 `~/.starvessel/`，不绑账号、无云端托管。
-- **双端原生桌面**：macOS 14+ (`arm64`) 与 Windows 11 (`x64`)；5-Crate Rust 核心 + Tauri v2 薄壳 + React 19 极简「明窗书桌」界面。
-- **一下午能读完的心脏**：纯同步 Sans-I/O 内核 `sv-core` 锁定在 **2,200 行以内**，零异步/网络/系统依赖，行为 100% 确定性可测。
+[![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
+![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
 
----
+**[快速开始](#快速开始)** &nbsp;·&nbsp; **[整体结构](#整体结构)** &nbsp;·&nbsp; **[功能](#功能)** &nbsp;·&nbsp; **[安全与隐私](#安全与隐私)** &nbsp;·&nbsp; **[总蓝图](docs/blueprint.md)** &nbsp;·&nbsp; **[交互式架构图](docs/architecture.html)**
 
-## 为什么做 StarVessel？
+<br>
 
-现在的 Agent Harness 很多，但大多走向了三个极端：
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
+  <img src="docs/assets/desk-light.png" width="900" alt="StarVessel 明窗书桌主界面：安静的三栏编辑流与右侧 348px 闭环和上下文透视">
+</picture>
 
-| 常见路线 | 顺的时候 | 一旦跑偏 |
-| :--- | :--- | :--- |
-| **卷“最强黑盒”** | 全自动很省心 | 猛烧 Token、改歪代码时，不知道哪一步歪了 |
-| **卷“大而全平台”** | 插件、配置应有尽有 | 层层抽象又重又脆，查不清到底谁动了什么 |
-| **卷“极致极简”** | 代码很少很酷 | 能帮你看懂过程、顺手纠偏、兜住底线的抓手也被砍掉了 |
+</div>
 
-**StarVessel 不走这三条路。我们的定位只有一个：成为最容易理解的 Agent Harness。**
+<br>
 
-我们用两条标准检验每一个设计：
+## StarVessel 适合你吗？
 
-1. **让你看懂 Agent 在 Harness 里的真实流向**  
-   模型这一轮到底看见了哪些字节？KV Cache 命中了吗？为什么调这个工具？哪条规则拦了一下或自动跑了检查？改了哪些文件、哪些能撤回？不用猜，打开明窗一眼看清。
-2. **陪你和 Harness、和 AI 一起成长**  
-   第一天安静顺手干活，零配置负担；一周后自然看懂上下文、缓存与循环的脾气；一个月后把平时随口纠正 AI 的话一键存成几行 `.toml` 明文规则，把工作台调成自己顺手的样子。
+多数 Agent 工具把上下文、缓存和工具循环藏在黑盒里。顺的时候确实省心，可一旦跑偏、猛烧 Token 或改坏代码，你根本不知道哪一步歪了。另一头，纯极简工具又把帮你看清过程、顺手纠偏和兜住底线的抓手一并砍掉了。
 
----
+StarVessel 把整套运转搬到明面上：
 
-## 30 秒看懂 StarVessel 怎么跑
+- **看清每一轮到底发生了什么**：上下文装了哪 4 块、KV Cache 复用了多少、模型为什么调这个工具、哪条规则拦了手或自动跑了检查，按 `⌘.` 打开明窗一眼明白。
+- **跑着跑着随时接管方向**：按 `Enter` 在当前步骤结束后立刻插话纠偏，按 `⌘Enter` 排队安排下一步；中文输入法组字期间确认卡自动降级为 40px 轻条，绝不抢焦吞字。
+- **越用越顺手，把习惯写成几行明文**：随口一句纠偏一键存成 `~/.starvessel/rules/*.toml`（提醒模型或自动跑静态 `cargo check`），删文件就彻底卸载，没有黑盒插件税。
+- **数据全在自己硬盘上**：所有会话都是纯文本 `.jsonl` 因果树，自带 API Key 存系统钥匙串，也能通过 ACP / Codex 请本机已有的外部 Agent 一起干活。
 
-在 StarVessel 里，Agent 的每一次运转都拆成 **4 拍闭环**，不再是一坨滚屏日志：
+如果你想弄懂 **AI 和 Harness 是怎么配合干活的**，希望过程透明、随时能插话纠偏，并把工作台调成自己顺手的样子，它就适合你。如果你只想要一个完全不管过程、全权托管在云端的黑盒，那你不需要 StarVessel。
 
-```text
-  01 上下文  ──────────────────────────────▶  02 思考
-  24.6k · 78% 缓存复用                        模型推理与决策
-       ▲                                            │
-       │  ↺ 工具与规则结果回流上下文                ▼
-       └────────────────────────────────────  03 工具与规则
-                                              edit auth.rs · cargo check ✓
-  04 答复落盘  ◀────────────────────────────┘
-  +2.0k · 写入 .jsonl · 诚实改动卡
-```
-
-### 看得见的上下文与「0 击穿」KV Cache
-
-大模型本身无状态，每一轮都需要把上下文重新装填发给它。StarVessel 把模型眼前看见的一切拆成 **4 块清晰账本**，并用图形色带直观画出**缓存复用 vs 本轮新算**：
-
-```text
-[ 01 系统 (冻结) | ██████████ 复用缓存 78% (斜纹) ██████████ | ██ 新算 22% ██ | 📌 尾插 ]
-```
-
-- **01 系统**：首轮即永久冻结为只读前缀，绝不在会话中途改写。
-- **02 规则与「让 AI 记住」**：会话中途随时补一条临时约定，系统不会重写顶部提示词，而是按单调投影索引**锚定在消息尾部**——既保证模型照做，又让前面的 KV Cache **0 击穿**（省钱、提速）。
-- **03 文件与工具**：读过的文件与工具返回一目了然，点击路径即可在系统文件管理器中定位。
-- **04 对话**：完整因果树存为明文 `.jsonl`，任意轮次可 `O(1)` 原地**分叉（Fork）**试新思路，不弄乱主线。
-
----
-
-## 「明窗书桌」：平时安静，想看就透
-
-界面采用极简瑞士编辑风（**晨纸 `#F7F6F3`** / **碳黑 `#0B0C0E`** 双原生主题 + 国际信号朱红焦点），没有聊天气泡、没有霓虹渐变、没有强迫阅读的满屏日志：
-
-- **双态明窗透视（`⌘.` 侧栏 ↔ `⌘⇧.` 全景）**
-  - 默认 348px 紧凑侧栏安静待命；点击 `⤢` 或按 `⌘⇧.` 平滑展开至 **64/36 全窗口明窗全景**。
-  - 静态优先，点击 **演示** 才播放 4 拍闭环动效；右侧四胶囊（`执行` · `文件` · `记住` · `JSONL`）一次只聚焦一件事，并与左侧循环节点自动联动。
-- **运行中随时纠偏**
-  - 按 `Enter` 在当前步骤结束后立刻**插话（Steer）**换方向；按 `⌘Enter` **排队（FollowUp）**安排下一步；按 `Esc Esc` 优雅急停。
-  - 中文输入法（IME）组字期间，任何权限确认卡自动降级为输入框上方 40px 轻条，绝不抢焦点、不吞字。
-- **5 槽明文规则（可插拔、零残留）**
-  - 把随口一句纠偏一键存为 `~/.starvessel/rules/*.toml`，挂在 5 个固定生命周期槽位：`before_prompt`、`before_tool`、`after_tool`、`on_stuck`、`before_stop`。
-  - 严格区分 **💬 规则提醒** 与 **⚙️ 确定性静态执行**（如改完 Rust 自动跑 `cargo check`，严限静态 `argv` 数组、零 Shell 拼接），删文件即彻底卸载。
-- **自带 Key 直连 + 本机外部 Agent 协同**
-  - 原生 4 协议直连 DeepSeek / Claude / OpenAI / Gemini / GLM / Kimi / Qwen / Ollama 及本地网关（如 Magpie）；`ThoughtBlock` 跨厂商切换自动隔离防 400。
-  - 支持通过 **ACP / Codex** 协议把本机已有的外部 Agent 请进折叠子轨一起干活。
-
----
-
-## 清晰克制的 5-Crate 架构
-
-把复杂性锁在清晰边界里，没有任何黑盒中间件或内嵌脚本虚拟机：
-
-```text
-apps/ui (React 19 · Vite) ── CoreClient (CI 禁引入 @tauri-apps/*) ──▶ apps/desktop-tauri (Tauri v2 薄壳)
-                                                                                 │
-                                                                 私有父子 --stdio 特权管道
-                                                                                 ▼
-  sv-types (契约真源 · ts-rs) ◀── sv-core (纯同步 Sans-I/O 心脏) ◀── sv-daemon (单二进制 sv)
-                                                                       ├──▶ sv-llm (4 协议 SSE)
-                                                                       └──▶ sv-runtime (6 工具 / .undo / Peers)
-```
-
-| 模块 | 职责边界 | 实测规模 | 硬不变量 |
-| :--- | :--- | ---: | :--- |
-| [crates/sv-types](crates/sv-types) | 全链路唯一类型契约，导出 [bindings.ts](apps/ui/src/core/bindings.ts) | 831 LOC | 零漂移校验、零 `tauri-specta` |
-| [crates/sv-core](crates/sv-core) | 5 阶段 `loop_fsm`、4 桶零击穿 `context`、`tree`、`rules` | 2,195 / 2,200 LOC | **100% 纯同步**，CI 严禁 `tokio`/`reqwest`/OS 依赖，60 单测 0.00s |
-| [crates/sv-llm](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,512 LOC | 零厂商重型 SDK，7 组离线 Golden SSE 回归 |
-| [crates/sv-runtime](crates/sv-runtime) | 6 内置工具、`PathFacts`、`.undo/`、JSONL v1、中文搜索、`codex`/`acp` | 3,056 LOC | 进程组 / Windows Job Object 零孤儿清场 |
-| [crates/sv-daemon](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，端口化确定性异步测试 |
-| [apps/desktop-tauri](apps/desktop-tauri) | 薄壳窗口、特权 `--stdio`、`sv-asset://` 限域、严格 CSP | 872 LOC | 壳层可互换，UI 零框架渗透 |
-| [apps/ui](apps/ui) | 「明窗书桌」双主题极简前端与双态全景明窗 | 13,102 LOC | 零 `keychain.get()`、零原始 HTML、Vitest 36/36 + Playwright 18/18 |
-
-> 浏览器直接打开 [docs/architecture.html](docs/architecture.html) 可交互式追踪数据流与每一层边界。
-
----
-
-## 先把安全边界说透
-
-我们不画“绝对安全”或“万能撤回”的饼，所有边界均在代码与界面里如实呈现：
-
-- **双通道权限隔离**：确认审批、修改信任模式、保存规则、读写钥匙串、委派外部 Agent 等特权命令，**仅**允许父桌面壳通过私有 `--stdio` 匿名管道调用；外部 UDS（`0600`）与 Windows Named Pipe（受保护 SDDL DACL，受限 Token 直拒）仅限只读 / 插话 / 取消。
-- **零明文密钥泄露**：API Key 仅存系统钥匙串（macOS Keychain / Windows 凭据管理器）并强制绑定 `base_url` 主机名（换 Host 必重确认）；前端永远拿不到明文，子进程环境自动清洗已加载密钥与 `STARVESSEL_*`。
-- **v2.0 无系统级 OS 沙箱（诚实路线 A）**：内置文件工具（`read`/`write`/`edit`/`grep`/`find`）经 `PathFacts`（规范路径 + 软链接复核）严格锁在授权目录内；`exec` 以你当前用户权限运行，配进程树彻底清场、跨平台高危命令提醒与默认「每次问我」确认。
-- **诚实撤回与项目规则封顶**：StarVessel 自己改的文件写前自动备份至 `.undo/` 支持一键撤回；`exec` 或外部 Agent 改的文件回合结束后如实列示外部改动清单（引导 `git diff`）。项目目录内的 `.starvessel/` 规则硬禁 `allow`、自动 `run` 与 `providers.toml` 覆写，首次加载或变更需哈希确认。
-
----
+支持 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Win `arm64` 实验性），100% 本地优先 BYOK，提供桌面应用与 `sv` 命令行。
 
 ## 快速开始
 
-### 环境要求
+**1 · 校验环境与跑全量测试**。需要 Rust `stable`、Node.js `>= 22` 与 `pnpm`（`11.21.0`）：
 
-- Rust (`stable`)
-- Node.js `>= 22` 与 `pnpm` (`11.21.0`)
-
-### 本地验证与运行
-
-```bash
-# 1. 运行 5-Crate Rust 全部测试与安全门禁
+```sh
 cargo test --workspace
-
-# 2. 安装前端依赖并跑单测 / 类型检查 / 构筑
-pnpm install
-pnpm run typecheck:ui
-pnpm run test:ui
-pnpm run build:ui
-
-# 3. 校验全部架构硬不变量（sv-core 零异步依赖、bindings 零漂移、UI 零 Tauri 渗透）
+pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
-
-# 4. 前台 CLI 直接体验 Agent Loop
-cargo run -p sv-daemon -- run "读一下 README.md 并总结核心设计"
 ```
 
-### 打包桌面端
+**2 · 打包或启动桌面端**。在对应平台一键构建签名桌面应用：
 
-```bash
-# macOS arm64（生成签名 .app 与 .dmg，可加 --keychain-smoke / --notarize）
+```sh
+# macOS arm64（生成签名 StarVessel.app 与 .dmg，可选 --keychain-smoke / --notarize）
 bash scripts/package-macos.sh
 
 # Windows x64（支持标准包与离线 WebView2 一体包）
 pwsh -File scripts/package-windows.ps1
 ```
 
----
+<sub>macOS Release 包实测 21 MB `.app` / 9.8 MB `.dmg`，内置 inside-out Developer ID 签名与 Keychain ACL 冒烟校验；Windows 同时提供轻量标准包与内置 Evergreen Standalone 的全离线 WebView2 安装包。</sub>
+
+**3 · 填好 Key，打开目录开工**。在右上角设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始；随时按 `⌘.`（Win 为 `Ctrl+.`）开关右侧明窗，按 `⌘⇧.` 展开全窗口全景。
+
+也可以全程在终端里跑：
+
+```sh
+cargo run -p sv-daemon -- run "读一下 README.md 并总结核心设计"   # 前台交互确认模式
+cargo run -p sv-daemon -- daemon --stdio                         # 父桌面壳特权管道模式
+```
+
+## 支持的模型与外部协同
+
+<table>
+<tr><td>
+
+DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · 智谱 GLM · Kimi · 通义千问 Qwen · MiniMax · Ollama · LM Studio · 本地多协议网关（yetone/magpie · vLLM）· 任何兼容 OpenAI / Anthropic 的地址 · 出站协同 @Codex / @ACP
+
+</td></tr>
+</table>
+
+零重型厂商 SDK，由 4 套薄 HTTP/SSE 驱动直连；跨厂商中途换模型自动隔离加密思考块（`ThoughtBlock`），根绝 HTTP 400。如果你本机已在跑 [magpie](https://github.com/yetone/magpie) 或本地推理服务，在 `~/.starvessel/providers.toml` 加几行就能直接复用：
+
+```toml
+[providers.local-magpie]
+wire = "openai_chat"
+base_url = "http://127.0.0.1:3425/v1"
+```
+
+## 整体结构
+
+5 个职责清晰的 Rust Crate 加一层极薄的 Tauri v2 壳，没有内嵌脚本虚拟机，也没有黑盒中间件。最核心的 `sv-core` 锁定在 **2,200 行纯同步 Rust** 以内，CI 静态禁止任何异步、网络或系统依赖，一下午就能通读完。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+  <img src="docs/assets/architecture-light.svg" width="900" alt="StarVessel 整体结构：React UI 经 CoreClient 连至 Tauri v2 薄壳，通过父子私有 --stdio 管道驱动 sv-daemon、纯同步心脏 sv-core、4 协议 sv-llm 与本地运行时 sv-runtime">
+</picture>
+
+<details>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,860 LOC Rust）</summary>
+
+<br>
+
+| 模块 | 职责 | 实测规模 | CI 硬不变量 |
+| :-- | :-- | --: | :-- |
+| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 831 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
+| [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、零击穿 `context`、`tree`、5 槽 `rules` | 2,195 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，60 单测 0.00s |
+| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,512 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，19/19 `m0_5` 安全测试 |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
+| [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 13,102 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 36/36 + Playwright 18/18 |
+
+</details>
+
+## 功能
+
+### 双态明窗透视（`⌘.` 侧栏 · `⌘⇧.` 全景）
+
+平时主界面安安静静，不被工具日志刷屏；好奇这一轮怎么跑的，按 `⌘.` 拉出右侧 348px 明窗，或者点击 `⤢`（`⌘⇧.`）平滑展开到 **64/36 全窗口明窗全景**。整个闭环拆成 **01 上下文 → 02 思考 → 03 工具 ↺ 回流 → 04 答复** 四步，一眼就能看明白为什么 Agent 会带着工具结果回到模型再想一轮。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
+  <img src="docs/assets/lens-light.png" width="900" alt="StarVessel 全窗口明窗全景：左侧 64% 4 拍闭环回流舞台与纯图形缓存色带，右侧 36% 单视图四胶囊检视器">
+</picture>
+
+| | |
+| :-- | :-- |
+| **静息优先，点击演示** | 平时静态零干扰；点击 **演示** 才播放单次 4 拍 GPU 合成动效（朱红回流脉冲沿轨道运行），播完安静定格，严格遵从 `prefers-reduced-motion` |
+| **4 段进度点，点哪停哪** | 底部 `01 — 02 — 03 — 04` 可随时点击定格到任意一拍；按 `←` / `→` 直接跨轮次对照缓存与工具变化 |
+| **右侧单视图聚焦** | 顶部 `执行` · `文件` · `记住` · `JSONL` 四个胶囊一次只看一件事，点左侧任意节点或上下文槽自动联动切换，不再把四段日志糊在一屏里 |
+| **完整键盘无障碍** | 所有 Tablist 完整支持 `←`/`→`、`Home`/`End` 焦点漫游，且与全局轮次切换互不冲突 |
+
+### 看得见的上下文与「让 AI 记住」
+
+大模型本身没有记忆，每一轮都必须把上下文重新装填发给它。很多人顺手往系统提示词里塞一句临时要求，结果把整段前缀 KV Cache 全击穿了，又慢又贵。StarVessel 把上下文拆成 **系统 / 规则与记住 / 文件与工具 / 对话** 4 块账本，并从内核层彻底保住前缀缓存：
+
+| | |
+| :-- | :-- |
+| **系统前缀永久冻结** | `WirePrompt::system()` 在首轮装配后即永久只读，绝不在会话中途改写顶部字节 |
+| **尾插锚定，0 击穿缓存** | 会话中途通过 **让 AI 记住** 新增或修改临时约定，按单调投影索引锚定在消息尾部发送——模型照常遵守，前面已算过的 KV Cache **0 击穿** |
+| **绝不拆散工具配对** | 锚定位置严格避开 `Assistant(tool_calls)` 与 `ToolResult` 之间，跨越自动压缩 `compact()` 后依然保留 |
+| **纯图形缓存色带** | 45° 斜纹代表复用缓存，朱红代表本轮新算，尾部微刻度标出尾插锚点；悬停或点击 `📌 尾插` 可直接查看原理说明 |
+
+### 5 槽明文规则与 O(1) 分叉
+
+把平时随口纠偏 AI 的话存成一条可读的 `.toml` 文件，挂在 5 个固定生命周期槽位上：**发给模型前**、**调工具前**、**调工具后**、**反复卡住时**、**交付收尾前**。既可以给模型提个醒（💬），也可以确定性自动跑静态命令（⚙️，如 `cargo check`），删文件就彻底卸载。任意一轮想换个方向试探，原地 `O(1)` **分叉**出一条新思路，磁盘文件保持原样，不污染原主线。
+
+<table>
+<tr>
+<td width="50%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
+  <img src="docs/assets/rules-light.png" alt="5 槽规则看板：展示全局与项目哈希确认规则，严格区分提醒与静态 argv 执行">
+</picture>
+</td>
+<td width="50%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branches-dark.png">
+  <img src="docs/assets/branches-light.png" alt="O(1) 因果分叉树：左树右预览，原地分叉试新思路">
+</picture>
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>一条确定性规则长什么样</b>（<code>~/.starvessel/rules/cargo-check.toml</code>）</summary>
+
+<br>
+
+```toml
+id = "rust-cargo-check"
+name = "Rust 修改后自动检查"
+slot = "before_stop"
+enabled = true
+
+[when]
+modified_glob = "**/*.rs"
+max_triggers_per_run = 2
+
+[action]
+kind = "run"                  # 严格静态 argv 数组，零 Shell 拼接，默认 30s 超时
+argv = ["cargo", "check", "--quiet"]
+```
+
+</details>
+
+### 还有这些顺手的细节
+
+- **运行中插话与排队**：不用干等它跑歪再重来——运行中按 `Enter` 在当前步骤完成后立刻插话纠偏，按 `⌘Enter` 排队续做，按 `Esc Esc` 优雅急停并清场子进程树。
+- **诚实改动卡与一键撤回**：StarVessel 自己改的文件写前自动备份至 `.undo/`，支持单文件 Diff 与一键撤回；如果是 `exec` 命令或外部 Agent 改的磁盘文件，回合结束后如实列出「外部改动 · 不可撤回」清单，引导用 `git diff` 审阅，绝不假装全能还原。
+- **中文输入法（IME）零干扰**：主输入框坚持原生 `<textarea>`（禁用 `contenteditable`），叠加 `isComposing` + `keyCode === 229` + 50ms 防抖；拼音/五笔组字期间确认卡自动降级为 40px 轻条。
+- **本机外部 Agent 协同**：支持通过出站 `codex-client` 与 `acp-client` 把本机已有的 `@Codex` / `@ACP` 请进靛紫折叠子轨，实时看到任务交接、进度、用量分账与待确认操作。
+- **晨纸与碳黑双原生主题**：Paper Light (`#F7F6F3`) 与 Carbon Dark (`#0B0C0E`) 双一等公民，深色零投影仅靠 1px 发丝线分层，全局只用 `400`/`600` 字重与等宽对齐数字。
+
+## 安全与隐私
+
+StarVessel **100% 运行在你的本机**，没有任何遥测上报、不绑定云端账号、不做云同步。你的提示词、代码与工具结果只发往你自己在 `providers.toml` 里配置的模型服务商。
+
+- **双通道权限隔离**：确认审批、修改信任模式、保存规则、读写钥匙串、委派外部 Agent 等特权指令，**仅**接受父桌面壳经私有 `--stdio` 匿名管道发来的请求；外部 UDS（`0600`）与 Windows Named Pipe（受保护 SDDL DACL，受限 Token 由内核直接返回 `ERROR_ACCESS_DENIED`）只开放只读、插话与取消。
+- **钥匙串与 Host 绑定**：API Key 仅存 macOS Keychain 或 Windows 凭据管理器，并绑定到对应的 `base_url` 主机名（改 Host 必重新确认）；前端永远拿不到明文密钥，`exec` 与外部 Agent 子进程环境自动清洗已加载密钥与 `STARVESSEL_*`。
+- **坦诚的路线 A 边界（无系统级 OS 沙箱）**：v2.0 在 macOS 与 Windows 上均未启用 OS 沙箱。内置 6 个工具中的文件工具（`read`/`write`/`edit`/`grep`/`find`）经 `PathFacts`（规范路径 + 软链接复核）严格锁在授权工作区内；本地 `exec` 则以你当前用户权限运行，配 macOS `setpgid`/`killpg` 与 Windows Job Object 进程树清场、跨平台高危命令提醒，以及默认「每次问我」的确认模式。
+- **项目规则信任封顶**：代码仓库自带的 `<workspace>/.starvessel/` 规则硬禁 `allow`、`providers.toml` 覆写与未确认的自动 `run`；首次加载或内容变更必须经哈希确认，写入配置目录在任何信任模式下始终弹窗询问。
+
+## 文档
+
+| | |
+| :-- | :-- |
+| **[产品与工程总蓝图](docs/blueprint.md)** | 完整架构决议、5-Crate 边界、状态机、JSONL v1 规范与分期路线 |
+| **[交互式架构图](docs/architecture.html)** | 浏览器直接打开，按场景逐步追踪插话、撤回、协同与壳层切换 |
+| **[外部架构评审记录](docs/decisions/2026-12-18-architecture-review.md)** | 关键技术取舍与安全门禁背后的实证依据 |
+| **[多协议网关调研](docs/research/magpie-protocol-analysis.md)** | 吸收自 `yetone/magpie` 的协议治理与防 400 经验 |
+| **[仓库架构红线](AGENTS.md)** | 硬不变量、依赖方向与工程验证纪律 |
 
 ## 当前进度
 
-- [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、极简「明窗书桌」三栏主界面与 64/36 全窗口明窗全景、零击穿 KV Cache 尾插锚定。
-- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测 / Playwright（Chromium + WebKit），含真实 Windows Named Pipe SDDL 拒止与 Job Object 进程树实测。
-- [x] **macOS `arm64` 签名打包就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）实测及 Keychain ACL 冒烟通过。
-- [ ] **v2.0 正式发布收尾**：Apple 公证（Notarization）、Windows 11 真机离线 WebView2 与中文 IME 实机复核。
-
----
-
-## 延伸阅读
-
-- [docs/blueprint.md](docs/blueprint.md) — v2.0 产品与工程完整蓝图
-- [docs/architecture.html](docs/architecture.html) — 交互式分层架构图（浏览器直接打开）
-- [docs/decisions/2026-12-18-architecture-review.md](docs/decisions/2026-12-18-architecture-review.md) — 外部架构评审与关键技术取舍
-- [docs/research/magpie-protocol-analysis.md](docs/research/magpie-protocol-analysis.md) — 多协议网关实证调研
-- [AGENTS.md](AGENTS.md) — 仓库架构红线与协作规范
+- [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、零击穿 KV Cache 尾插锚定、极简三栏主界面与 64/36 全窗口明窗全景。
+- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（36/36）/ Playwright Chromium & WebKit（18/18），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
+- [x] **macOS `arm64` 签名打包就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）及 Keychain ACL 冒烟通过。
+- [ ] **v2.0 发布收尾**：Apple 公证（Notarization）、Windows 11 真机离线 WebView2 与中文 IME 实机复核。
