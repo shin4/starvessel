@@ -309,3 +309,7 @@ The documents below are written in Chinese.
 - [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (36/36) / Playwright Chromium & WebKit (18/18) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signed packaging ready**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), with the Keychain ACL smoke test passing.
 - [ ] **v2.0 release wrap-up**: Apple notarization, plus real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
+
+## License and contributing
+
+StarVessel is open source under the [MIT License](LICENSE). The bundled Geist / Geist Mono fonts are licensed under SIL OFL 1.1, with the full texts in [`apps/ui/public/licenses/`](apps/ui/public/licenses). To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md) first; for security issues, please do not open a public issue — report privately as described in [SECURITY.md](SECURITY.md).

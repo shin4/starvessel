@@ -304,3 +304,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（36/36）/ Playwright Chromium & WebKit（18/18），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
 - [x] **macOS `arm64` 签名打包就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）及 Keychain ACL 冒烟通过。
 - [ ] **v2.0 发布收尾**：Apple 公证（Notarization）、Windows 11 真机离线 WebView2 与中文 IME 实机复核。
+
+## 许可证与贡献
+
+StarVessel 以 [MIT 许可证](LICENSE) 开源；内置的 Geist / Geist Mono 字体遵循 SIL OFL 1.1，许可全文在 [`apps/ui/public/licenses/`](apps/ui/public/licenses)。想参与请先读 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请不要开公开 Issue，按 [SECURITY.md](SECURITY.md) 私下报告。

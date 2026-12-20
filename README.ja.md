@@ -309,3 +309,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（36/36）/ Playwright Chromium & WebKit（18/18）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名付きパッケージ準備完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）、および Keychain ACL のスモークテストに合格。
 - [ ] **v2.0 リリースの仕上げ**：Apple の公証（Notarization）、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
+
+## ライセンスとコントリビューション
+
+StarVessel は [MIT ライセンス](LICENSE) のもとで公開されています。同梱の Geist / Geist Mono フォントは SIL OFL 1.1 に従い、ライセンス全文は [`apps/ui/public/licenses/`](apps/ui/public/licenses) にあります。コントリビューションの前に [CONTRIBUTING.md](CONTRIBUTING.md) をお読みください。セキュリティ上の問題は公開 Issue にせず、[SECURITY.md](SECURITY.md) の手順に従って非公開で報告してください。
