@@ -202,13 +202,17 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
     fn path(&self, id: &str) -> PathBuf {
         self.rt.storage().sessions_dir().join(format!("{id}.jsonl"))
     }
-    fn load(&self, id: &str) -> Result<SessionTree> {
+    fn require_session(&self, id: &str) -> Result<()> {
         if id.is_empty()
             || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
             || !self.path(id).symlink_metadata().is_ok_and(|m| m.is_file())
         {
             return Err(NotFound);
         }
+        Ok(())
+    }
+    fn load(&self, id: &str) -> Result<SessionTree> {
+        self.require_session(id)?;
         self.rt.storage().heal_truncated_tail(id)?;
         let report = tree::parse_jsonl(&fs::read_to_string(self.path(id))?);
         if report.fatal_error.is_some() {
@@ -319,8 +323,8 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             SearchSessions { query } => reply.result = json!(store.search_sessions(&query, 200)?),
             DeleteSession { session_id: id } => {
                 s.require_idle(&id)?;
-                self.load(&id)?;
-                fs::remove_file(self.path(&id))?;
+                self.require_session(&id)?;
+                store.delete_session(&id)?;
                 s.modes.remove(&id);
                 s.contexts.remove(&id);
                 s.pending.retain(|_, p| p.req.session_id != id);

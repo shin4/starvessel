@@ -80,6 +80,53 @@ async fn external_bind_preserves_live_sockets_and_regular_files() {
 }
 
 #[tokio::test]
+async fn delete_session_removes_only_its_own_files_and_invalidates_index() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (exec, _) = fixture(tmp.path());
+    let create = CreateSession { workspace: None };
+    let session = call(&exec, create.clone()).await;
+    let other = call(&exec, create).await;
+    let id = session["id"].as_str().unwrap();
+    let path = std::path::Path::new(session["jsonlPath"].as_str().unwrap());
+    let undo = path.with_extension("undo").join("e_12345678");
+    fs::create_dir_all(&undo).unwrap();
+    fs::write(undo.join("backup"), "private").unwrap();
+    fs::write(path.with_extension("blobs").join("image"), "private").unwrap();
+    fs::write(path.with_extension("jsonl.corrupt"), "private").unwrap();
+    let keep = path.with_extension("undo.keep");
+    fs::write(&keep, "other").unwrap();
+    let cache = tmp.path().join("cache/index.json");
+    assert!(fs::read_to_string(&cache).unwrap().contains(id));
+    call(&exec, DeleteSession { session_id: id.into() }).await;
+    for ext in ["jsonl", "blobs", "undo", "jsonl.corrupt"] {
+        assert!(!path.with_extension(ext).exists());
+    }
+    assert!(!fs::read_to_string(&cache).unwrap_or_default().contains(id));
+    assert_eq!(fs::read_to_string(keep).unwrap(), "other");
+    let rows = call(&exec, ListSessions).await;
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], other["id"]);
+    assert!(!fs::read_to_string(cache).unwrap().contains(id));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn delete_session_rejects_linked_backups_and_allows_retry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (exec, _) = fixture(tmp.path());
+    let session = call(&exec, CreateSession { workspace: None }).await;
+    let path = std::path::Path::new(session["jsonlPath"].as_str().unwrap());
+    let backup = path.with_extension("undo");
+    let delete = DeleteSession { session_id: session["id"].as_str().unwrap().into() };
+    std::os::unix::fs::symlink(tmp.path(), &backup).unwrap();
+    assert!(exec.dispatch(PrivilegedStdio, delete.clone()).await.is_err());
+    assert!(path.is_file() && path.with_extension("blobs").is_dir());
+    fs::remove_file(backup).unwrap();
+    call(&exec, delete).await;
+    assert!(!path.exists());
+}
+
+#[tokio::test]
 async fn external_subscription_keeps_daemon_alive_until_last_disconnect() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path();

@@ -121,6 +121,49 @@ impl SessionStore {
         self.home.join("sessions")
     }
 
+    pub fn delete_session(&self, id: &str) -> Result<()> {
+        let dir = self.sessions_dir();
+        if dir.canonicalize()? != self.home.canonicalize()?.join("sessions") {
+            return Err(RuntimeError::Invalid("会话目录已变化"));
+        }
+        let (_lock, path) = self.writer(id)?;
+        if !path.symlink_metadata()?.is_file() {
+            return Err(RuntimeError::Invalid("会话文件无效"));
+        }
+        // Only remove the exact sidecars. Never derive deletion targets from JSONL contents.
+        let mut sidecars = Vec::new();
+        for (ext, directory) in [("blobs", true), ("undo", true), ("jsonl.corrupt", false)] {
+            let target = path.with_extension(ext);
+            match target.symlink_metadata() {
+                Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => {
+                    sidecars.push((target, directory));
+                }
+                Ok(_) => return Err(RuntimeError::Invalid("会话附属文件类型无效")),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        // Invalidate the rebuildable index and keep the JSONL until cleanup succeeds,
+        // so a failed deletion remains visible and can be retried.
+        let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        let cache = self.home.join("cache");
+        if cache.is_symlink() {
+            return Err(RuntimeError::Invalid("缓存目录无效"));
+        }
+        match fs::remove_file(cache.join("index.json")) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => *index = None,
+        }
+        for (target, directory) in sidecars {
+            if directory {
+                fs::remove_dir_all(target)?;
+            } else {
+                fs::remove_file(target)?;
+            }
+        }
+        Ok(fs::remove_file(path)?)
+    }
+
     // A separate writer lock keeps the JSONL readable even on Windows.
     fn writer(&self, id: &str) -> Result<(File, PathBuf)> {
         check_id(id)?;
