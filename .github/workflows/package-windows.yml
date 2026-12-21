@@ -1,0 +1,66 @@
+name: Package Windows
+
+# Manual only: builds the unsigned NSIS installers with scripts/package-windows.ps1
+# and uploads them as a workflow artifact. Real Windows 11 hardware still has to
+# verify them (offline WebView2, CJK IME, sv.exe supervision) before a release.
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Installer track
+        type: choice
+        options: [both, standard, offline]
+        default: both
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: NSIS installers (windows-latest, x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop-tauri/src-tauri -> target
+
+      - name: Build installers
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Track ${{ inputs.track }} -Arch x64
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: starvessel-windows-x64-${{ inputs.track }}-${{ github.sha }}
+          path: |
+            dist/windows/*.exe
+            dist/windows/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

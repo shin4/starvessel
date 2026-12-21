@@ -209,7 +209,7 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · Package or launch the desktop app.** Build the signed desktop app on the matching platform:
+**2 · Package or launch the desktop app.** Build the desktop app on the matching platform (the macOS build is signed):
 
 ```sh
 # macOS arm64 (produces a signed StarVessel.app and .dmg; optional --keychain-smoke / --notarize)
@@ -219,7 +219,7 @@ bash scripts/package-macos.sh
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>The macOS release build measures 21 MB for the `.app` and 9.8 MB for the `.dmg`, with inside-out Developer ID signing and a Keychain ACL smoke check built in; on Windows there is a lightweight standard installer and a fully offline installer that bundles the Evergreen Standalone WebView2.</sub>
+<sub>The macOS release build measures 21 MB for the `.app` and 9.8 MB for the `.dmg`, with inside-out Developer ID signing and a Keychain ACL smoke check built in. On Windows the script builds a lightweight standard installer and an offline installer that bundles the Evergreen Standalone WebView2; you can also run the **Package Windows** workflow by hand in GitHub Actions to get them. Both are unsigned for now (SmartScreen warns on first run) and have not yet been verified on real Windows 11 hardware.</sub>
 
 **3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 

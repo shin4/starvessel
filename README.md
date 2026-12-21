@@ -206,7 +206,7 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · 打包或启动桌面端**。在对应平台一键构建签名桌面应用：
+**2 · 打包或启动桌面端**。在对应平台构建桌面应用（macOS 包带签名）：
 
 ```sh
 # macOS arm64（生成签名 StarVessel.app 与 .dmg，可选 --keychain-smoke / --notarize）
@@ -216,7 +216,7 @@ bash scripts/package-macos.sh
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>macOS Release 包实测 21 MB `.app` / 9.8 MB `.dmg`，内置 inside-out Developer ID 签名与 Keychain ACL 冒烟校验；Windows 同时提供轻量标准包与内置 Evergreen Standalone 的全离线 WebView2 安装包。</sub>
+<sub>macOS Release 包实测 21 MB `.app` / 9.8 MB `.dmg`，内置 inside-out Developer ID 签名与 Keychain ACL 冒烟校验。Windows 脚本会生成轻量标准包与内置 Evergreen Standalone WebView2 的离线安装包，也可以在 GitHub Actions 手动运行 **Package Windows** 工作流拿到安装包；两者目前都未签名（首次运行会出现 SmartScreen 提示），尚未经过 Windows 11 真机验收。</sub>
 
 **3 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
 

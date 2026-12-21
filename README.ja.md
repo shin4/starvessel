@@ -209,7 +209,7 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · デスクトップアプリをパッケージ化または起動する。** 対応するプラットフォームで署名付きデスクトップアプリをビルドします。
+**2 · デスクトップアプリをパッケージ化または起動する。** 対応するプラットフォームでデスクトップアプリをビルドします（macOS 版は署名付き）。
 
 ```sh
 # macOS arm64（署名付きの StarVessel.app と .dmg を生成。--keychain-smoke / --notarize は任意）
@@ -219,7 +219,7 @@ bash scripts/package-macos.sh
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>macOS のリリースビルドは実測で `.app` が 21 MB、`.dmg` が 9.8 MB。inside-out の Developer ID 署名と Keychain ACL のスモークチェックを内蔵しています。Windows では軽量な標準インストーラーと、Evergreen Standalone を同梱した完全オフラインの WebView2 インストーラーの両方を提供します。</sub>
+<sub>macOS のリリースビルドは実測で `.app` が 21 MB、`.dmg` が 9.8 MB。inside-out の Developer ID 署名と Keychain ACL のスモークチェックを内蔵しています。Windows ではスクリプトが軽量な標準インストーラーと、Evergreen Standalone WebView2 を同梱したオフラインインストーラーを生成します。GitHub Actions で **Package Windows** ワークフローを手動実行して入手することもできます。どちらも現時点では未署名（初回起動時に SmartScreen の警告が出ます）で、Windows 11 実機での検証はまだです。</sub>
 
 **3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
