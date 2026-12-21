@@ -3,7 +3,7 @@
  *
  * HARD CI INVARIANT:
  * - No file under `apps/ui/src/` except `apps/ui/src/core/tauri-bridge.ts` may import `@tauri-apps/*`.
- * - `host.keychain` NEVER exposes `get()`. Plaintext secrets must never enter WebView JS.
+ * - `host.keychain` NEVER exposes `get()`. Stored keys must never be returned to WebView JS.
  */
 import { getT } from '../i18n';
 import type {

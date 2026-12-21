@@ -1,8 +1,8 @@
 # StarVessel v2 工程与产品总蓝图（v2.0 施工定稿版）
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
-> **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。正式认证 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。  
-> **当前实现快照（`main`）**：5-Crate Rust 核心实测 **9,860 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **872 LOC** + React 19 / Vite UI **13,102 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包实测 **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
+> **当前实现快照**：5-Crate Rust 核心实测 **9,936 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **872 LOC** + React 19 / Vite UI **12,466 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包实测 **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -108,15 +108,15 @@ flowchart TD
 
 ```text
 ~/.starvessel/                          # 任意工具写入此目录或 .starvessel/ 永远触发确认卡
-├── config.toml                         # 模型配置、按工作区保存的 TrustMode、界面偏好
+├── config.toml                         # active_provider、active_model 和按工作区保存的 TrustMode
 ├── trusted-projects.toml               # 已确认项目规则哈希 (canonical_workspace -> sha256)
 ├── providers.toml                      # 用户级国产/本地模型兼容参数覆盖（项目级严禁覆盖）
 ├── rules/ · skills/                    # 全局 Tier-1 规则与 SKILL.md
 ├── sessions/
-│   ├── 2026-12-18_7f3a9c.jsonl         # 唯一事实源（v1 架构，相对路径，随机 8-hex ID）
-│   ├── 2026-12-18_7f3a9c.jsonl.corrupt # 尾行断电裁剪前的原始残片留底（永不静默丢字节）
-│   ├── 2026-12-18_7f3a9c.blobs/        # >32 KiB 长输出与图片溢出区
-│   └── 2026-12-18_7f3a9c.undo/         # 按轮次保存的原文件轻备份 + manifest.json
+│   ├── 7f3a9c12.jsonl         # 唯一事实源（v1 架构，相对路径，随机 8-hex ID）
+│   ├── 7f3a9c12.jsonl.corrupt # 尾行断电裁剪前的原始残片留底（永不静默丢字节）
+│   ├── 7f3a9c12.blobs/        # >32 KiB 长输出与图片溢出区
+│   └── 7f3a9c12.undo/         # 按轮次保存的原文件轻备份 + manifest.json
 ├── cache/index.json                    # 100% 可丢弃的头尾增量索引缓存
 └── run/                                # daemon.sock (macOS 0600) + daemon.lock
 ```
@@ -145,6 +145,8 @@ flowchart TD
    - **面对 `exec` 与外部 Peer（`@Codex`/`@ACP`）绝不假装全能撤回**：`sv-runtime` 利用已有的 `ignore` crate 在回合前后做一次轻量 `(rel_path, size, mtime_ns)` 工作区扫描（~70 LOC）；ACP/Codex 确认回调若给出明确写入路径则顺手做机会式备份。UI 诚实分行呈现：**「可一键撤回（StarVessel 编辑，2 个文件）」** vs **「外部改动（`exec`/Codex，3 个文件，[查看列表 / `git diff`]）」**。
    - 点击分叉（Fork）时明确温和提示：**「对话已分叉，磁盘文件保持原样」**。（v2.1 再演进至独立 `GIT_DIR` 影子索引与按 Peer 隔离的 Git worktree。）
 
+**会话删除**仅允许在空闲时执行。`sv-runtime` 先核验同名附属路径，使 `cache/index.json` 失效，再清理 `<id>.blobs/`、`<id>.undo/` 和 `<id>.jsonl.corrupt`，最后删除 `<id>.jsonl`。清理失败时保留主记录供重试，已删除的附属文件不会恢复。工作区文件不受影响。
+
 ### 2.3 纯路线 A（`3B`）本地执行与 `#1` 配置/规则/Host 信任分级
 
 严格恪守用户拍板的 **`3B`（纯路线 A）**：v2.0 在 **macOS 与 Windows 均 0 行 OS 沙箱代码**，依靠透明诚实的四重轻量防护守住日常开发安全边界：
@@ -157,8 +159,8 @@ flowchart TD
    - **符号链接防御（`#8` `PathFacts`）**：`sv-runtime` 在调用 `sv-core::rules` 前预解析 `PathFacts { canonical, inside_workspace, exists, is_symlink }`（根治 `workspace/evil_link -> ~/.ssh/id_rsa` 绕过），并在实际打开文件前做二次核验。
 2. **`#1` 配置 / 规则 / Host 权限分级（防恶意仓库自我提权，~120 LOC）**：
    - **项目级 `.starvessel/` 能力封顶**：仓库内的 `.starvessel/` 仅允许声明 `hint`、`ask`、`skip`；**硬性禁止**项目级规则声明 `allow`、自动 `kind = "run"` 或覆盖 `providers.toml`。
-   - **首次哈希确认**：打开含 `.starvessel/` 的仓库或文件 SHA-256 变化时弹出轻量确认，确认后写入 `~/.starvessel/trusted-projects.toml`（项目内 `kind = "run"` 仅在用户逐条显式确认命令哈希后方可执行）。
-   - **配置目录写入永远询问**：在**任何**信任模式（含 `Trust`）下，内置工具写入 `~/.starvessel/` 或 `<workspace>/.starvessel/` 一律弹出确认卡；外部直接编辑特权配置文件同样需桌面宿主确认后才热加载生效。
+   - **首次哈希确认**：加载时核对 `~/.starvessel/trusted-projects.toml`，缺少匹配哈希时忽略项目规则。桌面端尚未提供写入确认的入口（项目内 `kind = "run"` 仅在用户逐条显式确认命令哈希后方可执行）。
+   - **配置目录写入永远询问**：在**任何**信任模式（含 `Trust`）下，内置工具写入 `~/.starvessel/` 或 `<workspace>/.starvessel/` 一律弹出确认卡；`config.toml` 在本地服务启动时读取，`providers.toml` 在解析模型请求凭据时读取。
    - **Keychain 密钥绑定 `base_url` 主机名**：每个已存 API Key 绑定其授权目标 Host（如 `api.deepseek.com`）；一旦配置修改了 `base_url` 主机名（如改指本地代理或中转站），发往新 Host 前必须重新经用户确认。
    - **`Allow` 永不压过内置高危提醒**：用户自建 `Allow` 规则（如自动放行 `cargo test`）永远无法绕过内置高影响命令护栏。
 3. **跨平台进程树清理、Windows Shell 与精准密钥清洗（`3B`）**：
@@ -173,8 +175,8 @@ flowchart TD
    - **特权通道（仅父桌面宿主 `--stdio` 私有匿名管道）**：桌面宿主启动 `sv daemon --stdio` 并独占这对匿名句柄；唯有此管道可调用 `resolveConfirm`、`setTrustMode`、`saveRule`、`keychain.set/delete`、`delegatePeer`、`createSession(workspace)`。同用户下任何外部脚本或 `exec` 子进程在操作系统层面完全拿不到该管道句柄。
    - **普通外部通道（只读 / `steer` / `cancel`）**：macOS 采用原生 `tokio::net::UnixListener`（~20 LOC，`chmod 0600`）；Windows 采用原生 `tokio::net::windows::named_pipe::ServerOptions`（开启 `.first_pipe_instance(true)` 防抢注 + `.reject_remote_clients(true)` 防远端 SMB + ~45 LOC `windows-sys` 保护型 SDDL DACL `D:P(A;;GA;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)`）。供 CLI `sv inspect` 或外部脚本安全订阅与插话；独立终端运行 `sv run` 时直接走前台交互 TTY 确认。
 2. **诚实的凭据安全边界**：
-   - `CoreClient` 彻底移除 `keychain.get()`，仅暴露 `keychain.status(provider)`（`{ configured, hint? }`）、`set` 与 `delete`，明文密钥永不进入 WebView JS。
-   - **如实披露双 OS 钥匙串差异**：macOS Keychain 按代码签名身份实施条目级 ACL（故 M0-1 必测签名身份与 Keychain 访问）；Windows 凭据管理器（`CredReadW`）按用户登录会话隔离，**防止配置文件与 WebView 泄露，但无法防同用户下恶意未沙箱 `exec` 进程主动调用 Win32 API 窃密**。
+   - `CoreClient` 彻底移除 `keychain.get()`，仅暴露 `keychain.status(provider)`（`{ configured, hint? }`）、`set` 与 `delete`，设置页在输入和提交期间处理明文，保存成功或关闭时清空输入。WebView 无法回读已保存的密钥。
+   - **如实披露双 OS 钥匙串差异**：macOS Keychain 按代码签名身份实施条目级 ACL（故 M0-1 必测签名身份与 Keychain 访问）；Windows 凭据管理器（`CredReadW`）按用户登录会话隔离，**避免将已保存密钥回传 WebView，但无法防同用户下恶意未沙箱 `exec` 进程主动调用 Win32 API 窃密**。
 3. **握手、断线在途补齐与空闲退出（`#9`）**：
    - 首帧执行 `hello { proto_version, build_id }` 握手，应用升级遇版本不匹配时旧进程优雅排空退出、新宿主无缝拉起。
    - `sv-daemon` 在内存中为活跃 Turn 维护环形 `StreamDelta` 缓冲与挂起的 `ConfirmRequest`；UI 重连 `subscribe(afterEntryId)` 时按序补发「JSONL 增量 → 在途流缓冲 → 挂起确认卡」，杜绝刷新丢流或丢审批卡。
@@ -287,7 +289,11 @@ stateDiagram-v2
 
 *（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与**零击穿 KV Cache 机制**（`WirePrompt::system()` 永久冻结为只读前缀，会话中途新增或修改的「让 AI 记住」与规则增量按单调投影索引 `sent_base_msgs` 锚定在 `wire.messages` 尾部，绝不拆散 `Assistant(tool_calls)` 与 `ToolResult` 配对，跨越 `StickyPrefix::compact()` 自动保留，前置缓存 0 击穿）、持久化 `Steer`/`FollowUp` 双队列、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
 
+舷窗中的缓存比例由上一次模型用量的 `cached_read` 和本地估算的上下文总量计算。切换历史轮次只切换轮次条目，尚未还原历史缓存快照。前缀保持稳定，实际命中仍取决于服务商。
+
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
+
+默认 `active_provider = "deepseek"`、`active_model = "deepseek-reasoner"`。保存密钥不切换模型。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
 
 结合本仓库钉死 `pi-ai@1.4.0`（2026-12 一手实测快照：42 厂商、28+ `OpenAICompletionsCompat` 开关）与开源多协议网关 `yetone/magpie` 源码分析的实证教训（零官方 SDK、4 协议手写 HTTP/SSE、跨厂商思考签名 400、Prompt Cache 字节脆弱性、慢思考 SSE 断流），`sv-llm`（~1,500 LOC）内置 **4 项关键护盾**：
 
@@ -402,6 +408,7 @@ flowchart LR
   IN_ACP -.->|"经 EffectExecutor 驱动"| EXEC
 ```
 
+- **当前边界**。后端支持委派，桌面端可检测本地 Agent，输入框尚未接入委派。经授权的外部 Agent、命令和规则可独立联网。
 - **v2.0 首发 2 个最干净出站驱动**：① **`acp-client` (~400 LOC)** 打通 DSH (`dsh --profile acp`)、OpenCode、Gemini CLI、Goose、MiniMax Code (`mcode acp`) 等整个 ACP 生态（仓库 2026-12 实测覆盖 Orca 25 个结构化适配中 22 个背后的同一标准）；② **`codex-client` (~350 LOC)** 直连 Codex `app-server`（支持实时 `turn/steer` 插话与原生确认回调）。
 - **4 项诚实协同保障**：① 透明交接卡 `HandoffSpec`（清洗 BYOK 密钥）；② 紧凑 3 行折叠子轨 + 统一温柔确认提醒（绝不背后静默放行，且对回调中的显式目标文件顺手机会式备份至 `.undo/`，配合前后 `ignore` 扫描诚实列出全部外部改动）；③ 停止时先发 `session/cancel`/`turn/interrupt` 等待 2s 再由路线 A 进程组/Job Object 清场，`DispatchResult::Uncertain` 绝不盲目重发；④ 诚实分账 `PeerUsage`（`Exact` / `ExternalSubscription` / `Unknown`，**`Unknown` 如实显示「外部引擎未上报」，绝不伪装成 \$0**）。
 

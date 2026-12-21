@@ -16,7 +16,7 @@ What went into the context this turn, how much the cache saved, how tools and ru
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
-  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel runs 100% on your own machine: no telemetry, no cloud account, no cloud sync. Your prompts, code, and tool results are sent only to the model providers you configured in providers.toml.">
+  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel runs 100% on your own machine: no telemetry, no cloud account, no cloud sync. Model requests go to your chosen provider. Authorized commands and external agents may also go online.">
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
@@ -57,7 +57,7 @@ A large language model has no memory of its own; every turn, the context has to 
 </picture>
 </p>
 
-Many people casually drop a temporary instruction into the system prompt and bust the entire prefix KV cache — slower and more expensive. StarVessel's system prefix is frozen for good after the first turn; anything you add mid-session with **Have AI remember** is anchored at the tail of the messages, so the cache already computed takes **zero busts**.
+StarVessel freezes the system prefix after the first turn and appends **Have AI remember** notes to the message history. The provider determines actual cache hits. The Porthole estimates reuse from the latest reported cache read and the local context estimate. Selecting a past turn does not restore its cache snapshot.
 
 <details>
 <summary><b>Three guarantees about context</b> (frozen prefix · tail anchoring · tool pairs never split)</summary>
@@ -67,14 +67,14 @@ Many people casually drop a temporary instruction into the system prompt and bus
 | | Guarantee |
 | :-- | :-- |
 | **System prefix frozen for good** | `WirePrompt::system()` becomes read-only after first-turn assembly; the leading bytes are never rewritten mid-session |
-| **Tail-anchored, zero cache busts** | Notes added or changed mid-session through **Have AI remember** are sent anchored at the message tail by a monotonic projection index — the model still follows them, and the KV cache computed so far takes **zero busts** |
+| **Append notes at the tail** | Editing a note with **Have AI remember** preserves the existing system prefix byte for byte. |
 | **Tool pairs are never split** | The anchor position strictly avoids the gap between an `Assistant(tool_calls)` and its `ToolResult`, and survives automatic `compact()` |
 
 </details>
 
 ### 02 · The model thinks
 
-The model only does the reasoning. Completed thinking, read-only lookups, and rule reminders fold quietly into a single summary line — click to reveal every step. When you switch models across providers mid-session, encrypted reasoning blocks (`ThoughtBlock`) are isolated automatically — no HTTP 400.
+The model only does the reasoning. Completed thinking, read-only lookups, and rule reminders fold quietly into a single summary line — click to reveal every step.
 
 <p align="center">
 <picture>
@@ -97,7 +97,7 @@ When the model wants to call a tool, the call passes the rules first, then you. 
 - **Steer and queue while it runs**: no need to watch it drift and start over — press <kbd>Enter</kbd> to steer as soon as the current step finishes, <kbd>⌘</kbd> <kbd>Enter</kbd> to queue the next step, and <kbd>Esc</kbd> <kbd>Esc</kbd> to stop gracefully and clean up the child process tree.
 - **Zero interference with CJK input methods (IME)**: the main input is a native `<textarea>` (never `contenteditable`), layered with `isComposing` + `keyCode === 229` + a 50ms debounce; while you are composing in Pinyin or Wubi, the confirmation bar drops to a 40px light strip and never steals focus or swallows characters.
 - **Honest changes and undo**: files StarVessel edits itself are backed up to `.undo/` before writing, with per-file diff and one-click undo; files changed on disk by `exec` commands or external Agents are listed plainly after the turn as "external change · cannot be undone", pointing you to `git diff` — it never pretends it can restore everything.
-- **Working with external Agents on your machine**: through the outbound `codex-client` and `acp-client`, the `@Codex` / `@ACP` you already have locally join on a dashed sub-track, where you see task handoff, progress, per-agent usage, and pending confirmations live.
+- **External agents** detected on your machine appear in Settings. The backend supports Codex and ACP delegation. The desktop composer does not yet initiate handoffs. The sub-track shown here uses demo data.
 
 ### 04 · Answer and wrap up
 
@@ -201,7 +201,7 @@ StarVessel puts the whole machine out in the open:
 - **See what actually happened each turn**: which 4 buckets went into the context, how much KV cache was reused, why the model called this tool, which rule stepped in or ran a check — press `⌘.` to open the Porthole and it is all there.
 - **Take the wheel at any time**: press `Enter` to steer right after the current step, `⌘Enter` to queue the next one; while a CJK IME is composing, the confirmation card drops to a 40px light strip and never steals focus or swallows characters.
 - **It fits better the longer you use it — habits become a few lines of plain text**: save an offhand correction as `~/.starvessel/rules/*.toml` in one click (remind the model, or run a static `cargo check` automatically); delete the file and it is gone, with no black-box plugin tax.
-- **Your data stays on your own disk**: every session is a plain-text `.jsonl` causal tree, your own API keys live in the system keychain, and through ACP / Codex you can bring in the external Agents already on your machine.
+- **Local storage** keeps sessions in plain-text `.jsonl` files and API keys in the system keychain. Deleting a session also removes its attachments, undo backups and recovered tail fragments. Workspace files stay intact.
 
 If you want to understand **how AI and a Harness work together**, care about a transparent process you can steer at any moment, and enjoy shaping the workbench step by step into your own, it is for you. If you need unattended, ultra-long-horizon tasks, or just want a cloud-hosted black box that takes care of everything without showing the process, you do not need StarVessel.
 
@@ -217,47 +217,73 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · Package or launch the desktop app.** Build the desktop app on the matching platform (the macOS build is signed):
+**2 · Build the desktop app locally.** Run the command for your platform. Local macOS builds use ad hoc signing and require no Developer ID certificate.
 
 ```sh
-# macOS arm64 (produces a signed StarVessel.app and .dmg; optional --keychain-smoke / --notarize)
-bash scripts/package-macos.sh
+# macOS arm64 (local use only, writes the .dmg to dist/macos/)
+bash scripts/package-macos.sh --ad-hoc
 
 # Windows x64 (standard installer and an offline all-in-one WebView2 installer)
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>The macOS release build measures 21 MB for the `.app` and 9.8 MB for the `.dmg`, with inside-out Developer ID signing and a Keychain ACL smoke check built in. On Windows the script builds a lightweight standard installer and an offline installer that bundles the Evergreen Standalone WebView2; you can also run the **Package Windows** workflow by hand in GitHub Actions to get them. Both are unsigned for now (SmartScreen warns on first run) and have not yet been verified on real Windows 11 hardware.</sub>
+<sub>On Windows the script builds a lightweight standard installer and an offline installer that bundles the Evergreen Standalone WebView2. You can also run the **Package Windows** workflow by hand in GitHub Actions to get them. Both are unsigned for now (SmartScreen warns on first run) and have not yet been verified on real Windows 11 hardware.</sub>
 
 > [!NOTE]
 > **Which Windows installer should I download?** Usually `StarVessel-<version>-win-x64-setup.exe` (about 7 MB): Windows 11 ships with WebView2, and if it is missing the installer fetches it over the network. You only need `StarVessel-<version>-win-x64-offline-webview2-setup.exe` (about 290 MB) when the machine **has no WebView2 and cannot reach Microsoft's download servers during installation** (an offline machine, a corporate intranet, or a trimmed Windows image with WebView2 removed or disabled). It bundles the full WebView2 runtime and installs without any network access.
 
 **3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 
+The default is `deepseek` with `deepseek-reasoner`. Saving a key does not switch models. To switch providers, save the corresponding key in Settings, edit these two top-level fields in `~/.starvessel/config.toml` and restart the app. Use the provider ID from `providers.toml` and a model ID offered by that provider.
+
+```toml
+active_provider = "deepseek"
+active_model = "deepseek-reasoner"
+```
+
 <details>
 <summary><b>Or stay in the terminal the whole time</b> (<code>sv run</code> · <code>sv daemon --stdio</code>)</summary>
 
 <br>
 
+Quit the desktop app before using `sv run` with the same settings directory. `--workspace .` grants access to the current folder. Omit it for chat only. Use `--provider` and `--model` to override the defaults for one run.
+
 ```sh
-cargo run -p sv-daemon -- run "Read README.md and summarize the core design"   # foreground mode with interactive confirmation
+cargo run -p sv-daemon -- run --workspace . "Read README.md and summarize the core design"   # foreground mode with interactive confirmation
 cargo run -p sv-daemon -- daemon --stdio                                       # privileged pipe mode for the parent desktop shell
 ```
 
 </details>
 
+<details>
+<summary><b>Distribute the macOS app · Developer ID signing and Apple notarization</b></summary>
+
+Release builds require a valid `Developer ID Application` signing identity in your keychain. The script finds it automatically, or you can specify one with `--identity`. Choose one of the following commands and omit `--ad-hoc` for both.
+
+```sh
+# Sign only
+bash scripts/package-macos.sh
+
+# Sign, submit to Apple for notarization, and staple the ticket to the .dmg
+bash scripts/package-macos.sh --notarize
+```
+
+For notarization, set `SV_NOTARY_PROFILE` to the name of a `notarytool` profile stored in your keychain. Alternatively, set all three environment variables `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_SPECIFIC_PASSWORD`. Add `--keychain-smoke` to either command to verify keychain access after signing.
+
+</details>
+
 ## Supported models and external agents
 
-DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · local multi-protocol gateways (yetone/magpie · vLLM) · any OpenAI- or Anthropic-compatible endpoint · outbound collaboration with @Codex / @ACP
+DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · local multi-protocol gateways (yetone/magpie · vLLM) · any OpenAI- or Anthropic-compatible endpoint
 
-No heavyweight vendor SDKs — 4 thin HTTP/SSE drivers talk to providers directly. Switching models across providers mid-session isolates encrypted reasoning blocks (`ThoughtBlock`) automatically, which eliminates HTTP 400s.
+This list covers drivers and provider profiles. Desktop Settings currently accepts keys for DeepSeek, Anthropic, OpenAI, Google and `local-magpie`. Drivers discard incompatible encrypted reasoning data across protocols.
 
 <details>
 <summary><b>Reuse a gateway or inference server already on your machine</b> (<code>~/.starvessel/providers.toml</code>)</summary>
 
 <br>
 
-If you already run [magpie](https://github.com/yetone/magpie) or a local inference server, a few lines in `~/.starvessel/providers.toml` are enough to reuse it:
+Add your local [magpie](https://github.com/yetone/magpie) endpoint to `~/.starvessel/providers.toml`. Save a key bound to that endpoint for `local-magpie`, then select the provider and model as described above.
 
 ```toml
 [providers.local-magpie]
@@ -277,17 +303,17 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,860 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,936 LOC of Rust in total)</summary>
 
 <br>
 
 | Module | Responsibility | Measured size | Hard CI invariant |
 | :-- | :-- | --: | :-- |
 | [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 831 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
-| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, zero-bust `context`, `tree`, 5-slot `rules` | 2,195 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
-| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,512 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,056 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 20/20 `m0_5` security tests |
+| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,195 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
+| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,540 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,099 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,271 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
 | [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,466 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 38/38 + Playwright 22/22 |
 
@@ -298,9 +324,10 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 Beyond the 100% on-device, zero-telemetry pledge at the top, StarVessel is just as plain about its permission boundaries:
 
 - **Dual-channel privilege isolation**: privileged commands — resolving confirmations, changing the trust mode, saving rules, reading or writing the keychain, delegating to external Agents — are accepted **only** from the parent desktop shell over its private anonymous `--stdio` pipe. The external UDS (`0600`) and Windows Named Pipe (protected SDDL DACL; restricted tokens get `ERROR_ACCESS_DENIED` straight from the kernel) expose read, steer, and cancel only.
-- **Keychain with host binding**: API keys live only in macOS Keychain or Windows Credential Manager and are bound to the hostname of their `base_url` (changing the host always requires re-confirmation). The front end never gets a plaintext key, and loaded keys and `STARVESSEL_*` are scrubbed from the environments of `exec` and external Agent child processes.
+- **Host-bound keys.** Settings handles plaintext during entry and submission, then clears the input on successful save or close. The UI can query only status and a masked hint. Keys are stored in the system keychain. Changing the host or port requires authorization again. Child processes for `exec` and external agents have `STARVESSEL_*` and loaded key values removed from their environment.
+- **Network access.** Model requests send prompts, relevant code and tool results to the selected provider. HTTPS is required except for `localhost` and loopback IPs. For a private IP on a trusted LAN, you can set `allow_insecure_lan_http = true` under `[providers.<id>]` in your user-level `providers.toml`. HTTP sends keys and content in cleartext. Authorized commands, rules and external agents can use the network independently.
 - **An honest Route A boundary (no OS-level sandbox)**: v2.0 enables no OS sandbox on either macOS or Windows. Of the 6 built-in tools, the file tools (`read`/`write`/`edit`/`grep`/`find`) are strictly confined to the authorized workspace by `PathFacts` (canonical path + symlink re-check); local `exec` runs with your current user's privileges, backed by process-tree cleanup via macOS `setpgid`/`killpg` and Windows Job Object, cross-platform high-impact command reminders, and a default "ask me every time" confirmation mode.
-- **Project rules are capped in trust**: rules shipped in a repository's `<workspace>/.starvessel/` are hard-forbidden from `allow`, from overriding `providers.toml`, and from unconfirmed automatic `run`. First load or any content change must be hash-confirmed, and writes to the config directories always prompt, in every trust mode.
+- **Project rules are capped in trust**: rules shipped in a repository's `<workspace>/.starvessel/` are hard-forbidden from `allow`, from overriding `providers.toml`, and from unconfirmed automatic `run`. First load or any content change must be hash-confirmed, and writes to the config directories always prompt, in every trust mode. The desktop app does not yet offer a project hash approval control. Unconfirmed project rules remain inactive.
 
 ## Documentation
 
@@ -314,8 +341,8 @@ The documents below are written in Chinese.
 
 ## Status
 
-- [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
-- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit (22/22) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
+- [x] **Dual-OS CI and Git history secret scanning**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit (22/22) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signed and notarized**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
 - [ ] **v2.0 release wrap-up**: real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 

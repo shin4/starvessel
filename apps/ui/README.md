@@ -1,6 +1,6 @@
 # StarVessel v2 Frontend (`apps/ui`)
 
-「明窗书桌（Luminous Studio Desk）」桌面前端界面层，严格通过 `src/core/client.ts`（`CoreClient`）与桌面宿主隔离。
+「星舟 · 舷窗（Porthole）」桌面前端界面层，严格通过 `src/core/client.ts`（`CoreClient`）与桌面宿主隔离。
 
 ## Desktop WebView Baseline Policy
 
@@ -17,7 +17,7 @@
 ## Hard Architectural Invariants
 
 1. **Zero `@tauri-apps/*` leakage**: Only `src/core/tauri-bridge.ts` may import `@tauri-apps/*`.
-2. **Zero `keychain.get()`**: Plaintext API keys never enter WebView JS.
+2. **Zero `keychain.get()`**: Settings handles new keys during entry and submission, then clears the input on successful save or close. Stored keys are never returned to WebView JS.
 3. **Zero raw HTML in Markdown**: All Markdown rendering uses safe React elements (no `dangerouslySetInnerHTML`), remote images default to click-to-load placeholders, external links are restricted to `http:`/`https:`, and local assets go through `sv-asset://`.
 4. **Native `<textarea>` & CJK IME safety**: Combines `isComposing`, `keyCode === 229`, and `50ms` `event.timeStamp` debounce after `compositionend`; downgrades confirmation cards to a non-focus-stealing 40px warm amber bar while composing.
 5. **Typography**: Weights `400` and `600` only; `tabular-nums` for numbers; monospace stack never ends with bare `monospace`.

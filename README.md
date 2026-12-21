@@ -16,7 +16,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
-  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel 100% 运行在你的本机，没有任何遥测上报、不绑定云端账号、不做云同步。你的提示词、代码与工具结果只发往你自己在 providers.toml 里配置的模型服务商。">
+  <img src="docs/assets/local-first-light.svg" width="760" alt="StarVessel 100% 运行在你的本机，没有任何遥测上报、不绑定云端账号、不做云同步。模型请求发往你配置的服务商。获准运行的命令与外部 Agent 也可能自行联网。">
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
@@ -54,7 +54,7 @@
 </picture>
 </p>
 
-很多人顺手往系统提示词里塞一句临时要求，结果把整段前缀 KV Cache 全击穿了，又慢又贵。StarVessel 的系统前缀在首轮后永久冻结；中途用 **让 AI 记住** 新增的约定锚定在消息尾部，已算过的缓存 **0 击穿**。
+首轮装配后，系统前缀保持不变。通过 **让 AI 记住** 新增的约定会追加到消息尾部。实际缓存命中由模型服务商决定。舷窗根据最近一次返回的缓存用量和本地估算的上下文大小显示比例，切换历史轮次时不会还原该轮的缓存快照。
 
 <details>
 <summary><b>上下文的三条保证</b>（冻结前缀 · 尾插锚定 · 不拆工具配对）</summary>
@@ -64,14 +64,14 @@
 | | 保证 |
 | :-- | :-- |
 | **系统前缀永久冻结** | `WirePrompt::system()` 在首轮装配后即永久只读，绝不在会话中途改写顶部字节 |
-| **尾插锚定，0 击穿缓存** | 会话中途通过 **让 AI 记住** 新增或修改临时约定，按单调投影索引锚定在消息尾部发送——模型照常遵守，前面已算过的 KV Cache **0 击穿** |
+| **尾部追加** | 通过 **让 AI 记住** 修改约定时，已有的系统前缀字节保持不变 |
 | **绝不拆散工具配对** | 锚定位置严格避开 `Assistant(tool_calls)` 与 `ToolResult` 之间，跨越自动压缩 `compact()` 后依然保留 |
 
 </details>
 
 ### 02 · 模型思考
 
-模型只负责推理。已完成的思考、只读查阅与规则提醒平时安静收拢成一行摘要，点开即见每步明细。跨厂商中途换模型时，加密思考块（`ThoughtBlock`）自动隔离，不会 HTTP 400。
+模型只负责推理。已完成的思考、只读查阅与规则提醒平时安静收拢成一行摘要，点开即见每步明细。
 
 <p align="center">
 <picture>
@@ -94,7 +94,7 @@
 - **运行中插话与排队**：不用干等它跑歪再重来——按 <kbd>Enter</kbd> 在当前步骤完成后立刻插话纠偏，按 <kbd>⌘</kbd> <kbd>Enter</kbd> 排队续做，按 <kbd>Esc</kbd> <kbd>Esc</kbd> 优雅急停并清场子进程树。
 - **中文输入法（IME）零干扰**：主输入框坚持原生 `<textarea>`（禁用 `contenteditable`），叠加 `isComposing` + `keyCode === 229` + 50ms 防抖；拼音/五笔组字期间确认条自动降级为 40px 轻条，绝不抢焦吞字。
 - **诚实的改动与撤回**：StarVessel 自己改的文件写前自动备份至 `.undo/`，支持单文件 Diff 与一键撤回；`exec` 命令或外部 Agent 改的磁盘文件，回合结束后如实列为「外部改动 · 不可撤回」，引导用 `git diff` 审阅，绝不假装全能还原。
-- **本机外部 Agent 协同**：通过出站 `codex-client` 与 `acp-client` 把本机已有的 `@Codex` / `@ACP` 请进虚线画出的子轨，实时看到任务交接、进度、用量分账与待确认操作。
+- **外部 Agent** 可在设置中查看本机检测结果。后端已支持 Codex 和 ACP 委派，桌面输入框尚未接入委派操作。图中的协同子轨使用演示数据。
 
 ### 04 · 答复与收尾
 
@@ -198,7 +198,7 @@ StarVessel 把整套运转搬到明面上：
 - **看清每一轮到底发生了什么**：上下文装了哪 4 块、KV Cache 复用了多少、模型为什么调这个工具、哪条规则拦了手或自动跑了检查，按 `⌘.` 推开舷窗一眼明白。
 - **跑着跑着随时接管方向**：按 `Enter` 在当前步骤结束后立刻插话纠偏，按 `⌘Enter` 排队安排下一步；中文输入法组字期间确认卡自动降级为 40px 轻条，绝不抢焦吞字。
 - **越用越顺手，把习惯写成几行明文**：随口一句纠偏一键存成 `~/.starvessel/rules/*.toml`（提醒模型或自动跑静态 `cargo check`），删文件就彻底卸载，没有黑盒插件税。
-- **数据全在自己硬盘上**：所有会话都是纯文本 `.jsonl` 因果树，自带 API Key 存系统钥匙串，也能通过 ACP / Codex 请本机已有的外部 Agent 一起干活。
+- **本地存储** 使用纯文本 `.jsonl` 保存会话，API Key 存入系统钥匙串。删除会话时会一并清理关联附件、撤回备份和损坏尾段，工作区文件保持原样。
 
 如果你想弄懂 **AI 和 Harness 是怎么配合干活的**，看重过程透明、随时能插话纠偏，也喜欢一步步把工作台调成自己顺手的样子，它就适合你。如果你需要无人值守的超长程复杂任务，或者只想要一个完全不管过程、全权托管在云端的黑盒，那你不需要 StarVessel。
 
@@ -214,47 +214,73 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · 打包或启动桌面端**。在对应平台构建桌面应用（macOS 包带签名）：
+**2 · 在本机编译桌面应用**。按你的平台选择一条命令。macOS 本地构建使用临时签名，无需 Developer ID 证书。
 
 ```sh
-# macOS arm64（生成签名 StarVessel.app 与 .dmg，可选 --keychain-smoke / --notarize）
-bash scripts/package-macos.sh
+# macOS arm64（仅供本机使用，生成的 .dmg 位于 dist/macos/）
+bash scripts/package-macos.sh --ad-hoc
 
 # Windows x64（支持标准包与离线 WebView2 一体包）
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>macOS Release 包实测 21 MB `.app` / 9.8 MB `.dmg`，内置 inside-out Developer ID 签名与 Keychain ACL 冒烟校验。Windows 脚本会生成轻量标准包与内置 Evergreen Standalone WebView2 的离线安装包，也可以在 GitHub Actions 手动运行 **Package Windows** 工作流拿到安装包；两者目前都未签名（首次运行会出现 SmartScreen 提示），尚未经过 Windows 11 真机验收。</sub>
+<sub>Windows 脚本会生成轻量标准包与内置 Evergreen Standalone WebView2 的离线安装包，也可以在 GitHub Actions 手动运行 **Package Windows** 工作流拿到安装包；两者目前都未签名（首次运行会出现 SmartScreen 提示），尚未经过 Windows 11 真机验收。</sub>
 
 > [!NOTE]
 > **Windows 下载哪个安装包？** 一般下载 `StarVessel-<版本>-win-x64-setup.exe`（约 7 MB）即可：Windows 11 自带 WebView2，缺失时安装程序会联网自动补装。只有电脑**既没有 WebView2、安装时又连不上微软下载服务器**（断网电脑、政企内网、精简或禁用了 WebView2 的系统镜像）时，才需要 `StarVessel-<版本>-win-x64-offline-webview2-setup.exe`（约 290 MB），它内置完整的 WebView2 运行时，安装全程不联网。
 
 **3 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
 
+默认使用 `deepseek` 的 `deepseek-reasoner`。保存密钥不会切换模型。要更换服务商，请先在设置中为对应服务商保存密钥，再修改 `~/.starvessel/config.toml` 顶层的这两项并重启桌面应用。`active_provider` 对应 `providers.toml` 中的服务商 ID，`active_model` 填该服务商提供的模型 ID。
+
+```toml
+active_provider = "deepseek"
+active_model = "deepseek-reasoner"
+```
+
 <details>
 <summary><b>也可以全程在终端里跑</b>（<code>sv run</code> · <code>sv daemon --stdio</code>）</summary>
 
 <br>
 
+运行 `sv run` 前先退出使用同一配置目录的桌面应用。`--workspace .` 授权访问当前目录，省略时为纯对话。可用 `--provider` 和 `--model` 临时覆盖默认配置。
+
 ```sh
-cargo run -p sv-daemon -- run "读一下 README.md 并总结核心设计"   # 前台交互确认模式
+cargo run -p sv-daemon -- run --workspace . "读一下 README.md 并总结核心设计"   # 前台交互确认模式
 cargo run -p sv-daemon -- daemon --stdio                         # 父桌面壳特权管道模式
 ```
 
 </details>
 
+<details>
+<summary><b>发布 macOS 安装包 · Developer ID 签名与 Apple 公证</b></summary>
+
+正式签名需要钥匙串中有可用的 `Developer ID Application` 签名身份。脚本会自动查找，也可以用 `--identity` 指定。以下命令二选一，均不加 `--ad-hoc`。
+
+```sh
+# 仅签名
+bash scripts/package-macos.sh
+
+# 签名、提交 Apple 公证并将公证票据附加到 .dmg
+bash scripts/package-macos.sh --notarize
+```
+
+公证前，将 `SV_NOTARY_PROFILE` 设为已保存在钥匙串中的 `notarytool` 配置名称。也可以同时设置 `APPLE_ID`、`APPLE_TEAM_ID` 和 `APPLE_APP_SPECIFIC_PASSWORD`。两条命令都可追加 `--keychain-smoke`，在签名后验证钥匙串访问权限。
+
+</details>
+
 ## 支持的模型与外部协同
 
-DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · 智谱 GLM · Kimi · 通义千问 Qwen · MiniMax · Ollama · LM Studio · 本地多协议网关（yetone/magpie · vLLM）· 任何兼容 OpenAI / Anthropic 的地址 · 出站协同 @Codex / @ACP
+DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · 智谱 GLM · Kimi · 通义千问 Qwen · MiniMax · Ollama · LM Studio · 本地多协议网关（yetone/magpie · vLLM）· 任何兼容 OpenAI / Anthropic 的地址
 
-零重型厂商 SDK，由 4 套薄 HTTP/SSE 驱动直连；跨厂商中途换模型自动隔离加密思考块（`ThoughtBlock`），根绝 HTTP 400。
+以上为协议驱动和预设的支持范围。桌面设置当前可保存 DeepSeek、Anthropic、OpenAI、Google 和 `local-magpie` 的密钥。跨协议时，驱动会丢弃不兼容的加密思考数据。
 
 <details>
 <summary><b>复用本机已有的网关或推理服务</b>（<code>~/.starvessel/providers.toml</code>）</summary>
 
 <br>
 
-如果你本机已在跑 [magpie](https://github.com/yetone/magpie) 或本地推理服务，在 `~/.starvessel/providers.toml` 加几行就能直接复用：
+在 `~/.starvessel/providers.toml` 添加本机 [magpie](https://github.com/yetone/magpie) 的地址。然后为 `local-magpie` 保存与地址匹配的密钥，并按上面的步骤选择该服务商和模型。
 
 ```toml
 [providers.local-magpie]
@@ -274,17 +300,17 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,860 LOC Rust）</summary>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,936 LOC Rust）</summary>
 
 <br>
 
 | 模块 | 职责 | 实测规模 | CI 硬不变量 |
 | :-- | :-- | --: | :-- |
 | [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 831 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
-| [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、零击穿 `context`、`tree`、5 槽 `rules` | 2,195 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，60 单测 0.00s |
-| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,512 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，20/20 `m0_5` 安全测试 |
+| [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,195 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，60 单测 0.00s |
+| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,540 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,099 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,271 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
 | [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 12,466 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 38/38 + Playwright 22/22 |
 
@@ -295,9 +321,10 @@ base_url = "http://127.0.0.1:3425/v1"
 除了开头的 100% 本机运行与零遥测承诺，StarVessel 在权限边界上也同样直白：
 
 - **双通道权限隔离**：确认审批、修改信任模式、保存规则、读写钥匙串、委派外部 Agent 等特权指令，**仅**接受父桌面壳经私有 `--stdio` 匿名管道发来的请求；外部 UDS（`0600`）与 Windows Named Pipe（受保护 SDDL DACL，受限 Token 由内核直接返回 `ERROR_ACCESS_DENIED`）只开放只读、插话与取消。
-- **钥匙串与 Host 绑定**：API Key 仅存 macOS Keychain 或 Windows 凭据管理器，并绑定到对应的 `base_url` 主机名（改 Host 必重新确认）；前端永远拿不到明文密钥，`exec` 与外部 Agent 子进程环境自动清洗已加载密钥与 `STARVESSEL_*`。
+- **密钥与主机绑定**。输入和提交时，设置页会短暂处理明文密钥。保存成功或关闭设置后清空输入，界面只能查询配置状态和脱敏提示。密钥存入系统钥匙串，更换主机或端口需重新授权。`exec` 和外部 Agent 子进程会清除环境中的 `STARVESSEL_*` 和已加载的密钥值。
+- **网络边界**。模型请求会把提示词、相关代码和工具结果发给所选服务商。默认要求 HTTPS，`localhost` 与回环 IP 可用 HTTP。仅对可信局域网的私有 IP，可在用户级 `providers.toml` 对应的 `[providers.<id>]` 下显式设置 `allow_insecure_lan_http = true`。此时密钥与内容将明文传输。获准执行的命令、规则和外部 Agent 可按自身配置联网。
 - **坦诚的路线 A 边界（无系统级 OS 沙箱）**：v2.0 在 macOS 与 Windows 上均未启用 OS 沙箱。内置 6 个工具中的文件工具（`read`/`write`/`edit`/`grep`/`find`）经 `PathFacts`（规范路径 + 软链接复核）严格锁在授权工作区内；本地 `exec` 则以你当前用户权限运行，配 macOS `setpgid`/`killpg` 与 Windows Job Object 进程树清场、跨平台高危命令提醒，以及默认「每次问我」的确认模式。
-- **项目规则信任封顶**：代码仓库自带的 `<workspace>/.starvessel/` 规则硬禁 `allow`、`providers.toml` 覆写与未确认的自动 `run`；首次加载或内容变更必须经哈希确认，写入配置目录在任何信任模式下始终弹窗询问。
+- **项目规则信任封顶**：代码仓库自带的 `<workspace>/.starvessel/` 规则硬禁 `allow`、`providers.toml` 覆写与未确认的自动 `run`；首次加载或内容变更必须经哈希确认，写入配置目录在任何信任模式下始终弹窗询问。当前桌面端尚未提供项目规则哈希确认入口，未确认的项目规则不会生效。
 
 ## 文档
 
@@ -309,8 +336,8 @@ base_url = "http://127.0.0.1:3425/v1"
 
 ## 当前进度
 
-- [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、零击穿 KV Cache 尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
-- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（38/38）/ Playwright Chromium & WebKit（22/22），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
+- [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、固定系统前缀与尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
+- [x] **双端 CI 与 Git 历史密钥扫描**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（38/38）/ Playwright Chromium & WebKit（22/22），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
 - [x] **macOS `arm64` 签名与公证就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
 - [ ] **v2.0 发布收尾**：Windows 11 真机复核（离线 WebView2 安装包与中文 IME）。
 

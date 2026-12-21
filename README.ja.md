@@ -16,7 +16,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
-  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。プロンプト、コード、ツールの実行結果は、あなた自身が providers.toml に設定したモデルプロバイダーにのみ送信されます。">
+  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。モデルへのリクエストは設定したプロバイダーに送信されます。許可したコマンドや外部 Agent も独自に通信することがあります。">
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
@@ -57,7 +57,7 @@
 </picture>
 </p>
 
-システムプロンプトに一時的な指示をつい書き足してしまい、プレフィックスの KV キャッシュを丸ごと無効にしてしまう人は少なくありません。遅くなり、コストも上がります。StarVessel のシステムプレフィックスは最初のターン以降、永久に凍結されます。セッション途中に **Have AI remember**（AI に覚えさせる）で追加した取り決めはメッセージの末尾にアンカーされ、計算済みのキャッシュは **1 バイトも壊れません**。
+システムプレフィックスは初回の組み立て後に固定され、**Have AI remember** の内容はメッセージの末尾に追加されます。実際のキャッシュヒットはプロバイダー次第です。舷窓は直近のキャッシュ読み取り量とローカルで推定したコンテキスト量から再利用率を算出します。過去のターンを選んでも当時のキャッシュ情報は復元されません。
 
 <details>
 <summary><b>コンテキストに関する 3 つの保証</b>（プレフィックス凍結 · 末尾アンカー · ツールのペアを分断しない）</summary>
@@ -67,14 +67,14 @@
 | | 保証 |
 | :-- | :-- |
 | **システムプレフィックスは永久凍結** | `WirePrompt::system()` は最初のターンの組み立て後に読み取り専用となり、セッション途中で先頭のバイト列を書き換えることは決してありません |
-| **末尾アンカーでキャッシュ破壊ゼロ** | セッション途中に **Have AI remember** で追加・変更した取り決めは、単調な投影インデックスに従ってメッセージ末尾にアンカーして送信されます。モデルは通常どおりそれに従い、計算済みの KV キャッシュは **一切壊れません** |
+| **末尾に追加** | **Have AI remember** で内容を変更しても、既存のシステムプレフィックスはバイト単位で維持されます。 |
 | **ツールのペアは決して分断しない** | アンカー位置は `Assistant(tool_calls)` と `ToolResult` の間を厳密に避け、自動圧縮 `compact()` をまたいでも保持されます |
 
 </details>
 
 ### 02 · モデルが考える
 
-モデルが担うのは推論だけです。完了した思考や読み取り、ルールの注意喚起は普段 1 行の要約に静かに折りたたまれており、クリックすれば詳細を確認できます。プロバイダーをまたいで途中でモデルを切り替えても、暗号化された思考ブロック（`ThoughtBlock`）は自動的に隔離され、HTTP 400 は起きません。
+モデルが担うのは推論だけです。完了した思考や読み取り、ルールの注意喚起は普段 1 行の要約に静かに折りたたまれており、クリックすれば詳細を確認できます。
 
 <p align="center">
 <picture>
@@ -97,7 +97,7 @@
 - **実行中の割り込みとキュー**：脱線するのをただ待ってやり直す必要はありません。<kbd>Enter</kbd> で現在のステップ完了後すぐに割り込んで軌道修正、<kbd>⌘</kbd> <kbd>Enter</kbd> で次の作業をキューに追加、<kbd>Esc</kbd> <kbd>Esc</kbd> で穏やかに緊急停止し、子プロセスツリーを片付けます。
 - **CJK 入力メソッド（IME）への干渉ゼロ**：メイン入力欄はネイティブの `<textarea>` を堅持し（`contenteditable` は不使用）、`isComposing` + `keyCode === 229` + 50ms のデバウンスを重ねています。変換中は確認バーが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりすることはありません。
 - **正直な変更と取り消し**：StarVessel 自身が変更するファイルは、書き込み前に `.undo/` へ自動バックアップされ、ファイル単位の Diff とワンクリックの取り消しに対応します。`exec` コマンドや外部 Agent がディスク上で変更したファイルは、ターン終了後に「外部変更 · 取り消し不可」としてありのまま一覧表示し、`git diff` でのレビューへ案内します。何でも元に戻せるふりは決してしません。
-- **ローカルの外部 Agent との協調**：アウトバウンドの `codex-client` と `acp-client` を通じて、手元にすでにある `@Codex` / `@ACP` を破線で描かれたサブトラックに招き入れ、タスクの引き継ぎ、進捗、使用量の内訳、確認待ちの操作をリアルタイムに確認できます。
+- **外部 Agent** の検出結果は設定画面で確認できます。バックエンドは Codex と ACP への委任に対応していますが、デスクトップの入力欄からはまだ委任できません。図のサブトラックはデモデータです。
 
 ### 04 · 回答と仕上げ
 
@@ -201,7 +201,7 @@ StarVessel は、その仕組み全体を見える場所に出します。
 - **毎ターン、実際に何が起きたのかがわかる**：コンテキストに入った 4 つのバケット、KV キャッシュの再利用量、モデルがなぜそのツールを呼んだのか、どのルールが止めたのか、あるいは自動でチェックを走らせたのか。`⌘.` で舷窓（Porthole）を開けばひと目でわかります。
 - **走っている途中でいつでも舵を取れる**：`Enter` で現在のステップ終了後すぐに割り込んで軌道修正、`⌘Enter` で次のステップをキューに追加。IME の変換中は確認カードが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりしません。
 - **使うほど手に馴染み、習慣は数行の平文になる**：ふと口にした軌道修正のひとことを、ワンクリックで `~/.starvessel/rules/*.toml` に保存できます（モデルへの注意喚起、または静的な `cargo check` の自動実行）。ファイルを削除すれば完全にアンインストールされ、ブラックボックスなプラグイン税はありません。
-- **データはすべて自分のディスクに**：すべてのセッションはプレーンテキストの `.jsonl` 因果ツリー。自前の API キーはシステムのキーチェーンに保存され、ACP / Codex を通じて手元の外部 Agent と一緒に作業することもできます。
+- **ローカル保存** ではセッションをプレーンテキストの `.jsonl` に、API キーをシステムのキーチェーンに保存します。セッションを削除すると、添付ファイル、取り消し用バックアップ、破損した末尾の退避データも削除されます。作業フォルダーのファイルは変わりません。
 
 **AI と Harness がどう連携して仕事をしているのか** を理解したい方、過程の透明性といつでも割り込んで軌道修正できることを重視する方、ワークベンチを少しずつ自分の手に馴染む形へ整えていくのが好きな方に向いています。無人で動く超長時間の複雑なタスクが必要な方や、過程をまったく気にせずクラウドに全面的に任せられるブラックボックスだけが欲しい方には、StarVessel は必要ありません。
 
@@ -217,47 +217,73 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · デスクトップアプリをパッケージ化または起動する。** 対応するプラットフォームでデスクトップアプリをビルドします（macOS 版は署名付き）。
+**2 · デスクトップアプリをローカルでビルドする。** お使いの環境に合うコマンドを実行してください。macOS のローカルビルドにはアドホック署名を使うため、Developer ID 証明書は不要です。
 
 ```sh
-# macOS arm64（署名付きの StarVessel.app と .dmg を生成。--keychain-smoke / --notarize は任意）
-bash scripts/package-macos.sh
+# macOS arm64（この Mac での使用に限定。dist/macos/ に .dmg を生成）
+bash scripts/package-macos.sh --ad-hoc
 
 # Windows x64（標準インストーラーと、WebView2 同梱のオフラインインストーラー）
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>macOS のリリースビルドは実測で `.app` が 21 MB、`.dmg` が 9.8 MB。inside-out の Developer ID 署名と Keychain ACL のスモークチェックを内蔵しています。Windows ではスクリプトが軽量な標準インストーラーと、Evergreen Standalone WebView2 を同梱したオフラインインストーラーを生成します。GitHub Actions で **Package Windows** ワークフローを手動実行して入手することもできます。どちらも現時点では未署名（初回起動時に SmartScreen の警告が出ます）で、Windows 11 実機での検証はまだです。</sub>
+<sub>Windows ではスクリプトが軽量な標準インストーラーと、Evergreen Standalone WebView2 を同梱したオフラインインストーラーを生成します。GitHub Actions で **Package Windows** ワークフローを手動実行して入手することもできます。どちらも現時点では未署名（初回起動時に SmartScreen の警告が出ます）で、Windows 11 実機での検証はまだです。</sub>
 
 > [!NOTE]
 > **Windows ではどのインストーラーを選べばよいですか？** 通常は `StarVessel-<バージョン>-win-x64-setup.exe`（約 7 MB）で十分です。Windows 11 には WebView2 が標準搭載されており、見つからない場合はインストーラーがネットワーク経由で自動的に追加します。`StarVessel-<バージョン>-win-x64-offline-webview2-setup.exe`（約 290 MB）が必要なのは、そのマシンに **WebView2 がなく、インストール時に Microsoft のダウンロードサーバーにも接続できない** 場合だけです（オフラインのマシン、企業の閉域ネットワーク、WebView2 を削除・無効化した Windows イメージなど）。完全な WebView2 ランタイムを同梱しており、ネットワークに一切接続せずにインストールできます。
 
 **3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
+初期設定は `deepseek` の `deepseek-reasoner` です。キーを保存してもモデルは切り替わりません。変更するには、設定画面で対象のキーを保存し、`~/.starvessel/config.toml` のトップレベルにある次の 2 項目を編集してアプリを再起動します。`providers.toml` のプロバイダー ID と、そのプロバイダーが提供するモデル ID を指定してください。
+
+```toml
+active_provider = "deepseek"
+active_model = "deepseek-reasoner"
+```
+
 <details>
 <summary><b>最初から最後までターミナルで動かすこともできます</b>（<code>sv run</code> · <code>sv daemon --stdio</code>）</summary>
 
 <br>
 
+同じ設定ディレクトリで `sv run` を使うときは、先にデスクトップアプリを終了してください。`--workspace .` で現在のフォルダーへのアクセスを許可します。省略するとチャット専用になります。`--provider` と `--model` で今回だけ設定を上書きできます。
+
 ```sh
-cargo run -p sv-daemon -- run "README.md を読んで、中心となる設計を要約して"   # フォアグラウンドの対話確認モード
+cargo run -p sv-daemon -- run --workspace . "README.md を読んで、中心となる設計を要約して"   # フォアグラウンドの対話確認モード
 cargo run -p sv-daemon -- daemon --stdio                                       # 親デスクトップシェル用の特権パイプモード
 ```
 
 </details>
 
+<details>
+<summary><b>macOS 版の配布 · Developer ID 署名と Apple の公証</b></summary>
+
+配布用の署名には、キーチェーンに有効な `Developer ID Application` 署名 ID が必要です。スクリプトが自動で検索しますが、`--identity` で指定することもできます。次のいずれかのコマンドを使います。どちらにも `--ad-hoc` は付けません。
+
+```sh
+# 署名のみ
+bash scripts/package-macos.sh
+
+# 署名後に Apple に公証を申請し、公証チケットを .dmg に添付
+bash scripts/package-macos.sh --notarize
+```
+
+公証を申請する場合は、キーチェーンに保存した `notarytool` プロファイルの名前を `SV_NOTARY_PROFILE` に設定します。`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_SPECIFIC_PASSWORD` の 3 つをすべて設定する方法もあります。どちらのコマンドにも `--keychain-smoke` を追加すると、署名後にキーチェーンへのアクセス権を確認できます。
+
+</details>
+
 ## 対応モデルと外部 Agent 連携
 
-DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · ローカルのマルチプロトコルゲートウェイ（yetone/magpie · vLLM）· OpenAI / Anthropic 互換の任意のエンドポイント · アウトバウンド連携 @Codex / @ACP
+DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · ローカルのマルチプロトコルゲートウェイ（yetone/magpie · vLLM）· OpenAI / Anthropic 互換の任意のエンドポイント
 
-重量級のベンダー SDK は一切使わず、4 本の薄い HTTP/SSE ドライバーで直接接続します。プロバイダーをまたいで途中でモデルを切り替えても、暗号化された思考ブロック（`ThoughtBlock`）を自動的に隔離し、HTTP 400 を根絶します。
+上記はドライバーとプリセットの対応範囲です。現在の設定画面でキーを保存できるのは DeepSeek、Anthropic、OpenAI、Google、`local-magpie` です。プロトコルが異なる場合、互換性のない暗号化された思考データは除外されます。
 
 <details>
 <summary><b>手元のゲートウェイや推論サーバーを再利用する</b>（<code>~/.starvessel/providers.toml</code>）</summary>
 
 <br>
 
-手元ですでに [magpie](https://github.com/yetone/magpie) やローカルの推論サーバーを動かしているなら、`~/.starvessel/providers.toml` に数行追加するだけでそのまま再利用できます。
+ローカルの [magpie](https://github.com/yetone/magpie) の接続先を `~/.starvessel/providers.toml` に追加します。その接続先に紐づけたキーを `local-magpie` に保存し、上の手順でプロバイダーとモデルを選択します。
 
 ```toml
 [providers.local-magpie]
@@ -277,17 +303,17 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,860 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,936 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
 | [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 831 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
-| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、キャッシュ破壊ゼロの `context`、`tree`、5 スロットの `rules` | 2,195 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
-| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,512 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 20/20 |
+| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,195 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
+| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,540 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,099 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,271 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
 | [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 12,466 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 38/38 + Playwright 22/22 |
 
@@ -298,9 +324,10 @@ base_url = "http://127.0.0.1:3425/v1"
 冒頭に掲げた 100% ローカル動作とテレメトリゼロの約束に加え、StarVessel は権限の境界についても同じように率直です。
 
 - **デュアルチャネルによる権限分離**：確認の承認、信頼モードの変更、ルールの保存、キーチェーンの読み書き、外部 Agent への委任といった特権コマンドは、親デスクトップシェルがプライベートな匿名 `--stdio` パイプ経由で送るリクエスト **のみ** 受け付けます。外部向けの UDS（`0600`）と Windows Named Pipe（保護された SDDL DACL。制限付きトークンにはカーネルが直接 `ERROR_ACCESS_DENIED` を返します）で開放されるのは、読み取り・割り込み・キャンセルだけです。
-- **キーチェーンとホストのバインド**：API キーは macOS Keychain または Windows 資格情報マネージャーにのみ保存され、対応する `base_url` のホスト名にバインドされます（ホストを変更すると必ず再確認が必要です）。フロントエンドが平文のキーを取得することは決してなく、`exec` と外部 Agent の子プロセスの環境からは、読み込み済みのキーと `STARVESSEL_*` が自動的に除去されます。
+- **キーとホストの紐づけ。** 設定画面は入力と送信の際に平文のキーを扱い、保存に成功したときや画面を閉じたときに入力欄をクリアします。保存先はシステムのキーチェーンで、画面から取得できるのは設定状態とマスク済みのヒントだけです。ホストやポートを変えると再承認が必要です。`exec` と外部 Agent の子プロセスの環境からは `STARVESSEL_*` と読み込み済みのキーの値が除去されます。
+- **ネットワーク通信。** プロンプト、関連コード、ツールの結果は選択したモデルプロバイダーに送信されます。`localhost` とループバック IP 以外は原則 HTTPS が必要です。信頼できる LAN のプライベート IP に限り、ユーザーの `providers.toml` の `[providers.<id>]` に `allow_insecure_lan_http = true` を指定できます。HTTP ではキーと内容が平文で送信されます。許可したコマンド、ルール、外部 Agent は独自に通信できます。
 - **正直な Route A の境界（OS レベルのサンドボックスなし）**：v2.0 では macOS と Windows のどちらでも OS サンドボックスを有効にしていません。組み込みの 6 つのツールのうち、ファイル系ツール（`read`/`write`/`edit`/`grep`/`find`）は `PathFacts`（正規化パス + シンボリックリンクの再検証）によって許可されたワークスペース内に厳密に閉じ込められます。ローカルの `exec` は現在のユーザー権限で実行され、macOS の `setpgid`/`killpg` と Windows Job Object によるプロセスツリーの後片付け、クロスプラットフォームの高リスクコマンド警告、そしてデフォルトの「毎回確認する」モードを備えています。
-- **プロジェクトルールの信頼には上限がある**：リポジトリに同梱された `<workspace>/.starvessel/` のルールでは、`allow`、`providers.toml` の上書き、未確認の自動 `run` がハードに禁止されています。初回の読み込み時と内容の変更時には必ずハッシュ確認が必要で、設定ディレクトリへの書き込みはどの信頼モードでも必ず確認ダイアログが表示されます。
+- **プロジェクトルールの信頼には上限がある**：リポジトリに同梱された `<workspace>/.starvessel/` のルールでは、`allow`、`providers.toml` の上書き、未確認の自動 `run` がハードに禁止されています。初回の読み込み時と内容の変更時には必ずハッシュ確認が必要で、設定ディレクトリへの書き込みはどの信頼モードでも必ず確認ダイアログが表示されます。現在のデスクトップ版にはプロジェクトのハッシュを承認する画面がないため、未承認のルールは無効のままです。
 
 ## ドキュメント
 
@@ -314,8 +341,8 @@ base_url = "http://127.0.0.1:3425/v1"
 
 ## 現在の進捗
 
-- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
-- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（38/38）/ Playwright Chromium & WebKit（22/22）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
+- [x] **両 OS の CI と Git 履歴のシークレット検査**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（38/38）/ Playwright Chromium & WebKit（22/22）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名と公証が完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
 - [ ] **v2.0 リリースの仕上げ**：Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 
