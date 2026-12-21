@@ -303,8 +303,8 @@ base_url = "http://127.0.0.1:3425/v1"
 
 - [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、零击穿 KV Cache 尾插锚定、「刻度」主界面与 64/36 全窗口明窗全景。
 - [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（40/40）/ Playwright Chromium & WebKit（24/24），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
-- [x] **macOS `arm64` 签名打包就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）及 Keychain ACL 冒烟通过。
-- [ ] **v2.0 发布收尾**：Apple 公证（Notarization）、Windows 11 真机离线 WebView2 与中文 IME 实机复核。
+- [x] **macOS `arm64` 签名与公证就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
+- [ ] **v2.0 发布收尾**：Windows 11 真机复核（离线 WebView2 安装包与中文 IME）。
 
 ## 许可证与贡献
 

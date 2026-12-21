@@ -308,8 +308,8 @@ The documents below are written in Chinese.
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the 「刻度」 main interface, and the 64/36 fullscreen Lens.
 - [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (40/40) / Playwright Chromium & WebKit (24/24) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
-- [x] **macOS `arm64` signed packaging ready**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), with the Keychain ACL smoke test passing.
-- [ ] **v2.0 release wrap-up**: Apple notarization, plus real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
+- [x] **macOS `arm64` signed and notarized**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
+- [ ] **v2.0 release wrap-up**: real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 
 ## License and contributing
 

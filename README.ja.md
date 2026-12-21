@@ -308,8 +308,8 @@ base_url = "http://127.0.0.1:3425/v1"
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、「刻度」メイン画面、64/36 の全画面 Lens。
 - [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（40/40）/ Playwright Chromium & WebKit（24/24）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
-- [x] **macOS `arm64` の署名付きパッケージ準備完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）、および Keychain ACL のスモークテストに合格。
-- [ ] **v2.0 リリースの仕上げ**：Apple の公証（Notarization）、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
+- [x] **macOS `arm64` の署名と公証が完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
+- [ ] **v2.0 リリースの仕上げ**：Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 
 ## ライセンスとコントリビューション
 
