@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn keychain_smoke() -> Result<(), &'static str> {
-    let entry = keyring::Entry::new("com.starvessel.v2.m0_smoke", "probe")
+    let entry = keyring::Entry::new("dev.shinlab.starvessel.m0_smoke", "probe")
         .map_err(|_| "无法初始化钥匙串")?;
     let probe = format!("sv-m0-{}", std::process::id());
     entry.set_password(&probe).map_err(|_| "钥匙串写入失败")?;

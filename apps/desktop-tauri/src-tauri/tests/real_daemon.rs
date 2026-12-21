@@ -228,7 +228,7 @@ fn real_keychain_over_stdio_e2e() {
         |_| {},
     ));
     let bridge = app.state::<DaemonBridge>();
-    let _cleanup = Cleanup(keyring::Entry::new("com.starvessel.v2", &provider).unwrap());
+    let _cleanup = Cleanup(keyring::Entry::new("dev.shinlab.starvessel", &provider).unwrap());
     tauri::async_runtime::block_on(async {
         host::host_keychain_set(
             bridge.clone(),

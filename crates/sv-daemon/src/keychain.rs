@@ -19,7 +19,7 @@ pub trait SecretBackend: Send + 'static {
 
 pub struct OsKeyringBackend;
 fn entry(provider: &str) -> Result<Entry> {
-    Entry::new("com.starvessel.v2", provider).map_err(|_| Keychain)
+    Entry::new("dev.shinlab.starvessel", provider).map_err(|_| Keychain)
 }
 impl SecretBackend for OsKeyringBackend {
     fn read(&self, provider: &str) -> Result<Option<String>> {
