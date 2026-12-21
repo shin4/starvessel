@@ -12,7 +12,7 @@
 ### AI と Harness は、こうやって仕事をしている。
 
 **いちばん理解しやすい Agent Harness。**<br>
-毎ターンのコンテキストに何が入り、キャッシュでどれだけ節約でき、ツールとルールがどう引き継がれるのか。Luminous Lens を開けばひと目でわかります。
+毎ターンのコンテキストに何が入り、キャッシュでどれだけ節約でき、ツールとルールがどう引き継がれるのか。舷窓（Porthole）を開けばひと目でわかります。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
@@ -39,19 +39,23 @@
 
 あなたがひとこと話しかけると、Harness は裏側で 4 つのことを行い、ツールの結果を持ってモデルに戻り、もう一度考えさせます。これが Agent ループです。以下の各ステップの画像は、すべて実際の UI の一部です。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/loop-dark.png">
-  <img src="docs/assets/en/loop-light.png" width="832" alt="4 拍のループトラック：01 コンテキスト、02 思考、03 ツール（確認待ち）、04 回答。ツール結果は 01 に還流する">
+  <img src="docs/assets/en/loop-light.png" width="420" alt="4 拍のループ：01 コンテキスト、02 思考、03 ツール（確認待ち）、04 回答。ツール結果は 01 に還流する">
 </picture>
+</p>
 
 ### 01 · コンテキストを装填する
 
-大規模言語モデル自体には記憶がなく、毎ターン、コンテキストを組み立て直して送る必要があります。StarVessel はそれを **システム / ルールと記憶 / ファイルとツール / 会話** の 4 つのバケットに分けた明細として、1 本の目盛り定規の上に描きます。斜線は再利用されたキャッシュ、塗りつぶしはこのターンで新たに計算された部分、末尾の白抜きのマスは末尾アンカーです。
+大規模言語モデル自体には記憶がなく、毎ターン、コンテキストを組み立て直して送る必要があります。StarVessel はそれを **システム / ルールと記憶 / ファイルとツール / 会話** の 4 つのバケットに分けた明細として、1 本の構成バーの上に描きます。斜線は再利用されたキャッシュ、塗りつぶしはこのターンで新たに計算された部分、余白はウィンドウの残量です。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/context-dark.png">
-  <img src="docs/assets/en/context-light.png" width="832" alt="コンテキスト定規と 4 バケット表：24.6k / 128k、キャッシュ再利用 78%、末尾挿入によるキャッシュ破壊 0">
+  <img src="docs/assets/en/context-light.png" width="420" alt="コンテキスト構成バーと 4 バケット表：24.6k / 128k、キャッシュ再利用 78%、クリックしてその場で展開・ファイル表示">
 </picture>
+</p>
 
 システムプロンプトに一時的な指示をつい書き足してしまい、プレフィックスの KV キャッシュを丸ごと無効にしてしまう人は少なくありません。遅くなり、コストも上がります。StarVessel のシステムプレフィックスは最初のターン以降、永久に凍結されます。セッション途中に **Have AI remember**（AI に覚えさせる）で追加した取り決めはメッセージの末尾にアンカーされ、計算済みのキャッシュは **1 バイトも壊れません**。
 
@@ -70,12 +74,12 @@
 
 ### 02 · モデルが考える
 
-モデルが担うのは推論だけです。何を考えたのか、ツール呼び出しの前にどのルールが注意を促したのかは、1 行 1 事のステップ行として並びます。プロバイダーをまたいで途中でモデルを切り替えても、暗号化された思考ブロック（`ThoughtBlock`）は自動的に隔離され、HTTP 400 は起きません。
+モデルが担うのは推論だけです。完了した思考や読み取り、ルールの注意喚起は普段 1 行の要約に静かに折りたたまれており、クリックすれば詳細を確認できます。プロバイダーをまたいで途中でモデルを切り替えても、暗号化された思考ブロック（`ThoughtBlock`）は自動的に隔離され、HTTP 400 は起きません。
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/steps-dark.png">
-  <img src="docs/assets/en/steps-light.png" width="700" alt="ステップ行：思考サマリーと、before_tool スロット上のルールによる注意喚起">
+  <img src="docs/assets/en/steps-light.png" width="700" alt="展開したステップ詳細：思考サマリーと、ツール呼び出し前に発動したルールによる注意喚起">
 </picture>
 </p>
 
@@ -99,10 +103,12 @@
 
 成果物を渡す前に、「仕上げ前」スロットに掛けられたルールが決定的にチェックを実行します。ルールとは、普段 AI を軌道修正するときに口にするひとことを、読みやすい `.toml` 1 本として保存し、5 つの固定ライフサイクルスロットに掛けたものです。スロットは **モデルに送る前**、**ツール呼び出し前**、**ツール呼び出し後**、**同じところで行き詰まったとき**、**仕上げ前** の 5 つ。モデルに注意を促すことも、静的なコマンド（`cargo check` など）を決定的に自動実行することもできます。ファイルを削除すれば完全にアンインストールされます。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/rules-dark.png">
-  <img src="docs/assets/en/rules-light.png" width="832" alt="5 つのスロットのルール表：グローバルルールとハッシュ確認済みのプロジェクトルールを区別し、注意喚起と静的 argv 実行を分けて表示">
+  <img src="docs/assets/en/rules-light.png" width="420" alt="舷窓のルールタブ：5 つの平易なタイミング表示でグローバルルールとハッシュ確認済みのプロジェクトルールを区別">
 </picture>
+</p>
 
 <details>
 <summary><b>決定的なルールの例</b>（<code>~/.starvessel/rules/cargo-check.toml</code>）</summary>
@@ -128,45 +134,45 @@ argv = ["cargo", "check", "--quiet"]
 
 ## デスク全景
 
-メインのワークベンチは「刻度」（目盛り）レイアウトを採用しています。カードも影もなく、ヘアラインだけで領域を区切ります。左にセッションと信頼境界、中央に会話、右には 156px のコンテキスト定規が常駐します。Paper Light（`#F7F6F3`）と Carbon Dark（`#0B0C0E`）の両テーマにネイティブ対応し、全体で `400`/`600` のウェイトと等幅の数字だけを使います。
+メインのワークベンチは静かな 2 カラムの「刻度」レイアウトを採用しています。カードも影もなく、ヘアラインだけで領域を区切ります。左にセッションと信頼境界、右側に会話と下部の決定ゾーンを置き、**舷窓（Porthole）** は普段トップバー右上の小さなカプセルに収まります。Paper Light（`#F7F6F3`）と Carbon Dark（`#0B0C0E`）の両テーマにネイティブ対応し、全体で `400`/`600` のウェイトと等幅の数字だけを使います。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/desk-dark.png">
-  <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel の Luminous Studio Desk メイン画面：ヘアラインのステップ行、下部の決定ゾーン、右側の 156px コンテキスト定規">
+  <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel の 2 カラムワークベンチ：1 行に折りたたまれた処理経過、正直なファイル変更カード、下部の決定ゾーン、トップバーの舷窓カプセル">
 </picture>
 
-定規には 3 段階の開き方があります。普段は静かに待機して邪魔をせず、見たいときにだけ開きます。**Demo**（デモ）をクリックしたときだけ 4 拍のループを 1 マスずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
+舷窓の状態は **トップバーの待機カプセル** と **`⌘.` の 380px ドロワー** の 2 つだけです。普段は視界を邪魔せず、見たいときにだけ開きます。**Demo**（デモ）をクリックしたときだけ 4 拍のループを 1 拍ずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
-  <img src="docs/assets/en/lens-states-light.png" width="832" alt="定規の 3 段階の開き方：156px の待機状態、348px の Luminous Lens サイドパネル、64/36 の全画面 Lens。読み方の凡例付き">
+  <img src="docs/assets/en/lens-states-light.png" width="832" alt="舷窓の 2 つの状態：トップバーの待機カプセルと 380px の舷窓ドロワー。読み方の凡例付き">
 </picture>
 
 | キー | 動作 |
 | :-- | :-- |
-| <kbd>⌘</kbd> <kbd>.</kbd> | 定規 ⇄ 348px の Luminous Lens サイドパネル |
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> | 64/36 の全画面 Lens を開く |
+| <kbd>⌘</kbd> <kbd>.</kbd> | トップバーカプセル ⇄ 380px の舷窓ドロワー |
 | <kbd>Enter</kbd> / <kbd>⌘</kbd> <kbd>Enter</kbd> | 実行中に割り込んで軌道修正 / 次のステップをキューに追加 |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | 緊急停止して子プロセスツリーを片付ける |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd> / <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>R</kbd> | その場でフォークして別案を試す / ルールを開く |
 | <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>⌘</kbd> <kbd>,</kbd> | コマンドパレット / 設定 |
 
 <sub>Windows では <kbd>⌘</kbd> を <kbd>Ctrl</kbd> に読み替えてください。</sub>
 
 <details>
-<summary><b>64/36 全画面 Lens の全体像</b>（ループトラック · 定規 · 4 バケット表 · シングルビューのインスペクター）</summary>
+<summary><b>舷窓を開いたときの全体像</b>（会話と 380px の舷窓ドロワーを並べて確認）</summary>
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-dark.png">
-  <img src="docs/assets/en/lens-light.png" width="832" alt="StarVessel の全画面 Lens：左 64% に 4 拍のループトラック、コンテキスト定規、4 バケット表、右 36% にシングルビューのインスペクター">
+  <img src="docs/assets/en/lens-light.png" width="832" alt="380px の舷窓ドロワーを開いた StarVessel：4 拍のループ、1 本のコンテキスト構成バー、4 バケット明細">
 </picture>
 
 | | |
 | :-- | :-- |
-| **4 マスのループトラック、クリックした場所で止まる** | `01 コンテキスト · 02 思考 · 03 ツール · 04 回答` の 4 マスはいつでもクリックして任意の拍で止められます。`←` / `→` でターンをまたいでキャッシュとツールの変化を見比べられます |
-| **右側はひとつのビューに集中** | 上部の `Run`（実行）· `Files`（ファイル）· `Notes`（記憶）· `JSONL` の 4 つのタブで、一度に見るのはひとつだけ。左側の任意の拍や 4 バケット表の行をクリックすると、タブが連動して切り替わります |
-| **完全なキーボードアクセシビリティ** | すべての Tablist が `←`/`→`、`Home`/`End` によるフォーカス移動に対応し、グローバルなターン切り替えと衝突しません |
+| **4 拍のループ、クリックした行で止まる** | `01 コンテキスト · 02 思考 · 03 ツール · 04 回答` の各行をクリックするとその拍で止まり、対応するバケットが連動してハイライトされます。`‹ T02 ›` でターン切り替えも可能 |
+| **1 本の構成バーとインライン展開** | ウィンドウ上限に対する 1 本のバー（斜線 = キャッシュ再利用、塗りつぶし = 新規計算、余白 = 残量）。各バケットをその場で展開し、読み込んだファイルをそのまま開けます |
+| **一時メモと長期ルールの明確な分離** | **Have AI remember** はこのセッション限り、繰り返し使う約束は平易な **Rules** タブに整理。**Branches** タブは実際にフォークしたときだけ現れます |
 
 </details>
 
@@ -175,12 +181,14 @@ argv = ["cargo", "check", "--quiet"]
 
 <br>
 
-任意のターンで別の方向を試したくなったら、その場で `O(1)` の **フォーク** により新しい案を分岐できます。ディスク上のファイルはそのままで、元のメインラインを汚しません。
+任意のターンで別の方向を試したくなったら、その場で `O(1)` の **フォーク** により新しい案を分岐できます。ディスク上のファイルはそのままで、元のメインラインを汚しません。フォークを作ると、舷窓に **Branches** タブが自動で現れます。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/branches-dark.png">
-  <img src="docs/assets/en/branches-light.png" width="832" alt="O(1) の因果フォークツリー：左にツリー、右にプレビュー。その場でフォークして新しい案を試す">
+  <img src="docs/assets/en/branches-light.png" width="420" alt="フォーク時に現れる Branches タブ：O(1) の因果フォークツリー">
 </picture>
+</p>
 
 </details>
 
@@ -190,7 +198,7 @@ argv = ["cargo", "check", "--quiet"]
 
 StarVessel は、その仕組み全体を見える場所に出します。
 
-- **毎ターン、実際に何が起きたのかがわかる**：コンテキストに入った 4 つのバケット、KV キャッシュの再利用量、モデルがなぜそのツールを呼んだのか、どのルールが止めたのか、あるいは自動でチェックを走らせたのか。`⌘.` で Luminous Lens を開けばひと目でわかります。
+- **毎ターン、実際に何が起きたのかがわかる**：コンテキストに入った 4 つのバケット、KV キャッシュの再利用量、モデルがなぜそのツールを呼んだのか、どのルールが止めたのか、あるいは自動でチェックを走らせたのか。`⌘.` で舷窓（Porthole）を開けばひと目でわかります。
 - **走っている途中でいつでも舵を取れる**：`Enter` で現在のステップ終了後すぐに割り込んで軌道修正、`⌘Enter` で次のステップをキューに追加。IME の変換中は確認カードが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりしません。
 - **使うほど手に馴染み、習慣は数行の平文になる**：ふと口にした軌道修正のひとことを、ワンクリックで `~/.starvessel/rules/*.toml` に保存できます（モデルへの注意喚起、または静的な `cargo check` の自動実行）。ファイルを削除すれば完全にアンインストールされ、ブラックボックスなプラグイン税はありません。
 - **データはすべて自分のディスクに**：すべてのセッションはプレーンテキストの `.jsonl` 因果ツリー。自前の API キーはシステムのキーチェーンに保存され、ACP / Codex を通じて手元の外部 Agent と一緒に作業することもできます。
@@ -281,7 +289,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
 | [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 20/20 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 14,142 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 40/40 + Playwright 24/24 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 12,466 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 38/38 + Playwright 22/22 |
 
 </details>
 
@@ -306,8 +314,8 @@ base_url = "http://127.0.0.1:3425/v1"
 
 ## 現在の進捗
 
-- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、「刻度」メイン画面、64/36 の全画面 Lens。
-- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（40/40）/ Playwright Chromium & WebKit（24/24）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、KV キャッシュ破壊ゼロの末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
+- [x] **両 OS の CI が 7/7 グリーン**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（38/38）/ Playwright Chromium & WebKit（22/22）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名と公証が完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
 - [ ] **v2.0 リリースの仕上げ**：Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 

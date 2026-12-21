@@ -6,15 +6,12 @@ import { composer } from './composer';
 import { diffDialog } from './diffDialog';
 import { emptyDesk } from './emptyDesk';
 import { errors } from './errors';
-import { gauge } from './gauge';
 import { ime } from './ime';
 import { leftRail } from './leftRail';
-import { lens } from './lens';
 import { loopStage } from './loopStage';
-import { luminousLens } from './luminousLens';
 import { m0Spike } from './m0Spike';
 import { markdown } from './markdown';
-import { remember } from './remember';
+import { porthole } from './porthole';
 import { settings } from './settings';
 import { topBar } from './topBar';
 import { turnStream } from './turnStream';
@@ -25,15 +22,12 @@ export const en: Messages = {
   topBar,
   diffDialog,
   emptyDesk,
-  gauge,
   ime,
   app,
   commandPalette,
   leftRail,
-  lens,
-  remember,
   loopStage,
-  luminousLens,
+  porthole,
   turnStream,
   composer,
   settings,

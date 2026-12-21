@@ -5,12 +5,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export const app: Messages['app'] = {
   emptyContext: {
     system: { label: 'System setup', preview: 'The 4 context buckets are assembled after your first message' },
-    rulesAndNotes: { label: 'My standing notes and rules', preview: 'No rules or “Have AI remember” notes assembled yet' },
-    filesAndTools: { label: 'Files read and tools', preview: 'No files read yet' },
-    conversation: { label: 'Conversation and run log', preview: 'Waiting for the first turn' },
+    rulesAndNotes: { label: 'Rules & notes', preview: 'No rules or “Have AI remember” notes assembled yet' },
+    filesAndTools: { label: 'Files & tools', preview: 'No files read yet' },
+    conversation: { label: 'Conversation', preview: 'Waiting for the first turn' },
   },
   ready: 'Ready',
-  fallbackTitle: 'StarVessel Luminous Studio Desk',
+  fallbackTitle: 'StarVessel',
   mainAria: 'Main workspace',
   errors: {
     listSessions: 'Could not read the local session list',
@@ -58,8 +58,8 @@ export const app: Messages['app'] = {
   undone: (restored: number, skippedExternal: number) =>
     `Undid ${plural(restored, 'file', 'files')} edited by StarVessel; ${plural(skippedExternal, 'external change', 'external changes')} left as is`,
   ruleSaved: (name: string) => `Rule saved: ${name}`,
-  defaultRuleName: 'Custom correction rule',
-  notesUpdated: '“Have AI remember” updated (this session only; sent to the AI every turn)',
+  defaultRuleName: 'Custom rule',
+  notesUpdated: '“Have AI remember” updated (this session only)',
   peerCancelledProgress: 'Interrupt sent and the child process group cleaned up (no leftover processes)',
   peerInterruptSent: (peer: string) => `Sent a graceful interrupt to ${peer}`,
   workspaceRevealed: (path: string) => `Revealed ${path} in the file manager`,

@@ -66,11 +66,24 @@ describe('i18n', () => {
   });
 
   it('re-renders mounted components when the language switches', () => {
-    render(<TopBar session={SESSION} onOpenCommandPalette={() => {}} onRevealWorkspace={() => {}} onPickWorkspace={() => {}} />);
+    render(
+      <TopBar
+        session={SESSION}
+        context={{ totalTokens: 0, limitTokens: 128000, cachedTokens: 0, cacheHitRatio: 0, buckets: [], turnDeltas: [] }}
+        portholeOpen={false}
+        hasPendingConfirm={false}
+        onTogglePorthole={() => {}}
+        onOpenCommandPalette={() => {}}
+        onRevealWorkspace={() => {}}
+        onPickWorkspace={() => {}}
+      />,
+    );
     expect(screen.getByText(zh.topBar.bind)).toBeInTheDocument();
+    expect(screen.getByText(zh.topBar.porthole)).toBeInTheDocument();
 
     act(() => setLocalePreference('en'));
     expect(screen.getByText(en.topBar.bind)).toBeInTheDocument();
+    expect(screen.getByText(en.topBar.porthole)).toBeInTheDocument();
     expect(screen.queryByText(zh.topBar.bind)).not.toBeInTheDocument();
   });
 

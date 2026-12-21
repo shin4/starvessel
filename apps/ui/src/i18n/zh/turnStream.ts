@@ -17,6 +17,11 @@ export const turnStream = {
   kindThinking: '思考',
   toolFallback: '工具',
 
+  // Collapsed routine process summary
+  processTools: (n: number) => `${n} 步工具`,
+  processRuleRun: (cmd: string) => `已运行 ${cmd}`,
+  processRuleHints: (n: number) => `${n} 条规则提醒`,
+
   // External agent sub-track
   peerRunning: (elapsed: string) => `进行中 ${elapsed}`,
   peerWaiting: (elapsed: string) => `等待确认 ${elapsed}`,
@@ -74,8 +79,6 @@ export const turnStream = {
 
   // Thinking and streaming
   thoughtSummary: (chars: number) => `摘要 ${chars} 字`,
-  collapseThought: '收起思考摘要',
-  expandThought: '展开思考摘要',
   generating: '生成中…',
   generatingPrefix: '正在生成 · ',
   backToLatest: '回到最新',

@@ -458,27 +458,27 @@
       const NODES = {
         ui: {
           id: 'ui',
-          name: '明窗书桌 UI',
+          name: '星舟前端 UI',
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
           loc: '12.3k LOC TS/CSS · 36 单测 · 18 E2E',
-          milestone: 'v2.0 已落地 · 双态明窗全景',
+          milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
-          role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。右侧常驻 156px 上下文刻度尺，按 ⌘. 展开为 348px 侧栏或 ⌘⇧. 展开 64/36 全景明窗。',
+          role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
           highlights: [
-            { title: '刻度尺 ↔ 明窗（156px 刻度 → 348px 侧栏 → 64/36 全景）', desc: 'View Transition (flushSync) 平滑展开；静息优先的 4 格循环轨（点击定格、演示逐格走）、零内嵌文字刻度尺（斜纹 = 复用缓存，实心 = 本轮新算）、四桶表、右侧单视图检视器（执行 | 文件 | 记住 | JSONL）及 5 挂点规则表。' },
+            { title: '微缩胶囊 ↔ 舷窗抽屉（顶栏胶囊 ⇄ ⌘. 380px 抽屉）', desc: '平时安静两栏；推开舷窗后同源展示静息 4 拍循环（点击定格、演示逐格走）、唯一一根上下文构成条（斜纹 = 复用缓存，实心 = 本轮新算，留白 = 窗口余量）、可原地展开文件定位的四桶表，以及全白话 5 挂点规则表（分支页签仅在分叉后按需浮现）。' },
             { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；外部协作者一律用虚线；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
             { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认条降级为 40px 轻条。' },
             { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
           ],
-          snippetTitle: '4 拍明窗闭环（侧栏与全景同源）',
+          snippetTitle: '4 拍舷窗闭环（单一 380px 抽屉）',
           snippet:
 `01 上下文  → 24.6k / 128k · 78% 缓存复用 · 📌 尾插 0 击穿
 02 思考    → 推理与策略拆解（ThoughtBlock 跨源防 400）
 03 工具 ↺  → edit src/auth.rs · ⚙ cargo check (exit 0) → 回流上下文
 04 答复    → +2.0k 落盘 .jsonl · Diff / 撤回 · 外部改动如实列示`,
-          rationale: '不做黑盒最强、不做大而全、也不盲从极简教条；用清晰克制的「明窗书桌」让大家真正看懂 Agent 在 Harness 中的流向，并在日常使用中与 AI 一起成长。'
+          rationale: '不做黑盒最强、不做大而全、也不盲从极简教条；用清晰克制的两栏工作台与按需推开的「舷窗」让大家真正看懂 Agent 在 Harness 中的流向，并在日常使用中与 AI 一起成长。'
         },
 
         shell: {
@@ -1577,7 +1577,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           <div class="flex flex-col gap-3">
             <div>
               <div class="text-xs font-medium text-[var(--primary)]">全景导览 · 默认静谧态</div>
-              <h2 class="text-base font-semibold text-[var(--foreground)] mt-1">明窗书桌 · 看懂 Agent 流向的分层架构</h2>
+              <h2 class="text-base font-semibold text-[var(--foreground)] mt-1">星舟 · 看懂 Agent 流向的分层架构</h2>
               <p class="text-xs text-[var(--muted-foreground)] leading-relaxed mt-1.5">
                 不做黑盒最强、不做大而全、也不盲从极简教条——点击左侧任意<strong class="font-medium text-[var(--foreground)]">功能模块节点</strong>或<strong class="font-medium text-[var(--foreground)]">交互连线</strong>，直接看清 Agent 在 Harness 中的完整流向、数据边界与设计取舍。
               </p>

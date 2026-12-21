@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type CompositionEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { CornerDownLeft, FolderOpen, Pin, X } from 'lucide-react';
+import { useEffect, useState, type CompositionEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { CornerDownLeft, Pin, X } from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
 import type { DeskError } from '../core/stream-reducer';
 import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
 import { useT } from '../i18n';
-import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
 export interface ComposerProps {
   draft: string;
@@ -13,7 +12,6 @@ export interface ComposerProps {
   hasMessages?: boolean;
   notesCount?: number;
   disabled?: boolean;
-  workspace: string | null;
   trustMode: TrustMode;
   pendingConfirm: ConfirmRequest | null;
   confirmError?: string | null;
@@ -32,7 +30,6 @@ export interface ComposerProps {
   onDismissError?: () => void;
   onOpenSettings?: () => void;
   onRetryRefresh?: () => void;
-  onPickWorkspace: () => void;
   onOpenNotes?: () => void;
 }
 
@@ -42,7 +39,6 @@ export interface ComposerProps {
  * The confirmation and the input share one "decision zone" under a 1.5px ink edge:
  * - When `isComposing` is true and a `ConfirmRequest` is active, the confirmation
  *   shrinks to a non-focus-stealing 40px line above the textarea.
- * - The shortcut hint is the trigger of a declarative `popover="hint"` toggletip.
  * - `排队` (FollowUp) appears only while a run is active so the idle state stays quiet.
  */
 export function Composer({
@@ -52,7 +48,6 @@ export function Composer({
   hasMessages = true,
   notesCount = 0,
   disabled = false,
-  workspace,
   trustMode,
   pendingConfirm,
   confirmError = null,
@@ -70,7 +65,6 @@ export function Composer({
   onDismissError,
   onOpenSettings,
   onRetryRefresh,
-  onPickWorkspace,
   onOpenNotes,
 }: ComposerProps) {
   const t = useT().composer;
@@ -78,21 +72,6 @@ export function Composer({
   const [editedArgsJson, setEditedArgsJson] = useState('');
   const [skipping, setSkipping] = useState(false);
   const [skipReason, setSkipReason] = useState('');
-  const [helpOpen, setHelpOpen] = useState(false);
-  const helpPopoverRef = useRef<HTMLDivElement | null>(null);
-  const rememberTip = useRememberTipController({ openOnClick: false });
-
-  // Sync aria-expanded for `?` shortcut toggletip
-  useEffect(() => {
-    const el = helpPopoverRef.current;
-    if (!el) return;
-    const onToggle = (ev: Event) => {
-      const te = ev as ToggleEvent;
-      setHelpOpen(te.newState === 'open');
-    };
-    el.addEventListener('toggle', onToggle);
-    return () => el.removeEventListener('toggle', onToggle);
-  }, []);
 
   // Reset inline confirm forms when active confirmation request changes
   useEffect(() => {
@@ -149,9 +128,10 @@ export function Composer({
       : t.placeholderNew;
 
   const submitDisabled = disabled || !draft.trim();
+  const confirmFootnote = pendingConfirm ? pendingConfirm.reason || pendingConfirm.title : '';
 
   return (
-    <div className="shrink-0 px-8 pb-[18px]">
+    <div className="shrink-0 px-7 pb-[18px]">
       <div className="sv-zone max-w-[800px] mx-auto" data-composing={isComposing ? 'true' : 'false'}>
         {/* Actionable error strip (HostMismatch, missing API key, daemon offline, …) */}
         {deskError && (
@@ -323,10 +303,7 @@ export function Composer({
               </div>
             </div>
 
-            <p className="sv-zone-note">
-              <span style={{ color: 'var(--sv-ink-muted)' }}>{pendingConfirm.title}</span>
-              {pendingConfirm.reason ? `　${pendingConfirm.reason}` : ''}
-            </p>
+            {confirmFootnote && <p className="sv-zone-note">{confirmFootnote}</p>}
 
             {confirmError && (
               <p data-testid="confirm-error-alert" role="alert" className="sv-zone-alert">
@@ -401,7 +378,7 @@ export function Composer({
           </div>
 
           <div className="sv-zone-foot">
-            <div className="flex items-center gap-[18px] text-xs min-w-0">
+            <div className="flex items-center gap-4 text-xs min-w-0">
               {isComposing ? (
                 <span
                   data-testid="ime-status-pill"
@@ -411,66 +388,21 @@ export function Composer({
                   {t.imeGuard}
                 </span>
               ) : (
-                <>
-                  {!workspace && (
-                    <button type="button" className="sv-link inline-flex items-center gap-1.5" onClick={onPickWorkspace}>
-                      <FolderOpen size={12} aria-hidden="true" />
-                      {t.bindFolder}
-                    </button>
-                  )}
-                  {onOpenNotes && (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="composer-notes-btn"
-                        aria-describedby="sv-remember-composer-tip"
-                        className="sv-remember-composer-trigger sv-link inline-flex items-center gap-1.5"
-                        {...rememberTip.triggerProps}
-                        onClick={() => {
-                          rememberTip.closeNow();
-                          onOpenNotes();
-                        }}
-                      >
-                        <Pin size={12} aria-hidden="true" />
-                        <span className="whitespace-nowrap">
-                          {t.remember}
-                          {notesCount > 0 && <span className="sv-num"> · {notesCount}</span>}
-                        </span>
-                      </button>
-                      <RememberPrinciplePopover
-                        id="sv-remember-composer-tip"
-                        testId="remember-composer-popover"
-                        popoverRef={rememberTip.popoverRef}
-                        {...rememberTip.popoverProps}
-                      />
-                    </>
-                  )}
+                onOpenNotes && (
                   <button
                     type="button"
-                    data-testid="composer-help-btn"
-                    popoverTarget="sv-composer-help"
-                    aria-label={t.helpAria}
-                    aria-expanded={helpOpen}
-                    className="sv-help-trigger sv-link sv-mono text-[11.5px] truncate"
-                    style={{ color: 'var(--sv-ink-subtle)' }}
+                    data-testid="composer-notes-btn"
+                    title={t.rememberTitle}
+                    className="sv-link inline-flex items-center gap-1.5"
+                    onClick={onOpenNotes}
                   >
-                    {t.helpLine(isRunning)}
+                    <Pin size={12} aria-hidden="true" />
+                    <span className="whitespace-nowrap">
+                      {t.remember}
+                      {notesCount > 0 && <span className="sv-num"> · {notesCount}</span>}
+                    </span>
                   </button>
-                  <div
-                    ref={helpPopoverRef}
-                    id="sv-composer-help"
-                    data-sv-toggletip=""
-                    popover="hint"
-                    role="tooltip"
-                    data-testid="composer-help-popover"
-                    className="sv-toggletip"
-                  >
-                    <span className="sv-mono">Enter</span> {t.helpSend} ·{' '}
-                    <span className="sv-mono">⌘Enter</span> {t.helpQueue} ·{' '}
-                    <span className="sv-mono">Shift+Enter</span> {t.helpNewline} ·{' '}
-                    <span className="sv-mono">Esc Esc</span> {t.helpStop}
-                  </div>
-                </>
+                )
               )}
             </div>
 

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('StarVessel v2 M0-1 Luminous Studio Desk Gate', () => {
+test.describe('StarVessel v2 M0-1 Workbench Gate', () => {
   test('renders Warm Paper & Warm Obsidian themes via compact cycle button with zero dark-mode shadows and proper typography', async ({
     page,
   }) => {

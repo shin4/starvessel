@@ -3,7 +3,7 @@ import type { Messages } from '../types';
 export const settings: Messages['settings'] = {
   // Header and navigation
   title: 'Settings',
-  escHint: 'Esc to return to the desk',
+  escHint: 'Esc to close',
   close: 'Close settings',
   navAria: 'Settings sections',
   pledge: 'No telemetry · no cloud account · no cloud sync.',
@@ -37,7 +37,7 @@ export const settings: Messages['settings'] = {
   // Section 2: external agents
   peersTitle: 'External agents',
   peersAria: 'External agent engines',
-  peersNote: 'Every request they make comes back to the desk for you to confirm.',
+  peersNote: 'Every request they make comes back here for you to confirm.',
   peersEmpty: 'No external agents detected',
   peerReady: 'Ready',
   peerMissing: 'Not detected',

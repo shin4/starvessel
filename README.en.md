@@ -12,7 +12,7 @@
 ### This is how AI and a Harness get work done.
 
 **The easiest Agent Harness to understand.**<br>
-What went into the context this turn, how much the cache saved, how tools and rules hand off to each other — open the Luminous Lens and see it at a glance.
+What went into the context this turn, how much the cache saved, how tools and rules hand off to each other — open the Porthole and see it at a glance.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
@@ -39,19 +39,23 @@ What went into the context this turn, how much the cache saved, how tools and ru
 
 You say one sentence; behind the scenes the Harness does four things, then goes back to the model with the tool results for another round of thinking. That is the Agent loop. Every picture below is a real piece of the interface.
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/loop-dark.png">
-  <img src="docs/assets/en/loop-light.png" width="832" alt="The four-beat loop track: 01 Context, 02 Thinking, 03 Tool (awaiting confirmation), 04 Answer, with tool results flowing back to 01">
+  <img src="docs/assets/en/loop-light.png" width="420" alt="The four-beat loop: 01 Context, 02 Thinking, 03 Tool (awaiting confirmation), 04 Answer, with tool results flowing back to 01">
 </picture>
+</p>
 
 ### 01 · Assemble the context
 
-A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & notes / Files & tools / Conversation** — and draws them on a single ruler: hatching is reused cache, solid is computed this turn, and the hollow cell at the end is the tail anchor.
+A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & notes / Files & tools / Conversation** — and draws them on a single bar: hatching is reused cache, solid is computed this turn, and blank is headroom left in the window.
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/context-dark.png">
-  <img src="docs/assets/en/context-light.png" width="832" alt="The context ruler and four-bucket table: 24.6k / 128k, 78% cache reuse, zero cache busts from tail anchoring">
+  <img src="docs/assets/en/context-light.png" width="420" alt="The single context bar and four-bucket ledger: 24.6k / 128k, 78% cache reuse, expandable inline with file reveal links">
 </picture>
+</p>
 
 Many people casually drop a temporary instruction into the system prompt and bust the entire prefix KV cache — slower and more expensive. StarVessel's system prefix is frozen for good after the first turn; anything you add mid-session with **Have AI remember** is anchored at the tail of the messages, so the cache already computed takes **zero busts**.
 
@@ -70,12 +74,12 @@ Many people casually drop a temporary instruction into the system prompt and bus
 
 ### 02 · The model thinks
 
-The model only does the reasoning. What it thought and which rule nudged it before a tool call are laid out as step rows, one thing per row. When you switch models across providers mid-session, encrypted reasoning blocks (`ThoughtBlock`) are isolated automatically — no HTTP 400.
+The model only does the reasoning. Completed thinking, read-only lookups, and rule reminders fold quietly into a single summary line — click to reveal every step. When you switch models across providers mid-session, encrypted reasoning blocks (`ThoughtBlock`) are isolated automatically — no HTTP 400.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/steps-dark.png">
-  <img src="docs/assets/en/steps-light.png" width="700" alt="Step rows: a thinking summary and a rule reminder on the before_tool slot">
+  <img src="docs/assets/en/steps-light.png" width="700" alt="Expanded step details: a thinking summary and a rule reminder triggered before a tool call">
 </picture>
 </p>
 
@@ -99,10 +103,12 @@ When the model wants to call a tool, the call passes the rules first, then you. 
 
 Before delivery, the rules on the "before stop" slot run their checks deterministically. A rule is the thing you would normally say to correct the AI, saved as one readable `.toml` and attached to one of 5 fixed lifecycle slots: **before sending to the model**, **before a tool call**, **after a tool call**, **when stuck in a loop**, and **before stop**. It can give the model a reminder, or deterministically run a static command (such as `cargo check`). Delete the file and it is fully uninstalled.
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/rules-dark.png">
-  <img src="docs/assets/en/rules-light.png" width="832" alt="The rule table across 5 slots: global rules versus hash-confirmed project rules, with reminders and static argv execution kept apart">
+  <img src="docs/assets/en/rules-light.png" width="420" alt="The Porthole rules tab: 5 plain-language checkpoints separating global rules from hash-confirmed project rules, with reminders and static commands kept distinct">
 </picture>
+</p>
 
 <details>
 <summary><b>What a deterministic rule looks like</b> (<code>~/.starvessel/rules/cargo-check.toml</code>)</summary>
@@ -128,45 +134,45 @@ argv = ["cargo", "check", "--quiet"]
 
 ## The whole desk
 
-The main workbench uses the 「刻度」 ("graduation") layout: no cards, no shadows, only hairlines to divide regions. Sessions and the trust boundary live on the left, the conversation in the middle, and a 156px context ruler stays on the right. Paper Light (`#F7F6F3`) and Carbon Dark (`#0B0C0E`) are both first-class themes; the whole UI uses only `400`/`600` weights and tabular monospace numerals.
+The main workbench uses a quiet two-column 「刻度」 layout: no cards, no shadows, only hairlines to divide regions. Sessions and the trust boundary live on the left, the conversation and bottom decision zone fill the main canvas, and the **Porthole** rests as a compact pill in the top bar. Paper Light (`#F7F6F3`) and Carbon Dark (`#0B0C0E`) are both first-class themes; the whole UI uses only `400`/`600` weights and tabular monospace numerals.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/desk-dark.png">
-  <img src="docs/assets/en/desk-light.png" width="832" alt="The StarVessel Luminous Studio Desk: hairline step rows, the bottom decision zone, and the 156px context ruler on the right">
+  <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel two-column workbench: folded routine step line, honest file change cards, bottom decision zone, and top-bar Porthole pill">
 </picture>
 
-The ruler has three apertures. It rests quietly by default and opens only when you want to look; it steps through the 4-beat loop only when you click **Demo**, then settles and stays still, strictly honoring `prefers-reduced-motion`.
+The Porthole has just two states: a **top-bar pill at rest** and a **380px drawer on `⌘.`**. It stays out of your way until you want to look, and steps through the 4-beat loop only when you click **Demo**, then settles still, strictly honoring `prefers-reduced-motion`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
-  <img src="docs/assets/en/lens-states-light.png" width="832" alt="The ruler's three apertures: 156px at rest, the 348px Luminous Lens side panel, and the 64/36 fullscreen Lens, with a reading legend">
+  <img src="docs/assets/en/lens-states-light.png" width="832" alt="The two Porthole states: the top-bar pill at rest and the 380px Porthole drawer, with a reading legend">
 </picture>
 
 | Keys | What it does |
 | :-- | :-- |
-| <kbd>⌘</kbd> <kbd>.</kbd> | Ruler ⇄ 348px Luminous Lens side panel |
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> | Open the 64/36 fullscreen Lens |
+| <kbd>⌘</kbd> <kbd>.</kbd> | Top-bar pill ⇄ 380px Porthole drawer |
 | <kbd>Enter</kbd> / <kbd>⌘</kbd> <kbd>Enter</kbd> | Steer while running / queue the next step |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | Stop and clean up the child process tree |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd> / <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>R</kbd> | Fork to try a new idea / open Rules |
 | <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>⌘</kbd> <kbd>,</kbd> | Command palette / Settings |
 
 <sub>On Windows, replace <kbd>⌘</kbd> with <kbd>Ctrl</kbd>.</sub>
 
 <details>
-<summary><b>The full 64/36 fullscreen Lens</b> (loop track · ruler · four-bucket table · single-view inspector)</summary>
+<summary><b>With the Porthole open</b> (conversation beside the 380px Porthole drawer)</summary>
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-dark.png">
-  <img src="docs/assets/en/lens-light.png" width="832" alt="The StarVessel fullscreen Lens: the four-beat loop track, context ruler, and four-bucket table on the left 64%, and a single-view inspector on the right 36%">
+  <img src="docs/assets/en/lens-light.png" width="832" alt="StarVessel with the 380px Porthole drawer open: 4-beat loop, single context bar, and four-bucket ledger">
 </picture>
 
 | | |
 | :-- | :-- |
-| **4-cell loop track, stop wherever you click** | Click any of `01 Context · 02 Thinking · 03 Tool · 04 Answer` to freeze on that beat; press `←` / `→` to compare cache and tool changes across turns |
-| **One focused view on the right** | Four tabs at the top — `Run` · `Files` · `Notes` · `JSONL` — show one thing at a time; clicking any beat on the left or any row of the four-bucket table switches the tab for you |
-| **Full keyboard accessibility** | Every tablist supports `←`/`→` and `Home`/`End` roving focus without clashing with global turn switching |
+| **4-beat loop, click any row to freeze** | Click any of `01 Context · 02 Thinking · 03 Tool · 04 Answer` to freeze on that beat and cross-highlight its context bucket; step across turns with `‹ T02 ›` |
+| **One bar and inline bucket drill-down** | One context bar against the window limit (hatch = reused cache, solid = fresh, blank = headroom); expand any bucket inline to inspect contents or reveal read files |
+| **Clear split between notes and rules** | **Have AI remember** stays scoped to this session; long-term habits live in the plain-language **Rules** tab across 5 checkpoints; **Branches** appears only once you fork |
 
 </details>
 
@@ -175,12 +181,14 @@ The ruler has three apertures. It rests quietly by default and opens only when y
 
 <br>
 
-Want to probe a different direction from any turn? **Fork** a new line of thought in place in `O(1)`; files on disk stay as they are and the original mainline is left untouched.
+Want to probe a different direction from any turn? **Fork** a new line of thought in place in `O(1)`; files on disk stay as they are and the original mainline is left untouched. Once a session has a fork, the **Branches** tab appears on demand in the Porthole.
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/branches-dark.png">
-  <img src="docs/assets/en/branches-light.png" width="832" alt="The O(1) causal fork tree: tree on the left, preview on the right, forking in place to try a new idea">
+  <img src="docs/assets/en/branches-light.png" width="420" alt="On-demand Branches tab in the Porthole: O(1) causal fork tree for trying a new idea in place">
 </picture>
+</p>
 
 </details>
 
@@ -190,7 +198,7 @@ Most Agent tools hide context, cache, and the tool loop inside a black box. That
 
 StarVessel puts the whole machine out in the open:
 
-- **See what actually happened each turn**: which 4 buckets went into the context, how much KV cache was reused, why the model called this tool, which rule stepped in or ran a check — press `⌘.` to open the Luminous Lens and it is all there.
+- **See what actually happened each turn**: which 4 buckets went into the context, how much KV cache was reused, why the model called this tool, which rule stepped in or ran a check — press `⌘.` to open the Porthole and it is all there.
 - **Take the wheel at any time**: press `Enter` to steer right after the current step, `⌘Enter` to queue the next one; while a CJK IME is composing, the confirmation card drops to a 40px light strip and never steals focus or swallows characters.
 - **It fits better the longer you use it — habits become a few lines of plain text**: save an offhand correction as `~/.starvessel/rules/*.toml` in one click (remind the model, or run a static `cargo check` automatically); delete the file and it is gone, with no black-box plugin tax.
 - **Your data stays on your own disk**: every session is a plain-text `.jsonl` causal tree, your own API keys live in the system keychain, and through ACP / Codex you can bring in the external Agents already on your machine.
@@ -281,7 +289,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,056 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
 | [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 20/20 `m0_5` security tests |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
-| [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 14,142 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 40/40 + Playwright 24/24 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,466 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 38/38 + Playwright 22/22 |
 
 </details>
 
@@ -306,8 +314,8 @@ The documents below are written in Chinese.
 
 ## Status
 
-- [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the 「刻度」 main interface, and the 64/36 fullscreen Lens.
-- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (40/40) / Playwright Chromium & WebKit (24/24) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, zero-bust KV cache tail anchoring, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
+- [x] **Dual-OS CI 7/7 green**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit (22/22) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signed and notarized**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
 - [ ] **v2.0 release wrap-up**: real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 

@@ -350,7 +350,7 @@ const INITIAL_CONTEXT: ContextSnapshot = {
       label: L('我的常驻与规则', 'My standing notes and rules'),
       tokens: 700,
       detailCount: 3,
-      preview: [L('让 AI 记住：不引入新 crate · 保持现有错误码兼容', 'Have AI remember: No new crates · Keep existing error codes compatible'), L('全局规则：改配置前先问我 (before_tool · ask)', 'Global rule: Ask me before changing config (before_tool · ask)'), L('项目规则：Rust 修改后自动运行 cargo check (before_stop · run)', 'Project rule: Run cargo check after Rust edits (before_stop · run)')],
+      preview: [L('让 AI 记住：不引入新 crate · 保持现有错误码兼容', 'Have AI remember: No new crates · Keep existing error codes compatible'), L('全局规则：改配置前先问我（调工具前）', 'Global rule: Ask me before changing config (before tool)'), L('项目规则：Rust 修改后自动运行 cargo check（收尾前）', 'Project rule: Run cargo check after Rust edits (before stop)')],
     },
     {
       key: 'files_and_tools',
@@ -384,11 +384,11 @@ const INITIAL_CONFIRM: ConfirmRequest = {
   id: 'cfm_auth_test_01',
   sessionId: 'sess_7f3a9c',
   toolName: 'exec',
-  title: L('先问你一声 · 本目录放行 (exec 无沙箱)', 'Asking first · allowed in this folder (exec has no sandbox)'),
+  title: L('exec 命令确认', 'Confirm command'),
   commandOrPath: 'cargo test --lib auth',
   argsJson: JSON.stringify({ command: 'cargo test --lib auth' }, null, 2),
   trustMode: 'workspace',
-  reason: L('本地命令以当前用户权限运行（零 OS 沙箱），已配置进程树清理与高危命令提醒。', 'Local commands run with your user privileges (no OS sandbox); process-tree cleanup and high-impact command reminders are on.'),
+  reason: L('以当前用户权限运行（无系统沙箱），支持进程树清理与高危命令提醒。', 'Runs with your user privileges (no OS sandbox), with process-tree cleanup and high-impact command reminders.'),
   isHighImpact: false,
   canUpgradeToWorkspace: false,
 };
@@ -424,7 +424,7 @@ const INITIAL_RULES: Rule[] = [
     timeoutSecs: 30,
     maxTriggersPerRun: 2,
     hashConfirmed: true,
-    description: L('项目级静态 argv 规则（已通过 SHA-256 哈希确认，零 Shell 拼接）。', 'Project-level static argv rule (SHA-256 hash confirmed, zero shell interpolation).'),
+    description: L('已通过项目哈希确认，自动执行静态校验命令。', 'Confirmed by project hash; runs a static check command automatically.'),
   },
   {
     id: 'on-stuck-pivot',

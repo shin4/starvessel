@@ -1,6 +1,6 @@
 export const common = {
   productName: '星舟',
-  documentTitle: '星舟 StarVessel — 明窗书桌',
+  documentTitle: '星舟 StarVessel',
   taskStatus: '任务运行状态',
   /** The four loop beats, in order. */
   beats: ['上下文', '思考', '工具', '答复'],

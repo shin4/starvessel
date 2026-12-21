@@ -19,6 +19,11 @@ export const turnStream: Messages['turnStream'] = {
   kindThinking: 'Thinking',
   toolFallback: 'tool',
 
+  // Collapsed routine process summary
+  processTools: (n: number) => `${n} ${n === 1 ? 'tool step' : 'tool steps'}`,
+  processRuleRun: (cmd: string) => `Ran ${cmd}`,
+  processRuleHints: (n: number) => `${n} ${n === 1 ? 'rule reminder' : 'rule reminders'}`,
+
   // External agent sub-track
   peerRunning: (elapsed: string) => `Running ${elapsed}`,
   peerWaiting: (elapsed: string) => `Waiting on you ${elapsed}`,
@@ -76,8 +81,6 @@ export const turnStream: Messages['turnStream'] = {
 
   // Thinking and streaming
   thoughtSummary: (chars: number) => `Summary · ${chars} chars`,
-  collapseThought: 'Collapse thinking summary',
-  expandThought: 'Expand thinking summary',
   generating: 'Generating…',
   generatingPrefix: 'Generating · ',
   backToLatest: 'Back to latest',

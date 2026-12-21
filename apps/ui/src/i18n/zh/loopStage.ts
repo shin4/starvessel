@@ -1,4 +1,4 @@
-/** Lens side panel body: the four-beat loop rows, the cache tape and the four-bucket ledger. */
+/** Porthole inspect body: the four-beat loop rows, single context bar, and four-bucket ledger. */
 export const loopStage = {
   cacheReusedPct: (pct: number) => `${pct}% 缓存复用`,
   firstTurnCache: '首轮建缓存',
@@ -36,7 +36,8 @@ export const loopStage = {
   running: '运行中',
   done: '完成',
   loopAria: '本轮循环',
-  loopOfTurn: (turn: string) => `${turn} 循环`,
+  prevTurn: '上一轮',
+  nextTurn: '下一轮',
   stop: '停止',
   demo: '演示',
   beatsAria: '四拍进度',
@@ -44,9 +45,10 @@ export const loopStage = {
   contextWindowAria: '上下文窗口',
   cachedPct: (pct: number) => `${pct}% 缓存`,
   tapeAria: (cachePct: number, newPct: number) => `缓存命中 ${cachePct}%，本轮新算 ${newPct}%`,
-  reusedPct: (pct: number) => `复用 ${pct}%`,
-  freshPct: (pct: number) => `新算 ${pct}%`,
-  tailAnchor: '尾插',
+  reusedAmount: (amount: string) => `复用 ${amount}`,
+  freshAmount: (amount: string) => `新算 ${amount}`,
+  thisTurnDelta: (delta: string) => `本轮 ${delta}`,
   flowBackTag: ' ← 回流',
-  thisTurn: '本轮',
+  revealFile: (path: string) => `在文件管理器定位 ${path}`,
+  midSessionTailNote: '中途新增的「让 AI 记住」追加在末尾，不重算前文缓存。',
 };

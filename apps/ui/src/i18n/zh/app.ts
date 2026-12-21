@@ -2,12 +2,12 @@ export const app = {
   /** Placeholder context shown before the first turn assembles the four buckets. */
   emptyContext: {
     system: { label: '系统设定', preview: '发送首轮指令后将自动装配 4 桶上下文' },
-    rulesAndNotes: { label: '我的常驻与规则', preview: '尚未装配规则与「让 AI 记住」要求' },
-    filesAndTools: { label: '读过的文件与工具', preview: '尚未读取文件' },
-    conversation: { label: '对话与执行记录', preview: '等待首轮对话' },
+    rulesAndNotes: { label: '规则与记住', preview: '尚未装配规则与「让 AI 记住」' },
+    filesAndTools: { label: '文件与工具', preview: '尚未读取文件' },
+    conversation: { label: '对话', preview: '等待首轮对话' },
   },
   ready: '就绪',
-  fallbackTitle: '星舟明窗书桌',
+  fallbackTitle: '星舟',
   mainAria: '主工作区',
   /** Fallback messages when a client call fails without a classifiable daemon error. */
   errors: {
@@ -33,15 +33,15 @@ export const app = {
   peerDispatched: (peer: string) => `已派发外部协作者 ${peer}：`,
   hookRan: (ruleName: string) => `⚙️ 规则已执行：${ruleName}`,
   hookReminded: (ruleName: string) => `💬 规则提醒：${ruleName}`,
-  steerSent: '已发送即时插话（Steer），当前动作完成后生效',
-  followUpQueued: '已加入排队续做（FollowUp）',
+  steerSent: '已发送即时插话，当前动作完成后生效',
+  followUpQueued: '已加入排队续做',
   forked: '对话已分叉，磁盘文件保持原样',
   stopped: '已触发优雅急停（Esc Esc）',
   workspaceSessionCreated: (workspace: string) => `已创建工作区会话：${workspace}`,
   chatSessionCreated: '已创建纯对话会话（零本地写入权限）',
   sessionDeleted: '已删除会话记录',
   trustModeNames: {
-    ask: '每次问我 (Ask)',
+    ask: '每次问我',
     workspace: '本目录放行',
     trust: '信任模式',
   },
@@ -56,8 +56,8 @@ export const app = {
   undone: (restored: number, skippedExternal: number) =>
     `已一键撤回 ${restored} 个 StarVessel 编辑文件；${skippedExternal} 项外部改动保持原样`,
   ruleSaved: (name: string) => `规则已保存：${name}`,
-  defaultRuleName: '自定义纠偏规则',
-  notesUpdated: '已更新「让 AI 记住」（仅当前会话生效，每轮自动带给 AI 遵守）',
+  defaultRuleName: '自定义规则',
+  notesUpdated: '已更新「让 AI 记住」（仅当前会话生效）',
   peerCancelledProgress: '已发送中断信号并清理子进程组（零残留进程）',
   peerInterruptSent: (peer: string) => `已向 ${peer} 发送优雅中断信号`,
   workspaceRevealed: (path: string) => `已在文件管理器定位 ${path}`,

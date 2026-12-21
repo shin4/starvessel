@@ -9,9 +9,9 @@ test.describe('StarVessel v2 English interface', () => {
     await page.goto('/?empty=1');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page).toHaveTitle('StarVessel — Luminous Studio Desk');
+    await expect(page).toHaveTitle('StarVessel');
     await expect(page.getByTestId('empty-desk-state')).toContainText('The easiest Agent Harness to understand');
-    await expect(page.getByTestId('context-gauge')).toContainText('Rules & notes');
+    await expect(page.getByTestId('toggle-porthole')).toContainText('Porthole');
     await expect(page.getByTestId('open-command-palette')).toHaveAttribute('aria-label', 'Open command palette (⌘K)');
 
     // The empty desk holds no session content, so everything on screen is interface text.
@@ -24,16 +24,18 @@ test.describe('StarVessel v2 English interface', () => {
     expect((await settings.innerText()).replace('中文', '')).not.toMatch(CJK);
   });
 
-  test('shows the demo session in English too', async ({ page }) => {
+  test('shows the demo session and Porthole in English too', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Refactor JWT refresh logic');
     await expect(page.getByTestId('confirm-card-full')).toContainText('Waiting on you');
     await expect(page.getByTestId('peer-subtrack-card')).toContainText('Codex wants to run npm test');
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
 
-    await page.getByTestId('toggle-luminous-lens').click();
-    await page.getByTestId('lens-expand-btn').click();
-    await expect(page.getByTestId('fs-bucket-grid')).toContainText('Rules & notes');
+    await page.getByTestId('toggle-porthole').click();
+    await expect(page.getByTestId('porthole-panel')).toContainText('Rules & notes');
+    expect(await page.locator('body').innerText()).not.toMatch(CJK);
+
+    await page.getByTestId('porthole-tab-rules').click();
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
   });
 

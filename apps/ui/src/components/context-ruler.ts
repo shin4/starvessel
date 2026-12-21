@@ -1,5 +1,4 @@
-import type { ConfirmRequest, ContextBucketKey, ContextSnapshot, LoopBeat } from '../core/client';
-import { getT } from '../i18n';
+import type { ContextBucketKey, ContextSnapshot } from '../core/client';
 
 /** Canonical bucket order of the wire prompt: frozen prefix first, conversation last. */
 export const BUCKET_SPEC: { key: ContextBucketKey; num: string }[] = [
@@ -14,63 +13,63 @@ export function formatTokensCompact(tokens: number): string {
   return tokens % 1000 === 0 ? `${tokens / 1000}k` : `${(tokens / 1000).toFixed(1)}k`;
 }
 
-export interface BucketSplit {
-  key: ContextBucketKey;
-  num: string;
-  shortLabel: string;
-  tokens: number;
-  /** Tokens of this bucket served from the provider cache (drawn hatched). */
-  cached: number;
-  /** Tokens of this bucket computed fresh this turn (drawn solid). */
-  fresh: number;
-}
-
-/**
- * Splits each bucket into its cached and fresh share. The cache covers a prefix of the
- * prompt, so the first `cachedTokens` tokens in bucket order are the reused ones.
- */
-export function splitBucketsByCache(context: ContextSnapshot): BucketSplit[] {
-  let remainingCached = Math.max(0, Math.min(context.cachedTokens, context.totalTokens));
-  const labels = getT().common.buckets;
-  return BUCKET_SPEC.map((spec) => {
-    const tokens = Math.max(0, context.buckets.find((b) => b.key === spec.key)?.tokens ?? 0);
-    const cached = Math.min(tokens, remainingCached);
-    remainingCached -= cached;
-    return { ...spec, shortLabel: labels[spec.key], tokens, cached, fresh: tokens - cached };
-  });
-}
-
-/** Five scale marks from 0 to the window limit. */
-export function rulerScaleMarks(limitTokens: number): string[] {
-  const limit = Math.max(1, limitTokens);
-  return [0, 0.25, 0.5, 0.75, 1].map((f) => formatTokensCompact(Math.round(limit * f)));
-}
-
 export function usedPercent(context: ContextSnapshot): number {
   return Math.min(100, Math.round((context.totalTokens / Math.max(1, context.limitTokens)) * 100));
 }
 
-export type BeatMark = 'done' | 'run' | 'wait' | 'todo';
-
-/** State of the four loop beats (context / thinking / tool / answer) for the live turn. */
-export function deriveBeatMarks(
-  beat: LoopBeat,
-  context: ContextSnapshot,
-  isRunning: boolean,
-  pendingConfirm: ConfirmRequest | null,
-): [BeatMark, BeatMark, BeatMark, BeatMark] {
-  if (pendingConfirm) return ['done', 'done', 'wait', 'todo'];
-  if (isRunning) {
-    if (beat.stage === 'assemble') return ['run', 'todo', 'todo', 'todo'];
-    if (beat.stage === 'reason') return ['done', 'run', 'todo', 'todo'];
-    if (beat.stage === 'check' || beat.stage === 'act') return ['done', 'done', 'run', 'todo'];
-    return ['done', 'done', 'done', 'run'];
-  }
-  if (context.totalTokens > 0) return ['done', 'done', 'done', 'done'];
-  return ['todo', 'todo', 'todo', 'todo'];
+export interface WindowShares {
+  limit: number;
+  usedPct: number;
+  cachePct: number;
+  cachedTokens: number;
+  freshTokens: number;
+  /** Reused cache share of the full window limit (0..100). */
+  cachedLimitPct: number;
+  /** Freshly computed share of the full window limit (0..100). */
+  freshLimitPct: number;
 }
 
-/** Names of the four loop beats in the active locale. */
-export function beatNames(): string[] {
-  return getT().common.beats;
+/**
+ * Computes window shares for the single unified context bar (both TopBar micro-bar and Porthole drawer):
+ * hatch = reused cache, solid = computed this turn, blank = headroom left in window.
+ */
+export function splitContextWindow(context: ContextSnapshot): WindowShares {
+  const limit = Math.max(1, context.limitTokens);
+  const total = Math.max(0, context.totalTokens);
+  const cachedTokens = Math.max(0, Math.min(context.cachedTokens, total));
+  const freshTokens = Math.max(0, total - cachedTokens);
+  const usedPct = Math.min(100, Math.round((total / limit) * 100));
+  const cachePct = total > 0 ? Math.min(100, Math.max(0, Math.round(context.cacheHitRatio * 100))) : 0;
+  const usedShare = Math.min(100, (total / limit) * 100);
+  const cachedLimitPct = Math.min(usedShare, (cachedTokens / limit) * 100);
+  const freshLimitPct = Math.max(0, usedShare - cachedLimitPct);
+  return {
+    limit,
+    usedPct,
+    cachePct,
+    cachedTokens,
+    freshTokens,
+    cachedLimitPct,
+    freshLimitPct,
+  };
+}
+
+/**
+ * Extracts a workspace-relative file path from a `files_and_tools.preview` summary line,
+ * stripping optional leading tool verbs (`read`/`edit`/`write`) and supporting both `/` and `\`.
+ */
+export function extractContextFilePath(line: string): string | null {
+  const cleaned = line.trim().replace(/^(?:read|edit|write)\s+/i, '');
+  const token = cleaned.split(/\s+/)[0]?.replace(/^[`'"]+|[`'",:;()]+$/g, '') ?? '';
+  if (!token || (!token.includes('/') && !token.includes('\\'))) {
+    return null;
+  }
+  return token;
+}
+
+/** Unified-diff content lines only: keeps +/- body lines, drops `+++`/`---` file headers. */
+export function diffContentLines(diff: string): string[] {
+  return diff
+    .split('\n')
+    .filter((l) => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---'));
 }

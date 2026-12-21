@@ -15,10 +15,10 @@ export interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   resolvedTheme: ResolvedTheme;
-  lensOpen: boolean;
+  portholeOpen: boolean;
   spikeOpen: boolean;
   onToggleTheme: () => void;
-  onToggleLens: () => void;
+  onTogglePorthole: () => void;
   onToggleSpike: () => void;
   onCreateWorkspaceSession: () => void;
   onCreateChatSession: () => void;
@@ -28,8 +28,8 @@ export interface CommandPaletteProps {
 }
 
 /**
- * Native <dialog> command palette (`⌘K` / `Ctrl+K`) following modern-web-guidance/dialog:
- * - Uses native `showModal()` (browser handles inert backdrop, focus trap, Esc, focus return).
+ * Native <dialog> command palette (`⌘K` / `Ctrl+K`):
+ * - Uses native `showModal()` (inert backdrop, focus trap, Esc, focus return).
  * - Uses `closedby="any"` + pointerdown/pointerup outside-click fallback for Safari.
  * - Single-line search input uses IME-safe Enter check (`isComposing || keyCode === 229`).
  */
@@ -37,10 +37,10 @@ export function CommandPalette({
   open,
   onClose,
   resolvedTheme,
-  lensOpen,
+  portholeOpen,
   spikeOpen,
   onToggleTheme,
-  onToggleLens,
+  onTogglePorthole,
   onToggleSpike,
   onCreateWorkspaceSession,
   onCreateChatSession,
@@ -54,11 +54,11 @@ export function CommandPalette({
 
   const actions: CommandPaletteAction[] = [
     {
-      id: 'toggle-lens',
-      label: lensOpen ? t.closeLens : t.openLens,
+      id: 'toggle-porthole',
+      label: portholeOpen ? t.closePorthole : t.openPorthole,
       shortcut: '⌘.',
       group: t.groups.view,
-      run: onToggleLens,
+      run: onTogglePorthole,
     },
     {
       id: 'toggle-theme',
@@ -122,7 +122,6 @@ export function CommandPalette({
     }
   }, [open]);
 
-  // Fallback light-dismiss for Safari (where HTMLDialogElement.closedBy is unsupported)
   useDialogLightDismiss(dialogRef);
 
   const groups = Array.from(new Set(filtered.map((a) => a.group)));

@@ -1,7 +1,7 @@
 // Retakes the README screenshots from the fixture desk, in light and dark, for one locale.
 //
-//   pnpm --filter @starvessel/ui exec node scripts/readme-screenshots.mjs --locale en
-//   pnpm --filter @starvessel/ui exec node scripts/readme-screenshots.mjs --locale zh
+//   pnpm --filter @starvessel/ui run shots:readme -- --locale en
+//   pnpm --filter @starvessel/ui run shots:readme -- --locale zh
 //
 // zh writes to docs/assets/, every other locale to docs/assets/<locale>/ (override with --out).
 // Playwright Chromium is a stand-in renderer here: it is fine for documentation images, and
@@ -24,30 +24,26 @@ const outDir = path.resolve(
 );
 const browserLocale = locale === 'zh' ? 'zh-CN' : 'en-US';
 
-/** Captions of the composed "three apertures" figure; everything else comes from the app itself. */
+/** Captions of the composed "two-state Porthole" figure; everything else comes from the app itself. */
 const FIGURE = {
   zh: {
-    rest: ['静息', '156px'],
-    panel: ['侧栏', '⌘. · 348px'],
-    full: ['全景', '⌘⇧. · 64/36'],
+    rest: ['静息胶囊', '顶栏右上角'],
+    panel: ['推开舷窗', '⌘. · 380px 抽屉'],
     legend: '怎么读这把尺',
     rows: [
       ['hatch', '斜纹', '复用的缓存，不重算'],
       ['solid', '实心', '本轮新算的部分'],
-      ['hollow', '空心格', '尾插锚点，0 击穿'],
       ['blank', '留白', '窗口里还剩的余量'],
       ['signal', '朱红', '只表示一件事：在等你'],
     ],
   },
   en: {
-    rest: ['At rest', '156px'],
-    panel: ['Side panel', '⌘. · 348px'],
-    full: ['Fullscreen', '⌘⇧. · 64/36'],
-    legend: 'How to read the ruler',
+    rest: ['At rest', 'Top-bar pill'],
+    panel: ['Open Porthole', '⌘. · 380px drawer'],
+    legend: 'How to read the bar',
     rows: [
       ['hatch', 'Hatch', 'Reused cache, not recomputed'],
       ['solid', 'Solid', 'Computed this turn'],
-      ['hollow', 'Hollow cell', 'Tail anchor, zero cache busts'],
       ['blank', 'Blank', 'Headroom left in the window'],
       ['signal', 'Vermilion', 'One meaning: waiting on you'],
     ],
@@ -93,13 +89,6 @@ async function openDesk(context, width, height) {
   return page;
 }
 
-async function openFullscreenLens(page, tab) {
-  await page.getByTestId('toggle-luminous-lens').click();
-  await page.getByTestId('lens-expand-btn').click();
-  await page.getByTestId('fs-context-observatory').waitFor();
-  if (tab) await page.getByTestId(`lens-tab-${tab}`).click();
-}
-
 for (const scheme of ['light', 'dark']) {
   const context = await browser.newContext({
     baseURL,
@@ -109,19 +98,32 @@ for (const scheme of ['light', 'dark']) {
     deviceScaleFactor: 2,
   });
 
-  // 1 · The whole desk, the step rows of turn 02, and the bottom decision zone
+  // 1 · Quiet two-column desk at rest, decision zone, and expanded step rows of turn 02
   let page = await openDesk(context, 1120, 700);
-  const turnRows = page.locator('.sv-turn-row');
-  const turnNo = (no) => turnRows.filter({ has: page.locator('.sv-turn-no', { hasText: no }) }).first();
-  /** Scrolls the stream so the given turn starts a little below the top bar, never cut in half. */
-  const alignTurn = async (no) => {
-    await turnNo(no).evaluate((el) => {
+  const turnNo = (p, no) => p.locator('.sv-turn-row').filter({ has: p.locator('.sv-turn-no', { hasText: no }) }).first();
+  const alignTurn = async (p, no) => {
+    await turnNo(p, no).evaluate((el) => {
+      const scroller = el.closest('[data-testid="turn-stream-scroller"]');
+      // Nudge scroll up first so TurnStream's auto-follow unpins before we align
+      scroller.scrollTop = 0;
       el.scrollIntoView({ block: 'start' });
-      el.closest('[data-testid="turn-stream-scroller"]').scrollTop -= 28;
+      scroller.scrollTop = Math.max(0, scroller.scrollTop - 24);
     });
+    await p.waitForTimeout(40);
   };
-  await alignTurn('02');
+  await alignTurn(page, '02');
   await save('desk', scheme, await page.screenshot());
+
+  // Capture the TopBar Porthole pill at rest for the two-state figure
+  const topBarBox = await page.locator('header').boundingBox();
+  const pillShot = await page.screenshot({
+    clip: {
+      x: Math.max(0, topBarBox.x + topBarBox.width - 390),
+      y: topBarBox.y,
+      width: 390,
+      height: topBarBox.height,
+    },
+  });
 
   const peer = page.getByTestId('peer-subtrack-card');
   const confirm = page.getByTestId('confirm-card-full');
@@ -129,85 +131,73 @@ for (const scheme of ['light', 'dark']) {
   decisionClip.height = page.viewportSize().height - decisionClip.y;
   await save('decision', scheme, await page.screenshot({ clip: decisionClip }));
 
-  await alignTurn('02');
-  const second = await turnNo('02').boundingBox();
-  const third = await turnNo('03').boundingBox();
+  // Expand Turn 02's collapsed process line so readers see what sits inside when clicked
+  await page.getByTestId('process-summary-toggle').nth(1).click();
+  await alignTurn(page, '02');
+  const second = await turnNo(page, '02').boundingBox();
+  const third = await turnNo(page, '03').boundingBox();
+  const scrollerBox = await page.getByTestId('turn-stream-scroller').boundingBox();
+  const clipY = Math.max(scrollerBox.y + 2, second.y - 14);
   await save(
     'steps',
     scheme,
     await page.screenshot({
-      clip: { x: second.x - 16, y: second.y - 16, width: second.width + 40, height: third.y - second.y - 8 },
+      clip: { x: second.x - 16, y: clipY, width: second.width + 40, height: third.y - clipY - 24 },
     }),
   );
-
-  // 2 · The three apertures: ruler at rest, side panel, fullscreen
-  await page.setViewportSize({ width: 1120, height: 580 });
-  const gaugeShot = await page.getByTestId('context-gauge').screenshot();
-  await page.getByTestId('toggle-luminous-lens').click();
-  const panelShot = await page.getByTestId('luminous-lens-panel').screenshot();
   await page.close();
 
-  // 3 · Fullscreen Lens: loop and context, rules, branches
-  page = await openDesk(context, 1120, 700);
-  await openFullscreenLens(page);
-  const fullShot = await page.screenshot();
-  await save('lens', scheme, fullShot);
+  // 2 · Open the single 380px Porthole drawer: full view, loop crop, context crop, rules, branches
+  page = await openDesk(context, 1120, 740);
+  await page.getByTestId('toggle-porthole').click();
+  const panel = page.getByTestId('porthole-panel');
+  await panel.waitFor();
+  await alignTurn(page, '02');
+  await save('lens', scheme, await page.screenshot());
 
-  await page.getByTestId('lens-tab-rules').click();
-  await page.getByTestId('fs-rules-kanban').waitFor();
-  const lastSlot = page.getByTestId('kanban-slot-before_stop');
-  const rulesBottom = await lastSlot.boundingBox();
-  await save(
-    'rules',
-    scheme,
-    await page.screenshot({
-      clip: { x: 0, y: 0, width: 1120, height: Math.min(700, rulesBottom.y + rulesBottom.height + 28) },
-    }),
-  );
+  const panelShot = await panel.screenshot();
+  const loopSec = panel.locator('[data-testid="loop-kinetic-stage"]');
+  await save('loop', scheme, await loopSec.screenshot());
 
-  await page.getByTestId('lens-tab-branches').click();
-  await page.getByTestId('fs-branches-split').waitFor();
-  await save('branches', scheme, await page.screenshot({ clip: { x: 0, y: 0, width: 1120, height: 360 } }));
+  // Expand bucket 03 so readers see files & reveal icons inside the single-bar context view
+  await page.getByTestId('ctx-bucket-files_and_tools').click();
+  const contextSec = panel.locator('section').nth(1);
+  await save('context', scheme, await contextSec.screenshot());
+
+  // Rules tab (5 plain-language checkpoints)
+  await page.getByTestId('porthole-tab-rules').click();
+  await page.getByTestId('rule-slot-before_prompt').waitFor();
+  await save('rules', scheme, await panel.screenshot());
+
+  // Fork to reveal the on-demand Branches tab
+  await page.getByTestId('open-command-palette').click();
+  await page.keyboard.type(locale === 'zh' ? '分叉' : 'Fork');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('porthole-fork-btn').waitFor();
+  await save('branches', scheme, await panel.screenshot());
   await page.close();
 
-  // The loop track and the context window read best a little wider than the full-window shot
-  page = await openDesk(context, 1440, 1100);
-  await openFullscreenLens(page);
-  const loop = page.locator('.sv-fs-stage [data-testid="loop-kinetic-stage"]');
-  await save('loop', scheme, await page.screenshot({ clip: await clipAround(page, { top: loop }) }));
-  const contextBlock = loop.locator('xpath=following-sibling::*[1]/*[1]');
-  const bucketGrid = page.getByTestId('fs-bucket-grid');
-  await save(
-    'context',
-    scheme,
-    await page.screenshot({ clip: await clipAround(page, { top: contextBlock, bottom: bucketGrid, left: loop }) }),
-  );
-
-  // 4 · Compose the three apertures with a reading legend, using the app's own tokens and fonts
-  await page.setViewportSize({ width: 832, height: 900 });
+  // 3 · Compose the two-state Porthole figure (TopBar pill + reading legend | 380px drawer)
+  page = await openDesk(context, 832, 760);
   await page.goto(`${baseURL}?empty=1`);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(
     ({ figure, shots }) => {
       const mono = 'font-family:var(--sv-font-mono);font-size:11px;color:var(--sv-ink-muted)';
-      const column = ([title, meta], src) => `
-        <div>
-          <div style="display:flex;align-items:baseline;gap:8px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--sv-ink)">
-            <span style="font-size:13px;font-weight:600">${title}</span><span style="${mono}">${meta}</span>
-          </div>
-          <img src="data:image/png;base64,${src}" style="display:block;width:100%;box-sizing:border-box;border:1px solid var(--sv-border);border-top:2px solid var(--sv-amber)" />
+      const head = ([title, meta]) => `
+        <div style="display:flex;align-items:baseline;gap:8px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--sv-ink)">
+          <span style="font-size:13px;font-weight:600">${title}</span><span style="${mono}">${meta}</span>
         </div>`;
       const swatch = {
         hatch: '<span class="sv-hatch" style="display:block;width:34px;height:16px"></span>',
         solid: '<span style="display:block;width:34px;height:16px;background:var(--sv-ink)"></span>',
-        hollow: '<span style="display:block;box-sizing:border-box;width:34px;height:16px;border:1px solid var(--sv-ink)"></span>',
-        blank: '<span style="display:block;width:34px;height:16px;background:var(--sv-border)"></span>',
+        blank: '<span style="display:block;width:34px;height:16px;background:var(--sv-surface);border:1px solid var(--sv-border);box-sizing:border-box"></span>',
         signal: '<span style="display:block;width:8px;height:8px;margin-inline:13px;border-radius:50%;background:var(--sv-amber)"></span>',
       };
       const legend = figure.rows
         .map(
           ([kind, title, text]) => `
-          <div style="display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--sv-border)">
+          <div style="display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--sv-border)">
             ${swatch[kind]}
             <div>
               <div style="font-size:13px;font-weight:600;${kind === 'signal' ? 'color:var(--sv-amber-ink)' : ''}">${title}</div>
@@ -217,13 +207,16 @@ for (const scheme of ['light', 'dark']) {
         )
         .join('');
       document.body.innerHTML = `
-        <div id="sv-figure" style="box-sizing:border-box;width:832px;padding:24px;display:grid;grid-template-columns:156px 348px 232px;column-gap:24px;align-items:start;background:var(--sv-bg);color:var(--sv-ink);font-family:var(--sv-font-sans)">
-          ${column(figure.rest, shots.gauge)}
-          ${column(figure.panel, shots.panel)}
+        <div id="sv-figure" style="box-sizing:border-box;width:832px;padding:24px;display:grid;grid-template-columns:360px 380px;column-gap:44px;align-items:start;background:var(--sv-bg);color:var(--sv-ink);font-family:var(--sv-font-sans)">
           <div>
-            ${column(figure.full, shots.full)}
+            ${head(figure.rest)}
+            <img src="data:image/png;base64,${shots.pill}" style="display:block;width:100%;box-sizing:border-box;border:1px solid var(--sv-border);border-top:2px solid var(--sv-amber)" />
             <div style="margin-top:32px;padding-bottom:12px;border-bottom:1px solid var(--sv-ink);font-size:12px;color:var(--sv-ink-muted)">${figure.legend}</div>
             ${legend}
+          </div>
+          <div>
+            ${head(figure.panel)}
+            <img src="data:image/png;base64,${shots.panel}" style="display:block;width:100%;box-sizing:border-box;border:1px solid var(--sv-border);border-top:2px solid var(--sv-amber)" />
           </div>
         </div>`;
       return Promise.all([...document.images].map((img) => img.decode()));
@@ -231,9 +224,8 @@ for (const scheme of ['light', 'dark']) {
     {
       figure: FIGURE[locale] ?? FIGURE.en,
       shots: {
-        gauge: gaugeShot.toString('base64'),
+        pill: pillShot.toString('base64'),
         panel: panelShot.toString('base64'),
-        full: fullShot.toString('base64'),
       },
     },
   );

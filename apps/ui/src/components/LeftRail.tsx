@@ -62,14 +62,17 @@ export function LeftRail({
   const messages = useT();
   const t = messages.leftRail;
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [trustPopoverOpen, setTrustPopoverOpen] = useState(false);
   const trustPopoverRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveScope: TrustScope = activeWorkspace ? trustScope : 'session';
   const activeTrustLabel = (t.trustModes[activeTrustMode] ?? t.trustModes.ask).short;
   const themeToggleLabel = resolvedTheme === 'dark' ? t.toLightTheme : t.toDarkTheme;
+  const showSearchField = sessions.length > 5 || searchOpen || query.length > 0;
 
   useEffect(() => {
     const el = trustPopoverRef.current;
@@ -81,6 +84,12 @@ export function LeftRail({
     el.addEventListener('toggle', onToggle);
     return () => el.removeEventListener('toggle', onToggle);
   }, [collapsed]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [searchOpen]);
 
   const handleQueryChange = async (value: string) => {
     setQuery(value);
@@ -182,7 +191,7 @@ export function LeftRail({
   return (
     <nav
       aria-label={t.railAria}
-      className="flex flex-col min-h-0 px-4 pb-3.5 border-r"
+      className="flex flex-col min-h-0 px-4 pb-3 border-r"
       style={{ borderColor: 'var(--sv-border)' }}
     >
       {/* macOS Overlay titleBarStyle traffic-light clearance (x=12..72px, y=12..28px) */}
@@ -195,26 +204,50 @@ export function LeftRail({
         />
       )}
 
-      <div data-tauri-drag-region className="h-12 shrink-0 flex items-center justify-between">
+      <div data-tauri-drag-region className="h-12 shrink-0 flex items-center justify-between gap-1">
         <div className="flex items-center gap-2 min-w-0">
-          <StarVesselMark size={19} className="shrink-0" />
+          <StarVesselMark size={18} className="shrink-0" />
           <span className="text-[15px] leading-none truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
             {messages.common.productName}
           </span>
         </div>
-        <button
-          type="button"
-          className="sv-btn sv-btn-ghost sv-btn-icon"
-          style={{ color: 'var(--sv-ink-subtle)' }}
-          aria-label={t.collapseRail}
-          title={t.collapseRail}
-          onClick={onToggleCollapse}
-        >
-          <PanelLeftClose size={14} aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {sessions.length <= 5 && (
+            <button
+              type="button"
+              data-testid="toggle-session-search"
+              className="sv-btn sv-btn-ghost sv-btn-icon"
+              style={{ color: showSearchField ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)' }}
+              aria-label={t.searchSessions}
+              aria-expanded={showSearchField}
+              title={t.searchSessions}
+              onClick={() => {
+                if (showSearchField) {
+                  setSearchOpen(false);
+                  setQuery('');
+                  setHits(null);
+                } else {
+                  setSearchOpen(true);
+                }
+              }}
+            >
+              <Search size={13} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="sv-btn sv-btn-ghost sv-btn-icon"
+            style={{ color: 'var(--sv-ink-subtle)' }}
+            aria-label={t.collapseRail}
+            title={t.collapseRail}
+            onClick={onToggleCollapse}
+          >
+            <PanelLeftClose size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      <div className="pt-2 pb-3.5 shrink-0 grid grid-cols-[minmax(0,1fr)_32px] gap-2">
+      <div className="pt-1.5 pb-3 shrink-0 grid grid-cols-[minmax(0,1fr)_32px] gap-2">
         <button
           type="button"
           data-testid="new-chat-session"
@@ -237,29 +270,37 @@ export function LeftRail({
         </button>
       </div>
 
-      <div className="sv-field-line shrink-0 flex items-center gap-2">
-        <label htmlFor="sv-session-search" className="sv-sr-only">
-          {t.searchSessions}
-        </label>
-        <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--sv-ink-subtle)' }} />
-        <input
-          id="sv-session-search"
-          data-testid="session-search-input"
-          type="search"
-          value={query}
-          onChange={(e) => void handleQueryChange(e.target.value)}
-          placeholder={t.searchSessions}
-          className="sv-bare-input w-full h-8 text-[13px]"
-          style={{ color: 'var(--sv-ink)' }}
-        />
-      </div>
+      {showSearchField && (
+        <div className="sv-field-line shrink-0 mb-3 flex items-center gap-2">
+          <label htmlFor="sv-session-search" className="sv-sr-only">
+            {t.searchSessions}
+          </label>
+          <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--sv-ink-subtle)' }} />
+          <input
+            ref={searchInputRef}
+            id="sv-session-search"
+            data-testid="session-search-input"
+            type="search"
+            value={query}
+            onChange={(e) => void handleQueryChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setQuery('');
+                setHits(null);
+                setSearchOpen(false);
+              }
+            }}
+            placeholder={t.searchSessions}
+            className="sv-bare-input w-full h-8 text-[13px]"
+            style={{ color: 'var(--sv-ink)' }}
+          />
+        </div>
+      )}
 
-      <div className="sv-label shrink-0 pt-[22px] pb-2">
-        {hits ? t.hitCount(hits.length) : t.sessionCount(sessions.length)}
-      </div>
+      {hits && <div className="sv-label shrink-0 pb-2">{t.hitCount(hits.length)}</div>}
 
       {/* Session list or search hits */}
-      <div className="sv-scroll flex-1 min-h-0 -mr-4 pr-4" style={{ scrollbarGutter: 'auto' }}>
+      <div className="sv-scroll flex-1 min-h-0 -mr-4 pr-4 pt-1" style={{ scrollbarGutter: 'auto' }}>
         {hits ? (
           <ul className="sv-session-list m-0 p-0 list-none">
             {hits.map((hit) => (
@@ -270,6 +311,7 @@ export function LeftRail({
                     onSelectSession(hit.sessionId);
                     setQuery('');
                     setHits(null);
+                    setSearchOpen(false);
                   }}
                   className="sv-session-row w-full text-left py-2.5 bg-transparent border-x-0 border-b-0 cursor-pointer"
                 >
@@ -340,7 +382,7 @@ export function LeftRail({
                         aria-current={isActive ? 'page' : undefined}
                       >
                         <span
-                          className="text-[14px] truncate leading-snug"
+                          className="text-[13.5px] truncate leading-snug"
                           style={{
                             color: isActive ? 'var(--sv-ink)' : 'var(--sv-ink-muted)',
                             fontWeight: isActive ? 600 : 400,
@@ -348,7 +390,7 @@ export function LeftRail({
                         >
                           {s.title}
                         </span>
-                        <span className="sv-mono sv-tabular text-[11.5px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
+                        <span className="sv-mono sv-tabular text-[11px] truncate" style={{ color: 'var(--sv-ink-subtle)' }}>
                           {dirName ?? t.chatOnly}
                           {timeStr ? ` · ${timeStr}` : ''}
                         </span>
@@ -381,121 +423,116 @@ export function LeftRail({
         )}
       </div>
 
-      {/* Footer: honest boundary note, trust mode (native popover="auto"), theme, settings */}
-      <div className="shrink-0 pt-3 flex flex-col gap-2.5">
-        <p className="m-0 text-[11.5px] leading-[1.55]" style={{ color: 'var(--sv-ink-subtle)' }}>
-          {t.boundaryNote}
-        </p>
-        <div className="pt-2.5 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--sv-border)' }}>
+      {/* Single-row footer: trust mode (native popover="auto" with honest boundary disclosure), theme, settings */}
+      <div className="shrink-0 pt-2.5 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--sv-border)' }}>
+        <button
+          type="button"
+          data-testid="trust-popover-trigger"
+          popoverTarget="sv-trust-popover"
+          aria-expanded={trustPopoverOpen}
+          className="sv-trust-trigger sv-link inline-flex items-center gap-1.5 h-7 min-w-0 text-[12.5px]"
+          title={t.trustTriggerTitle}
+        >
+          <span style={{ color: 'var(--sv-ink-subtle)' }}>{t.trust}</span>
+          <span className="truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+            {activeTrustLabel}
+          </span>
+          <ChevronDown size={12} aria-hidden="true" style={{ color: 'var(--sv-ink)' }} />
+        </button>
+
+        {/* Native popover="auto" (NO role="menu" per modern-web-guidance) */}
+        <div ref={trustPopoverRef} id="sv-trust-popover" popover="auto" data-testid="trust-popover" className="sv-popover">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <span className="text-[14px]" style={{ fontWeight: 600 }}>
+              {t.trustBoundary}
+            </span>
+            {activeWorkspace && (
+              <div role="group" aria-label={t.trustScopeAria} className="sv-seg">
+                {(
+                  [
+                    { value: 'workspace', label: t.scopeWorkspace },
+                    { value: 'session', label: t.scopeSession },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    data-testid={`trust-scope-${opt.value}`}
+                    aria-pressed={effectiveScope === opt.value}
+                    onClick={() => {
+                      onChangeTrustScope(opt.value);
+                      onChangeTrustMode(activeTrustMode, opt.value);
+                    }}
+                    className="sv-seg-btn"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {TRUST_MODES.map((mode) => {
+            const opt = t.trustModes[mode];
+            const selected = mode === activeTrustMode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`trust-mode-${mode}`}
+                aria-pressed={selected}
+                onClick={() => {
+                  onChangeTrustMode(mode, effectiveScope);
+                  trustPopoverRef.current?.hidePopover?.();
+                }}
+                className="sv-option border-t"
+                style={{ borderColor: 'var(--sv-border)', paddingBlock: 10, alignItems: 'start' }}
+              >
+                <span
+                  className="sv-mark mt-[7px]"
+                  data-kind="ink"
+                  style={{ visibility: selected ? 'visible' : 'hidden' }}
+                  aria-hidden="true"
+                />
+                <span className="flex flex-col">
+                  <span style={{ color: selected ? 'var(--sv-ink)' : 'var(--sv-ink-muted)' }}>{opt.label}</span>
+                  <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}>
+                    {opt.desc}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+
+          <p
+            className="m-0 px-4 pt-2.5 pb-3 border-t text-[11.5px] leading-[1.6]"
+            style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
+          >
+            {t.boundaryNote}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
-            data-testid="trust-popover-trigger"
-            popoverTarget="sv-trust-popover"
-            aria-expanded={trustPopoverOpen}
-            className="sv-trust-trigger sv-link inline-flex items-center gap-1.5 h-7 min-w-0 text-[13px]"
-            title={t.trustTriggerTitle}
+            data-testid="theme-cycle-btn"
+            className="sv-btn sv-btn-ghost sv-btn-icon"
+            aria-label={themeToggleLabel}
+            title={themeToggleLabel}
+            onClick={onToggleTheme}
           >
-            <span style={{ color: 'var(--sv-ink-subtle)' }}>{t.trust}</span>
-            <span className="truncate" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              {activeTrustLabel}
-            </span>
-            <ChevronDown size={12} aria-hidden="true" style={{ color: 'var(--sv-ink)' }} />
+            {renderThemeIcon()}
           </button>
-
-          {/* Native popover="auto" (NO role="menu" per modern-web-guidance/viewport-aware-dropdowns) */}
-          <div ref={trustPopoverRef} id="sv-trust-popover" popover="auto" data-testid="trust-popover" className="sv-popover">
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="text-[14px]" style={{ fontWeight: 600 }}>
-                {t.trustBoundary}
-              </span>
-              {activeWorkspace && (
-                <div role="group" aria-label={t.trustScopeAria} className="sv-seg">
-                  {(
-                    [
-                      { value: 'workspace', label: t.scopeWorkspace },
-                      { value: 'session', label: t.scopeSession },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      data-testid={`trust-scope-${opt.value}`}
-                      aria-pressed={effectiveScope === opt.value}
-                      onClick={() => {
-                        onChangeTrustScope(opt.value);
-                        onChangeTrustMode(activeTrustMode, opt.value);
-                      }}
-                      className="sv-seg-btn"
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {TRUST_MODES.map((mode) => {
-              const opt = t.trustModes[mode];
-              const selected = mode === activeTrustMode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  data-testid={`trust-mode-${mode}`}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    onChangeTrustMode(mode, effectiveScope);
-                    trustPopoverRef.current?.hidePopover?.();
-                  }}
-                  className="sv-option border-t"
-                  style={{ borderColor: 'var(--sv-border)', paddingBlock: 10, alignItems: 'start' }}
-                >
-                  <span
-                    className="sv-mark mt-[7px]"
-                    data-kind="ink"
-                    style={{ visibility: selected ? 'visible' : 'hidden' }}
-                    aria-hidden="true"
-                  />
-                  <span className="flex flex-col">
-                    <span style={{ color: selected ? 'var(--sv-ink)' : 'var(--sv-ink-muted)' }}>{opt.label}</span>
-                    <span className="text-xs" style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}>
-                      {opt.desc}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-
-            <p
-              className="m-0 px-4 pt-2.5 pb-3 border-t text-[11.5px] leading-[1.6]"
-              style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
-            >
-              {t.boundaryNote}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              data-testid="theme-cycle-btn"
-              className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label={themeToggleLabel}
-              title={themeToggleLabel}
-              onClick={onToggleTheme}
-            >
-              {renderThemeIcon()}
-            </button>
-            <button
-              type="button"
-              data-testid="open-settings-btn"
-              className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label={t.openSettings}
-              title={t.settings}
-              onClick={onOpenSettings}
-            >
-              <SlidersHorizontal size={14} aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="open-settings-btn"
+            className="sv-btn sv-btn-ghost sv-btn-icon"
+            aria-label={t.openSettings}
+            title={t.settings}
+            onClick={onOpenSettings}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+          </button>
         </div>
       </div>
     </nav>

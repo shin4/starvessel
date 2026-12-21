@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { GitBranch, Maximize2, Minimize2, Play, Plus, Square, X } from 'lucide-react';
+import { GitBranch, Plus, X } from 'lucide-react';
 import type {
   ConfirmRequest,
   ContextSnapshot,
@@ -12,14 +12,19 @@ import type {
 } from '../core/client';
 import { computeTurnNumbers } from '../core/stream-reducer';
 import { useT } from '../i18n';
-import { FullscreenLensBody, type BranchNodeItem } from './FullscreenLensBody';
 import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
-import { StarVesselMark } from './StarVesselMark';
 import { handleTabListKeyDown } from './tablist-keys';
 
-export type LensTab = 'context' | 'branches' | 'rules';
+export type PortholeTab = 'inspect' | 'branches' | 'rules';
 
-export interface LuminousLensProps {
+export interface BranchNodeItem {
+  entry: SessionEntry;
+  turnNumber: number;
+  depth: number;
+  isForkChild: boolean;
+}
+
+export interface PortholeDrawerProps {
   session: SessionSummary;
   entries: SessionEntry[];
   beat: LoopBeat;
@@ -28,18 +33,13 @@ export interface LuminousLensProps {
   selectedTurnIndex: number;
   isRunning?: boolean;
   pendingConfirm?: ConfirmRequest | null;
-  expanded?: boolean;
-  macOverlay?: boolean;
-  activeTab: LensTab;
-  onChangeTab: (tab: LensTab) => void;
-  onToggleExpand?: () => void;
+  activeTab: PortholeTab;
+  onChangeTab: (tab: PortholeTab) => void;
   onSelectTurn?: (turnIndex: number) => void;
   onClose: () => void;
   onRevealJsonl: () => void;
   onRevealPath?: (path: string) => void;
-  onUpdateNotes?: (notes: string[]) => void;
   onForkCurrent: () => void;
-  onForkFromEntry?: (entryId: string) => void;
   onJumpToEntry: (entry: SessionEntry) => void;
   onSaveRule: (rule: Rule) => void;
 }
@@ -47,8 +47,8 @@ export interface LuminousLensProps {
 const RULE_SLOTS: RuleSlot[] = ['before_prompt', 'before_tool', 'after_tool', 'on_stuck', 'before_stop'];
 
 /**
- * Frozen 5 Slot × Action matrix from docs/blueprint.md §3.3. The display labels live in the
- * `luminousLens.actions` dictionary, index-parallel to each slot's list here.
+ * Frozen 5 Slot × Action matrix from docs/blueprint.md §3.3.
+ * Plain-language display labels live in `porthole.actions`, index-parallel to each slot here.
  */
 const ACTION_KINDS_BY_SLOT: Record<RuleSlot, RuleActionKind[]> = {
   before_prompt: ['add_context'],
@@ -77,7 +77,11 @@ function buildBranchTree(entries: SessionEntry[]): BranchNodeItem[] {
   });
 }
 
-export function LuminousLens({
+/**
+ * The single 380px Porthole drawer (⌘.).
+ * Default tabs: Inspect | Rules. Branches appears on demand once a session has a fork.
+ */
+export function PortholeDrawer({
   session,
   entries,
   beat,
@@ -86,22 +90,17 @@ export function LuminousLens({
   selectedTurnIndex,
   isRunning = false,
   pendingConfirm = null,
-  expanded = false,
-  macOverlay = false,
   activeTab,
   onChangeTab,
-  onToggleExpand,
   onSelectTurn,
   onClose,
   onRevealJsonl,
   onRevealPath,
-  onUpdateNotes,
   onForkCurrent,
-  onForkFromEntry,
   onJumpToEntry,
   onSaveRule,
-}: LuminousLensProps) {
-  const t = useT().luminousLens;
+}: PortholeDrawerProps) {
+  const t = useT().porthole;
   const [creatingRule, setCreatingRule] = useState(false);
   const [ruleName, setRuleName] = useState('');
   const [ruleSlot, setRuleSlot] = useState<RuleSlot>('before_stop');
@@ -120,19 +119,17 @@ export function LuminousLens({
 
   const playback = useKineticPlayback(session.id, selectedTurnIndex);
   const branchNodes = useMemo(() => buildBranchTree(entries), [entries]);
+  const forkCount = useMemo(() => branchNodes.filter((n) => n.isForkChild).length, [branchNodes]);
+  const showBranchesTab = forkCount > 0 || activeTab === 'branches';
+
   const totalTurns = useMemo(
     () => Math.max(1, selectedTurnIndex, entries.filter((e) => e.type === 'user').length),
     [entries, selectedTurnIndex],
   );
-  const turnIndices = useMemo(
-    () => Array.from({ length: totalTurns }, (_, idx) => idx + 1).slice(-5),
-    [totalTurns],
-  );
 
   const handleSlotChange = (nextSlot: RuleSlot) => {
     setRuleSlot(nextSlot);
-    const firstAllowed = ACTION_KINDS_BY_SLOT[nextSlot][0];
-    setRuleAction(firstAllowed);
+    setRuleAction(ACTION_KINDS_BY_SLOT[nextSlot][0]);
     setRuleError(null);
   };
 
@@ -178,172 +175,41 @@ export function LuminousLens({
     setCreatingRule(false);
   };
 
-  const tabs = [
-    { id: 'context', label: t.tabs.context },
-    { id: 'branches', label: t.tabs.branches },
+  const tabs: { id: PortholeTab; label: string }[] = [
+    { id: 'inspect', label: t.tabs.inspect },
+    ...(showBranchesTab
+      ? [{ id: 'branches' as const, label: forkCount > 0 ? t.tabs.branchesCount(forkCount + 1) : t.tabs.branches }]
+      : []),
     { id: 'rules', label: t.tabs.rules },
-  ] as const;
+  ];
 
-  const playPill = (
-    <button
-      type="button"
-      data-testid="kinetic-play-btn"
-      data-playing={playback.isPlaying ? 'true' : 'false'}
-      className="sv-play-pill"
-      onClick={playback.togglePlayback}
-    >
-      {playback.isPlaying ? (
-        <>
-          <Square size={9} fill="currentColor" aria-hidden="true" />
-          <span>{t.stop}</span>
-        </>
-      ) : (
-        <>
-          <Play size={9} fill="currentColor" aria-hidden="true" />
-          <span>{t.demo}</span>
-        </>
-      )}
-    </button>
-  );
+  const effectiveTab: PortholeTab = tabs.some((item) => item.id === activeTab) ? activeTab : 'inspect';
 
-  /* ================= FULL-WINDOW LENS ================= */
-  if (expanded) {
-    return (
-      <section
-        aria-label={t.fullscreenAria}
-        data-testid="luminous-lens-panel"
-        data-expanded="true"
-        className="sv-lens-shell flex flex-col min-h-0 min-w-0"
-      >
-        {/* 48px bar with macOS overlay traffic-light clearance & drag region */}
-        <header
-          data-tauri-drag-region
-          className="h-12 shrink-0 pr-6 border-b grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3"
-          style={{ borderColor: 'var(--sv-border)', paddingInlineStart: macOverlay ? '84px' : '20px' }}
-        >
-          {/* Left: brand + turn switcher (←/→ keyboard stepping lives in App) */}
-          <div className="flex items-center gap-5 min-w-0">
-            <span
-              className="inline-flex items-center gap-2 text-[15px] shrink-0"
-              style={{ color: 'var(--sv-ink)', fontWeight: 600 }}
-            >
-              <StarVesselMark size={19} className="shrink-0" />
-              {t.lens}
-            </span>
-
-            {onSelectTurn && (
-              <div data-testid="fs-turn-nav" role="group" aria-label={t.turnNavAria} className="sv-seg shrink-0" data-quiet="true">
-                {turnIndices.map((turn) => (
-                  <button
-                    key={turn}
-                    type="button"
-                    data-testid={`fs-turn-btn-${turn}`}
-                    aria-pressed={turn === selectedTurnIndex}
-                    aria-label={t.turnAria(turn)}
-                    onClick={() => onSelectTurn(turn)}
-                    className="sv-seg-btn sv-num"
-                  >
-                    T{String(turn).padStart(2, '0')}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div role="tablist" aria-label={t.fullscreenTabsAria} className="flex items-center gap-7 h-12" onKeyDown={handleTabListKeyDown}>
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                data-testid={`lens-tab-${item.id}`}
-                aria-selected={activeTab === item.id}
-                tabIndex={activeTab === item.id ? 0 : -1}
-                onClick={() => onChangeTab(item.id)}
-                className="sv-swiss-tab text-[14px]"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 shrink-0">
-            {activeTab === 'context' && playPill}
-            {onToggleExpand && (
-              <button
-                type="button"
-                data-testid="lens-collapse-btn"
-                className="sv-btn sv-btn-ghost sv-btn-icon"
-                aria-label={t.collapseToPanel}
-                title={t.collapseToPanelTitle}
-                onClick={onToggleExpand}
-              >
-                <Minimize2 size={13} aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label={t.closeLens}
-              title={t.closeLensTitle}
-              onClick={onClose}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
-        <FullscreenLensBody
-          activeTab={activeTab}
-          session={session}
-          entries={entries}
-          beat={beat}
-          context={context}
-          rules={rules}
-          selectedTurnIndex={selectedTurnIndex}
-          isRunning={isRunning}
-          pendingConfirm={pendingConfirm}
-          playback={playback}
-          branchNodes={branchNodes}
-          onSelectTurn={(turn) => onSelectTurn?.(turn)}
-          onRevealJsonl={onRevealJsonl}
-          onRevealPath={(p) => onRevealPath?.(p)}
-          onUpdateNotes={onUpdateNotes}
-          onForkCurrent={onForkCurrent}
-          onForkFromEntry={(id) => (onForkFromEntry ? onForkFromEntry(id) : onForkCurrent())}
-          onJumpToEntry={(entry) => {
-            onToggleExpand?.();
-            onJumpToEntry(entry);
-          }}
-          onSaveRule={onSaveRule}
-          allowedActionsBySlot={allowedActionsBySlot}
-        />
-      </section>
-    );
-  }
-
-  /* ================= 348PX SIDE PANEL ================= */
   return (
     <aside
       aria-label={t.panelAria}
-      data-testid="luminous-lens-panel"
-      data-expanded="false"
-      className="sv-lens-shell flex flex-col min-h-0 border-l"
+      data-testid="porthole-panel"
+      className="sv-porthole-shell flex flex-col min-h-0 border-l"
       style={{ borderColor: 'var(--sv-border)' }}
     >
       <div
         className="h-12 shrink-0 px-5 border-b flex items-center justify-between gap-2"
         style={{ borderColor: 'var(--sv-border)' }}
       >
-        <div role="tablist" aria-label={t.panelTabsAria} className="flex items-center gap-[18px] h-full" onKeyDown={handleTabListKeyDown}>
+        <div
+          role="tablist"
+          aria-label={t.panelTabsAria}
+          className="flex items-center gap-5 h-full"
+          onKeyDown={handleTabListKeyDown}
+        >
           {tabs.map((item) => {
-            const active = activeTab === item.id;
+            const active = effectiveTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
-                data-testid={`lens-tab-${item.id}`}
+                data-testid={`porthole-tab-${item.id}`}
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
                 onClick={() => onChangeTab(item.id)}
@@ -355,35 +221,20 @@ export function LuminousLens({
           })}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0 -mr-1.5">
-          {onToggleExpand && (
-            <button
-              type="button"
-              data-testid="lens-expand-btn"
-              className="sv-btn sv-btn-ghost sv-btn-icon"
-              aria-label={t.expandAria}
-              title={t.expandTitle}
-              onClick={onToggleExpand}
-            >
-              <Maximize2 size={13} aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            data-testid="toggle-luminous-lens"
-            className="sv-btn sv-btn-ghost sv-btn-icon"
-            aria-label={t.closeLens}
-            aria-expanded={true}
-            title={t.collapseToRulerTitle}
-            onClick={onClose}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="close-porthole-btn"
+          className="sv-btn sv-btn-ghost sv-btn-icon shrink-0 -mr-1.5"
+          aria-label={t.closePorthole}
+          title={t.closePortholeTitle}
+          onClick={onClose}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
       </div>
 
       <div className="sv-scroll flex-1 min-h-0">
-        {activeTab === 'context' && (
+        {effectiveTab === 'inspect' && (
           <LoopKineticStage
             session={session}
             entries={entries}
@@ -391,19 +242,22 @@ export function LuminousLens({
             context={context}
             rules={rules}
             selectedTurnIndex={selectedTurnIndex}
+            totalTurns={totalTurns}
             isRunning={isRunning}
             pendingConfirm={pendingConfirm}
+            onSelectTurn={onSelectTurn}
+            onRevealPath={onRevealPath}
             playbackOverride={playback}
           />
         )}
 
-        {activeTab === 'branches' && (
+        {effectiveTab === 'branches' && (
           <div className="sv-lens-sec">
             <div className="flex items-center justify-between gap-2 pb-2.5">
               <span className="sv-label">{t.forksCount(branchNodes.length)}</span>
               <button
                 type="button"
-                data-testid="lens-fork-btn"
+                data-testid="porthole-fork-btn"
                 className="sv-link inline-flex items-center gap-1 text-xs"
                 data-strong="true"
                 title={t.forkTitle}
@@ -452,7 +306,7 @@ export function LuminousLens({
           </div>
         )}
 
-        {activeTab === 'rules' && (
+        {effectiveTab === 'rules' && (
           <div className="sv-lens-sec">
             <div className="flex items-center justify-between gap-2 pb-2.5">
               <span className="sv-label">{t.rulesCount(rules.length)}</span>
@@ -467,6 +321,10 @@ export function LuminousLens({
                 {creatingRule ? t.cancel : t.add}
               </button>
             </div>
+
+            <p className="m-0 pb-3 text-[11.5px] leading-[1.55]" style={{ color: 'var(--sv-ink-subtle)' }}>
+              {t.rulesIntro}
+            </p>
 
             {creatingRule && (
               <form onSubmit={handleCreateRule} data-testid="create-rule-form" className="sv-form mb-4">
@@ -498,6 +356,7 @@ export function LuminousLens({
                 <label htmlFor="sv-rule-action">{t.action}</label>
                 <select
                   id="sv-rule-action"
+                  data-testid="rule-action-select"
                   value={ruleAction}
                   onChange={(e) => setRuleAction(e.target.value as RuleActionKind)}
                   className="sv-input-line"
@@ -511,13 +370,14 @@ export function LuminousLens({
 
                 {ruleAction === 'run' ? (
                   <>
-                    <label htmlFor="sv-rule-argv">{t.argvLabel}</label>
+                    <label htmlFor="sv-rule-argv">{t.commandLabel}</label>
                     <input
                       id="sv-rule-argv"
                       data-testid="rule-argv-input"
                       type="text"
                       value={ruleArgvText}
                       onChange={(e) => setRuleArgvText(e.target.value)}
+                      placeholder={t.commandPlaceholder}
                       className="sv-input-line sv-mono"
                     />
                   </>
@@ -553,7 +413,10 @@ export function LuminousLens({
             )}
 
             {rules.length === 0 ? (
-              <div className="py-3 border-t text-[12.5px]" style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}>
+              <div
+                className="py-3 border-t text-[12.5px]"
+                style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
+              >
                 {t.noRules}
               </div>
             ) : (
@@ -561,7 +424,7 @@ export function LuminousLens({
                 const slotRules = rules.filter((r) => r.slot === slot);
                 if (slotRules.length === 0) return null;
                 return (
-                  <section key={slot} className="pb-4">
+                  <section key={slot} data-testid={`rule-slot-${slot}`} className="pb-4">
                     <h2 className="sv-label m-0 pb-1.5" style={{ color: 'var(--sv-ink-muted)' }}>
                       {t.slots[slot]}
                     </h2>
@@ -578,11 +441,13 @@ export function LuminousLens({
                                 checked={rule.enabled}
                                 onChange={() => onSaveRule({ ...rule, enabled: !rule.enabled })}
                               />
-                              <span style={{ color: 'var(--sv-ink-muted)' }}>{rule.enabled ? t.enabled : t.disabled}</span>
+                              <span style={{ color: 'var(--sv-ink-muted)' }}>
+                                {rule.enabled ? t.enabled : t.disabled}
+                              </span>
                             </label>
                           </div>
-                          <div className="sv-num text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                            {rule.scope === 'global' ? t.scopeGlobal : t.scopeProject} · {rule.actionKind}
+                          <div className="text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+                            {rule.scope === 'global' ? t.scopeGlobal : t.scopeProject} · {t.actionNames[rule.actionKind]}
                           </div>
                           {rule.argv && (
                             <div className="sv-mono text-[11.5px] truncate" style={{ color: 'var(--sv-ink)' }}>

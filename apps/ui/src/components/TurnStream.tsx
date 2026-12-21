@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, FileText, GitBranch, Pin, Plus, X } from 'lucide-react';
+import { ArrowDown, ChevronDown, ChevronRight, FileText, GitBranch, Pin, Plus, X } from 'lucide-react';
 import type {
   CoreClient,
   FileChangeItem,
@@ -18,7 +18,6 @@ import {
 } from '../core/stream-reducer';
 import { getT, useT } from '../i18n';
 import { MarkdownBlocks } from './MarkdownBlocks';
-import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
 
 export interface TurnStreamProps {
   sessionId: string;
@@ -49,6 +48,11 @@ function formatElapsed(secs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function formatDurationMs(ms: number): string {
+  if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${ms}ms`;
+}
+
 function formatPeerUsage(usage: PeerTrackUpdate['usage']): string {
   const t = getT().turnStream;
   switch (usage.kind) {
@@ -70,29 +74,60 @@ function describeToolArgs(args: Record<string, unknown>): string {
   return keys.length > 0 ? JSON.stringify(args) : '';
 }
 
+function isFailedHook(hook: HookApplied): boolean {
+  return hook.kind === 'run' && hook.exitCode !== undefined && hook.exitCode !== 0;
+}
+
+function isRoutineStreamEntry(entry: SessionEntry): boolean {
+  if (entry.type === 'tool_result') {
+    const failed = entry.ok === false || entry.interrupted || entry.uncertain;
+    const hasChanges = Boolean(entry.changes && entry.changes.length > 0);
+    return !failed && !hasChanges;
+  }
+  if (entry.type === 'meta' && entry.hook_applied && entry.hook_applied.length > 0) {
+    return !entry.hook_applied.some(isFailedHook);
+  }
+  return false;
+}
+
+function shortCmd(summary: string): string {
+  return summary.trim().split(/\s+/).slice(0, 2).join(' ');
+}
+
 function HookRows({ entryId, hooks }: { entryId: string; hooks: HookApplied[] }) {
-  const t = useT().turnStream;
+  const messages = useT();
+  const t = messages.turnStream;
+  const slotLabels = messages.porthole.slotShort;
+
   return (
     <>
-      {hooks.map((hook) => (
-        <div key={`${entryId}-${hook.ruleId}`} className="sv-step" data-testid="hook-applied-row">
-          <span className="sv-step-kind">{hook.kind === 'run' ? t.kindRule : t.kindHint}</span>
-          <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
-            {hook.ruleName}
-            {hook.summary && hook.summary !== hook.ruleName && (
-              <span className="sv-mono" style={{ color: 'var(--sv-ink-subtle)' }}>
-                {'　'}
-                {hook.summary}
-              </span>
-            )}
-          </span>
-          <span className="sv-step-side sv-num">
-            {hook.kind === 'run' && hook.exitCode !== undefined
-              ? `exit ${hook.exitCode}${hook.durationMs ? ` · ${(hook.durationMs / 1000).toFixed(1)}s` : ''}`
-              : hook.slot}
-          </span>
-        </div>
-      ))}
+      {hooks.map((hook) => {
+        const extraSummary =
+          hook.summary && hook.summary !== hook.ruleName
+            ? hook.summary.startsWith(hook.ruleName)
+              ? hook.summary.slice(hook.ruleName.length).trim()
+              : hook.summary
+            : '';
+        return (
+          <div key={`${entryId}-${hook.ruleId}`} className="sv-step" data-testid="hook-applied-row">
+            <span className="sv-step-kind">{hook.kind === 'run' ? t.kindRule : t.kindHint}</span>
+            <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
+              {hook.ruleName}
+              {extraSummary && (
+                <span className={hook.kind === 'run' ? 'sv-mono' : undefined} style={{ color: 'var(--sv-ink-subtle)' }}>
+                  {'　'}
+                  {extraSummary}
+                </span>
+              )}
+            </span>
+            <span className="sv-step-side sv-num">
+              {hook.kind === 'run' && hook.exitCode !== undefined
+                ? `exit ${hook.exitCode}${hook.durationMs ? ` · ${formatDurationMs(hook.durationMs)}` : ''}`
+                : slotLabels[hook.slot]}
+            </span>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -269,6 +304,10 @@ function ChangeCards({
   );
 }
 
+type RenderBlock =
+  | { kind: 'entry'; entry: SessionEntry }
+  | { kind: 'routine_group'; id: string; entries: SessionEntry[] };
+
 export function TurnStream({
   sessionId,
   entries,
@@ -296,9 +335,8 @@ export function TurnStream({
   const [noteDraft, setNoteDraft] = useState('');
   const [editingNoteIdx, setEditingNoteIdx] = useState<number | null>(null);
   const [editingNoteText, setEditingNoteText] = useState('');
-  const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
+  const [expandedProcesses, setExpandedProcesses] = useState<Record<string, boolean>>({});
   const [showScrollPill, setShowScrollPill] = useState(false);
-  const barRememberTip = useRememberTipController({ openOnClick: true });
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -309,15 +347,31 @@ export function TurnStream({
 
   const notes = useMemo(() => getLatestNotes(entries), [entries]);
   const turnNumbers = useMemo(() => computeTurnNumbers(entries), [entries]);
-  const visibleEntries = useMemo(
-    () =>
-      entries.filter((e) => {
-        if (e.type === 'session_meta' || e.type === 'notes') return false;
-        if (e.type === 'meta') return Boolean(e.hook_applied && e.hook_applied.length > 0);
-        return true;
-      }),
-    [entries],
-  );
+  const renderBlocks = useMemo<RenderBlock[]>(() => {
+    const visible = entries.filter((e) => {
+      if (e.type === 'session_meta' || e.type === 'notes') return false;
+      if (e.type === 'meta') return Boolean(e.hook_applied && e.hook_applied.length > 0);
+      return true;
+    });
+    const blocks: RenderBlock[] = [];
+    for (const entry of visible) {
+      if (isRoutineStreamEntry(entry)) {
+        const last = blocks[blocks.length - 1];
+        const entryTurn = turnNumbers.get(entry.id) ?? entry.turn_index;
+        if (last && last.kind === 'routine_group') {
+          const groupTurn = turnNumbers.get(last.entries[0].id) ?? last.entries[0].turn_index;
+          if (groupTurn === entryTurn) {
+            last.entries.push(entry);
+            continue;
+          }
+        }
+        blocks.push({ kind: 'routine_group', id: `group-${entry.id}`, entries: [entry] });
+      } else {
+        blocks.push({ kind: 'entry', entry });
+      }
+    }
+    return blocks;
+  }, [entries, turnNumbers]);
 
   const scrollToBottomInstant = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -348,8 +402,7 @@ export function TurnStream({
     }
   }, [openNotesSignal]);
 
-  // Auto-follow content growth (streaming chunks, expanding tables/code blocks, new entries)
-  // whenever `pinnedToBottomRef` is locked. Never fights manual scroll-up.
+  // Auto-follow content growth whenever `pinnedToBottomRef` is locked. Never fights manual scroll-up.
   useEffect(() => {
     const content = contentRef.current;
     if (!content || typeof ResizeObserver === 'undefined') return;
@@ -463,6 +516,51 @@ export function TurnStream({
     }
   };
 
+  const renderToolResultStep = (entry: SessionEntry) => {
+    const failed = entry.ok === false || entry.interrupted || entry.uncertain;
+    return (
+      <div key={entry.id} className="sv-step" data-testid="tool-result-row">
+        <span className="sv-step-kind sv-mono">{entry.tool_name ?? t.toolFallback}</span>
+        <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
+          {failed && (
+            <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+              {entry.interrupted ? t.interrupted : entry.uncertain ? t.uncertain : t.failed}
+              {'　'}
+            </span>
+          )}
+          {entry.summary}
+        </span>
+        <span className="sv-step-side">
+          {entry.duration_ms !== undefined && <span className="sv-num">{entry.duration_ms}ms</span>}
+          {entry.blob && (
+            <button
+              type="button"
+              className="sv-link inline-flex items-center gap-1"
+              onClick={(e) => {
+                e.stopPropagation();
+                const target = resolveBlobPath(sessionJsonlPath, entry.blob!);
+                void client.host
+                  .revealPath(target)
+                  .then(() => onNotify(t.blobRevealed(target)))
+                  .catch((err: unknown) =>
+                    onError
+                      ? onError(err, t.blobRevealFailed)
+                      : onNotify(t.blobRevealFailed),
+                  );
+              }}
+            >
+              <FileText size={11} aria-hidden="true" />
+              {t.fullOutput}
+            </button>
+          )}
+        </span>
+        {entry.output && entry.output !== entry.summary && (
+          <pre className="sv-step-detail m-0 text-[11.5px] overflow-x-auto max-h-36">{entry.output}</pre>
+        )}
+      </div>
+    );
+  };
+
   const showNotesBar = notes.length > 0 || addingNote;
 
   return (
@@ -470,7 +568,7 @@ export function TurnStream({
       <div
         ref={scrollerRef}
         data-testid="turn-stream-scroller"
-        className="sv-scroll sv-turn-scroller flex-1 min-h-0 px-8 pt-5 pb-10"
+        className="sv-scroll sv-turn-scroller flex-1 min-h-0 px-7 pt-5 pb-10"
         onScroll={handleScroll}
         onWheel={handleUserScrollInterrupt}
         onTouchStart={handleUserScrollInterrupt}
@@ -485,24 +583,10 @@ export function TurnStream({
               className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pb-3 mb-4 border-b text-[13px]"
               style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink)' }}
             >
-              <button
-                type="button"
-                data-testid="pinned-notes-title-btn"
-                popoverTarget="sv-remember-bar-tip"
-                popoverTargetAction="show"
-                aria-expanded={barRememberTip.isOpen}
-                className="sv-remember-bar-trigger sv-link inline-flex items-center gap-1.5"
-                {...barRememberTip.triggerProps}
-              >
+              <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--sv-ink-muted)' }}>
                 <Pin size={12} aria-hidden="true" style={{ flexShrink: 0 }} />
                 <span>{t.notesTitle}</span>
-              </button>
-              <RememberPrinciplePopover
-                id="sv-remember-bar-tip"
-                testId="remember-bar-popover"
-                popoverRef={barRememberTip.popoverRef}
-                {...barRememberTip.popoverProps}
-              />
+              </span>
               {notes.map((item, idx) =>
                 editingNoteIdx === idx ? (
                   <span key={`edit-${idx}`} className="inline-flex items-center">
@@ -629,9 +713,75 @@ export function TurnStream({
             </section>
           )}
 
-          {/* Editorial turn stream: 48px mono turn rail, questions in 600, harness actions as hairline step rows */}
+          {/* Editorial turn stream: 48px mono turn rail, questions in 600, routine process collapsed to 1 quiet line */}
           <ol className="m-0 p-0 list-none flex flex-col">
-            {visibleEntries.map((entry, entryIdx) => {
+            {renderBlocks.map((block, blockIdx) => {
+              if (block.kind === 'routine_group') {
+                const first = block.entries[0];
+                const resolvedTurn = turnNumbers.get(first.id) ?? first.turn_index;
+                const open = Boolean(expandedProcesses[block.id]);
+                const toolEntries = block.entries.filter((e) => e.type === 'tool_result');
+                const hookList = block.entries.flatMap((e) => e.hook_applied ?? []);
+                const runHooks = hookList.filter((h) => h.kind === 'run');
+                const hintHooks = hookList.filter((h) => h.kind !== 'run');
+                const totalMs =
+                  toolEntries.reduce((sum, e) => sum + (e.duration_ms ?? 0), 0) +
+                  runHooks.reduce((sum, h) => sum + (h.durationMs ?? 0), 0);
+
+                const parts: string[] = [];
+                if (toolEntries.length === 1 && hookList.length === 0) {
+                  const only = toolEntries[0];
+                  parts.push(`${only.tool_name ?? t.toolFallback}${only.summary ? ` · ${only.summary}` : ''}`);
+                } else if (toolEntries.length > 0) {
+                  parts.push(t.processTools(toolEntries.length));
+                }
+                if (runHooks.length > 0) {
+                  parts.push(t.processRuleRun(shortCmd(runHooks[0].summary || runHooks[0].ruleName)));
+                }
+                if (hintHooks.length > 0) {
+                  parts.push(t.processRuleHints(hintHooks.length));
+                }
+
+                return (
+                  <li
+                    key={block.id}
+                    data-entry-id={first.id}
+                    className="sv-turn-row mt-2.5"
+                    onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
+                  >
+                    <span aria-hidden="true" />
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        data-testid="process-summary-toggle"
+                        aria-expanded={open}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedProcesses((prev) => ({ ...prev, [block.id]: !open }));
+                        }}
+                        className="sv-process-summary"
+                      >
+                        {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+                        <span className="truncate">{parts.join(' · ')}</span>
+                        {totalMs > 0 && <span className="sv-num shrink-0">({formatDurationMs(totalMs)})</span>}
+                      </button>
+                      {open && (
+                        <div className="sv-steps mt-1.5">
+                          {block.entries.map((item) =>
+                            item.type === 'tool_result' ? (
+                              renderToolResultStep(item)
+                            ) : item.hook_applied ? (
+                              <HookRows key={item.id} entryId={item.id} hooks={item.hook_applied} />
+                            ) : null,
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              }
+
+              const entry = block.entry;
               const resolvedTurn = turnNumbers.get(entry.id) ?? entry.turn_index;
               const turnNum = resolvedTurn ? String(resolvedTurn).padStart(2, '0') : '··';
               const isSelected = resolvedTurn !== undefined && resolvedTurn === selectedTurnIndex;
@@ -643,7 +793,7 @@ export function TurnStream({
                     key={entry.id}
                     data-entry-id={entry.id}
                     className="sv-turn-row group"
-                    style={{ marginBlockStart: entryIdx === 0 ? 0 : 30 }}
+                    style={{ marginBlockStart: blockIdx === 0 ? 0 : 28 }}
                     onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                   >
                     <button
@@ -700,59 +850,17 @@ export function TurnStream({
               }
 
               if (entry.type === 'tool_result') {
-                const failed = entry.ok === false || entry.interrupted || entry.uncertain;
+                // Non-routine tool_result (failed / interrupted / uncertain / has file changes): always directly visible
                 return (
                   <li
                     key={entry.id}
                     data-entry-id={entry.id}
-                    data-testid="tool-result-row"
                     className="sv-turn-row mt-3"
                     onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                   >
                     <span aria-hidden="true" />
                     <div className="min-w-0">
-                      <div className="sv-steps">
-                        <div className="sv-step">
-                          <span className="sv-step-kind sv-mono">{entry.tool_name ?? t.toolFallback}</span>
-                          <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
-                            {failed && (
-                              <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                                {entry.interrupted ? t.interrupted : entry.uncertain ? t.uncertain : t.failed}
-                                {'　'}
-                              </span>
-                            )}
-                            {entry.summary}
-                          </span>
-                          <span className="sv-step-side">
-                            {entry.duration_ms !== undefined && <span className="sv-num">{entry.duration_ms}ms</span>}
-                            {entry.blob && (
-                              <button
-                                type="button"
-                                className="sv-link inline-flex items-center gap-1"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const target = resolveBlobPath(sessionJsonlPath, entry.blob!);
-                                  void client.host
-                                    .revealPath(target)
-                                    .then(() => onNotify(t.blobRevealed(target)))
-                                    .catch((err: unknown) =>
-                                      onError
-                                        ? onError(err, t.blobRevealFailed)
-                                        : onNotify(t.blobRevealFailed),
-                                    );
-                                }}
-                              >
-                                <FileText size={11} aria-hidden="true" />
-                                {t.fullOutput}
-                              </button>
-                            )}
-                          </span>
-                          {entry.output && entry.output !== entry.summary && (
-                            <pre className="sv-step-detail m-0 text-[11.5px] overflow-x-auto max-h-36">{entry.output}</pre>
-                          )}
-                        </div>
-                      </div>
-
+                      <div className="sv-steps">{renderToolResultStep(entry)}</div>
                       {entry.changes && entry.changes.length > 0 && (
                         <ChangeCards
                           changes={entry.changes}
@@ -780,54 +888,80 @@ export function TurnStream({
 
               // Assistant entry
               const isStreamingThis = streamingEntryId === entry.id;
-              const thoughtOpen = expandedThoughts[entry.id] ?? (isStreamingThis && !entry.text);
-              const hasLeadSteps = Boolean(entry.thought?.summary) || Boolean(entry.hook_applied?.length);
+              const allHooks = entry.hook_applied ?? [];
+              const failedHooks = allHooks.filter(isFailedHook);
+              const routineHooks = allHooks.filter((h) => !isFailedHook(h));
+              const hasThought = Boolean(entry.thought?.summary);
+              const hasRoutineProcess = hasThought || routineHooks.length > 0;
+              const liveThinking = isStreamingThis && !entry.text && hasThought;
+              const processOpen = expandedProcesses[entry.id] ?? liveThinking;
+
+              const summaryParts: string[] = [];
+              if (hasThought) summaryParts.push(t.kindThinking);
+              const runHooks = routineHooks.filter((h) => h.kind === 'run');
+              const hintHooks = routineHooks.filter((h) => h.kind !== 'run');
+              if (runHooks.length > 0) {
+                summaryParts.push(t.processRuleRun(shortCmd(runHooks[0].summary || runHooks[0].ruleName)));
+              }
+              if (hintHooks.length > 0) {
+                summaryParts.push(t.processRuleHints(hintHooks.length));
+              }
+              const hookMs = runHooks.reduce((sum, h) => sum + (h.durationMs ?? 0), 0);
 
               return (
                 <li
                   key={entry.id}
                   data-entry-id={entry.id}
-                  className="sv-turn-row mt-3"
+                  className="sv-turn-row mt-2.5"
                   onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                 >
                   <span aria-hidden="true" />
 
                   <div className="min-w-0">
-                    {/* What the harness did before the answer: thinking summary + applied rules */}
-                    {hasLeadSteps && (
-                      <div className="sv-steps mb-3">
-                        {entry.thought?.summary && (
-                          <div className="sv-step">
-                            <span className="sv-step-kind">{t.kindThinking}</span>
-                            <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
-                              {t.thoughtSummary(entry.thought.summary.length)}
-                              {entry.thought.opaque && (
-                                <span className="sv-mono" style={{ color: 'var(--sv-ink-subtle)' }}>
-                                  {'　'}
-                                  {entry.thought.opaque.wire}
+                    {/* Settled routine steps (thinking + passing hooks) fold into 1 quiet disclosure line */}
+                    {hasRoutineProcess && (
+                      <div className="mb-2">
+                        <button
+                          type="button"
+                          data-testid="process-summary-toggle"
+                          aria-expanded={processOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedProcesses((prev) => ({ ...prev, [entry.id]: !processOpen }));
+                          }}
+                          className="sv-process-summary"
+                        >
+                          {processOpen ? (
+                            <ChevronDown size={12} aria-hidden="true" />
+                          ) : (
+                            <ChevronRight size={12} aria-hidden="true" />
+                          )}
+                          <span className="truncate">{summaryParts.join(' · ')}</span>
+                          {hookMs > 0 && <span className="sv-num shrink-0">({formatDurationMs(hookMs)})</span>}
+                        </button>
+
+                        {processOpen && (
+                          <div className="sv-steps mt-1.5 mb-2">
+                            {entry.thought?.summary && (
+                              <div className="sv-step">
+                                <span className="sv-step-kind">{t.kindThinking}</span>
+                                <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
+                                  {t.thoughtSummary(entry.thought.summary.length)}
                                 </span>
-                              )}
-                            </span>
-                            <span className="sv-step-side">
-                              <button
-                                type="button"
-                                className="sv-link"
-                                aria-expanded={thoughtOpen}
-                                aria-label={thoughtOpen ? t.collapseThought : t.expandThought}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setExpandedThoughts((prev) => ({ ...prev, [entry.id]: !thoughtOpen }));
-                                }}
-                              >
-                                {thoughtOpen ? t.collapse : t.expand}
-                              </button>
-                            </span>
-                            {thoughtOpen && <div className="sv-step-detail">{entry.thought.summary}</div>}
+                                <span className="sv-step-side" />
+                                <div className="sv-step-detail">{entry.thought.summary}</div>
+                              </div>
+                            )}
+                            {routineHooks.length > 0 && <HookRows entryId={entry.id} hooks={routineHooks} />}
                           </div>
                         )}
-                        {entry.hook_applied && entry.hook_applied.length > 0 && (
-                          <HookRows entryId={entry.id} hooks={entry.hook_applied} />
-                        )}
+                      </div>
+                    )}
+
+                    {/* Failed hooks are never hidden behind a disclosure */}
+                    {failedHooks.length > 0 && (
+                      <div className="sv-steps mb-3">
+                        <HookRows entryId={entry.id} hooks={failedHooks} />
                       </div>
                     )}
 
@@ -854,7 +988,7 @@ export function TurnStream({
                       </div>
                     )}
 
-                    {/* Honest file change rows */}
+                    {/* Honest file change rows — ALWAYS directly visible */}
                     {entry.changes && entry.changes.length > 0 && (
                       <ChangeCards
                         changes={entry.changes}
@@ -865,7 +999,7 @@ export function TurnStream({
                       />
                     )}
 
-                    {/* External collaborator sub-track */}
+                    {/* External collaborator sub-track — ALWAYS directly visible */}
                     {entry.peer_track && <PeerSubTrackCard track={entry.peer_track} onAction={onPeerAction} />}
 
                     {isStreamingThis && (

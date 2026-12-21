@@ -2,7 +2,7 @@ import type { Messages } from '../types';
 
 export const common: Messages['common'] = {
   productName: 'StarVessel',
-  documentTitle: 'StarVessel — Luminous Studio Desk',
+  documentTitle: 'StarVessel',
   taskStatus: 'Task status',
   beats: ['Context', 'Thinking', 'Tool', 'Answer'],
   buckets: {

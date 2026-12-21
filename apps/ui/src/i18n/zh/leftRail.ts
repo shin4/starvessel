@@ -17,7 +17,6 @@ export const leftRail = {
   openProjectFolder: '打开本地项目目录',
   searchSessions: '搜索会话',
   hitCount: (n: number) => `命中 ${n} 条可见文本`,
-  sessionCount: (n: number) => `会话 · ${n}`,
   noSessions: '还没有会话',
   deleteConfirm: (title: string) => `删除「${title}」？`,
   cancel: '取消',

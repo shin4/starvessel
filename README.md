@@ -12,7 +12,7 @@
 ### AI 和 Harness 是这么干活的。
 
 **最容易理解的 Agent Harness。**<br>
-每一轮上下文装了什么、缓存省了多少、工具与规则如何接力，打开明窗一眼看清。
+每一轮上下文装了什么、缓存省了多少、工具与规则如何接力，推开舷窗一眼看清。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
@@ -22,7 +22,7 @@
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
 ![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
 
-**[跟着一轮走一遍](#跟着一轮走一遍)** &nbsp;·&nbsp; **[整张书桌](#整张书桌)** &nbsp;·&nbsp; **[快速开始](#快速开始)** &nbsp;·&nbsp; **[整体结构](#整体结构)** &nbsp;·&nbsp; **[安全与隐私](#安全与隐私)** &nbsp;·&nbsp; **[总蓝图](docs/blueprint.md)** &nbsp;·&nbsp; **[交互式架构图](docs/architecture.html)**
+**[跟着一轮走一遍](#跟着一轮走一遍)** &nbsp;·&nbsp; **[整张工作台](#整张工作台)** &nbsp;·&nbsp; **[快速开始](#快速开始)** &nbsp;·&nbsp; **[整体结构](#整体结构)** &nbsp;·&nbsp; **[安全与隐私](#安全与隐私)** &nbsp;·&nbsp; **[总蓝图](docs/blueprint.md)** &nbsp;·&nbsp; **[交互式架构图](docs/architecture.html)**
 
 <br>
 
@@ -36,19 +36,23 @@
 
 你说一句话，Harness 会在背后做四件事，然后带着工具结果回到模型再想一轮——这就是 Agent 循环。下面每一步配的图，都是界面里真实的一块。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.png">
-  <img src="docs/assets/loop-light.png" width="832" alt="四拍循环轨：01 上下文、02 思考、03 工具（待确认）、04 答复，工具结果回流到 01">
+  <img src="docs/assets/loop-light.png" width="420" alt="四拍循环：01 上下文、02 思考、03 工具（待确认）、04 答复，工具结果回流到 01">
 </picture>
+</p>
 
 ### 01 · 装填上下文
 
-大模型本身没有记忆，每一轮都得把上下文重新装好发过去。StarVessel 把它拆成 **系统 / 规则与记住 / 文件与工具 / 对话** 4 桶明账，画在一根刻度尺上：斜纹是复用的缓存，实心是本轮新算，尾部空心格是尾插锚点。
+大模型本身没有记忆，每一轮都得把上下文重新装好发过去。StarVessel 把它拆成 **系统 / 规则与记住 / 文件与工具 / 对话** 4 桶明账，画在一根构成尺上：斜纹是复用的缓存，实心是本轮新算，留白是窗口余量。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/context-dark.png">
-  <img src="docs/assets/context-light.png" width="832" alt="上下文刻度尺与四桶表：24.6k / 128k，78% 缓存复用，尾插 0 击穿">
+  <img src="docs/assets/context-light.png" width="420" alt="上下文构成尺与四桶表：24.6k / 128k，78% 缓存复用，点击即可原地展开文件定位">
 </picture>
+</p>
 
 很多人顺手往系统提示词里塞一句临时要求，结果把整段前缀 KV Cache 全击穿了，又慢又贵。StarVessel 的系统前缀在首轮后永久冻结；中途用 **让 AI 记住** 新增的约定锚定在消息尾部，已算过的缓存 **0 击穿**。
 
@@ -67,12 +71,12 @@
 
 ### 02 · 模型思考
 
-模型只负责推理。它想了什么、哪条规则在调工具前提了个醒，都排成一行一事的步骤行。跨厂商中途换模型时，加密思考块（`ThoughtBlock`）自动隔离，不会 HTTP 400。
+模型只负责推理。已完成的思考、只读查阅与规则提醒平时安静收拢成一行摘要，点开即见每步明细。跨厂商中途换模型时，加密思考块（`ThoughtBlock`）自动隔离，不会 HTTP 400。
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steps-dark.png">
-  <img src="docs/assets/steps-light.png" width="700" alt="步骤行：思考摘要 62 字，以及 before_tool 槽位上的规则提醒">
+  <img src="docs/assets/steps-light.png" width="700" alt="展开后的步骤明细：思考摘要 62 字，以及调工具前触发的规则提醒">
 </picture>
 </p>
 
@@ -96,10 +100,12 @@
 
 交付前，挂在「交付收尾前」槽位上的规则会确定性地跑一遍检查。规则就是把平时随口纠偏 AI 的话存成一条可读的 `.toml`，挂在 5 个固定生命周期槽位上：**发给模型前**、**调工具前**、**调工具后**、**反复卡住时**、**交付收尾前**。既可以给模型提个醒，也可以确定性地自动跑静态命令（如 `cargo check`），删文件就彻底卸载。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.png">
-  <img src="docs/assets/rules-light.png" width="832" alt="5 个槽位的规则表：区分全局规则与经哈希确认的项目规则，提醒与静态 argv 执行分开">
+  <img src="docs/assets/rules-light.png" width="420" alt="舷窗规则页：5 个白话时机、区分全局与经哈希确认的项目规则，提醒与自动执行命令一目了然">
 </picture>
+</p>
 
 <details>
 <summary><b>一条确定性规则长什么样</b>（<code>~/.starvessel/rules/cargo-check.toml</code>）</summary>
@@ -123,47 +129,47 @@ argv = ["cargo", "check", "--quiet"]
 
 </details>
 
-## 整张书桌
+## 整张工作台
 
-主工作台采用「刻度」排版：没有卡片和阴影，只用发丝线分区。左侧收纳会话与信任边界，中间是对话，右侧一根 156px 的上下文刻度尺常驻。晨纸（`#F7F6F3`）与碳黑（`#0B0C0E`）双主题原生适配，全局只用 `400`/`600` 字重与等宽对齐数字。
+主工作台采用「刻度」极简两栏排版：没有卡片和阴影，只用发丝线分区。左侧收纳会话与信任边界，右侧是专注的对话与底部决策区；**舷窗**平时安静收在顶栏右上角的一枚微缩构成胶囊里，不占用视野。晨纸（`#F7F6F3`）与碳黑（`#0B0C0E`）双主题原生适配，全局只用 `400`/`600` 字重与等宽对齐数字。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-dark.png">
-  <img src="docs/assets/desk-light.png" width="832" alt="StarVessel 明窗书桌主界面：发丝线步骤行、底部决策区与右侧 156px 上下文刻度尺">
+  <img src="docs/assets/desk-light.png" width="832" alt="StarVessel 极简两栏主界面：单行折叠过程、诚实文件改动卡、底部决策区与顶栏微缩舷窗胶囊">
 </picture>
 
-刻度尺有三种开度。平时静息零干扰，想看的时候才展开；点 **演示** 才按 4 拍逐格走一遍循环，播完安静定格，严格遵从 `prefers-reduced-motion`。
+舷窗只有两种状态：**静息胶囊**与 **380px 抽屉**。平时零干扰，按 `⌘.` 推开即见 4 拍循环、唯一一把构成尺、四桶明细与 5 时机规则；点 **演示** 才按 4 拍逐格走一遍循环，播完安静定格，严格遵从 `prefers-reduced-motion`。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
-  <img src="docs/assets/lens-states-light.png" width="832" alt="刻度尺的三种开度：156px 静息、348px 明窗侧栏、64/36 明窗全景，附读图图例">
+  <img src="docs/assets/lens-states-light.png" width="832" alt="两态舷窗对照：顶栏静息胶囊与 380px 推开舷窗抽屉，附读图图例">
 </picture>
 
 | 按键 | 做什么 |
 | :-- | :-- |
-| <kbd>⌘</kbd> <kbd>.</kbd> | 刻度尺 ⇄ 348px 明窗侧栏 |
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> | 展开 64/36 明窗全景 |
+| <kbd>⌘</kbd> <kbd>.</kbd> | 顶栏胶囊 ⇄ 推开 380px 舷窗抽屉 |
 | <kbd>Enter</kbd> / <kbd>⌘</kbd> <kbd>Enter</kbd> | 运行中插话纠偏 / 排队下一步 |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | 急停并清场子进程树 |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd> / <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>R</kbd> | 原地分叉试新思路 / 打开规则 |
 | <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>⌘</kbd> <kbd>,</kbd> | 命令面板 / 设置 |
 
 <sub>Windows 上把 <kbd>⌘</kbd> 换成 <kbd>Ctrl</kbd>。</sub>
 
 <details>
-<summary><b>64/36 明窗全景的完整样子</b>（循环轨 · 刻度尺 · 四桶表 · 单视图检视器）</summary>
+<summary><b>推开舷窗时的完整画面</b>（对话与 380px 舷窗并排对照）</summary>
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
-  <img src="docs/assets/lens-light.png" width="832" alt="StarVessel 全窗口明窗全景：左侧 64% 四拍循环轨、上下文刻度尺与四桶表，右侧 36% 单视图检视器">
+  <img src="docs/assets/lens-light.png" width="832" alt="推开舷窗后的主工作台：右侧 380px 舷窗抽屉展示本轮 4 拍循环、单根构成尺与四桶明细">
 </picture>
 
 | | |
 | :-- | :-- |
-| **4 格循环轨，点哪停哪** | `01 上下文 · 02 思考 · 03 工具 · 04 答复` 四格可随时点击定格到任意一拍；按 `←` / `→` 直接跨轮次对照缓存与工具变化 |
-| **右侧单视图聚焦** | 顶部 `执行` · `文件` · `记住` · `JSONL` 四个页签一次只看一件事，点左侧任意一拍或四桶表里的一行自动联动切换 |
-| **完整键盘无障碍** | 所有 Tablist 完整支持 `←`/`→`、`Home`/`End` 焦点漫游，且与全局轮次切换互不冲突 |
+| **4 拍循环，点哪停哪** | `01 上下文 · 02 思考 · 03 工具 · 04 答复` 四行随时可点击定格到任意一拍，并自动联动高亮对应上下文桶；顶部 `‹ T02 ›` 可随时切换轮次 |
+| **一把尺与四桶原地展开** | 只留一根构成尺（斜纹 = 复用缓存，实心 = 本轮新算，留白 = 窗口余量）；点击四桶即可原地展开明细并一键在文件管理器定位读过的文件 |
+| **「让 AI 记住」与规则分工清晰** | 临时交代仅管本次会话；长期规矩放在「规则」页签，全白话展示 5 个时机且零底层枚举黑话；`分支` 页签仅在实际分叉后按需出现 |
 
 </details>
 
@@ -172,12 +178,14 @@ argv = ["cargo", "check", "--quiet"]
 
 <br>
 
-任意一轮想换个方向试探，原地 `O(1)` **分叉**出一条新思路，磁盘文件保持原样，不污染原主线。
+任意一轮想换个方向试探，原地 `O(1)` **分叉**出一条新思路，磁盘文件保持原样，不污染原主线；产生分叉后，舷窗会自动浮现 `分支` 页签。
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branches-dark.png">
-  <img src="docs/assets/branches-light.png" width="832" alt="O(1) 因果分叉树：左树右预览，原地分叉试新思路">
+  <img src="docs/assets/branches-light.png" width="420" alt="按需出现的分支页签：O(1) 因果分叉树，原地分叉试新思路">
 </picture>
+</p>
 
 </details>
 
@@ -187,7 +195,7 @@ argv = ["cargo", "check", "--quiet"]
 
 StarVessel 把整套运转搬到明面上：
 
-- **看清每一轮到底发生了什么**：上下文装了哪 4 块、KV Cache 复用了多少、模型为什么调这个工具、哪条规则拦了手或自动跑了检查，按 `⌘.` 打开明窗一眼明白。
+- **看清每一轮到底发生了什么**：上下文装了哪 4 块、KV Cache 复用了多少、模型为什么调这个工具、哪条规则拦了手或自动跑了检查，按 `⌘.` 推开舷窗一眼明白。
 - **跑着跑着随时接管方向**：按 `Enter` 在当前步骤结束后立刻插话纠偏，按 `⌘Enter` 排队安排下一步；中文输入法组字期间确认卡自动降级为 40px 轻条，绝不抢焦吞字。
 - **越用越顺手，把习惯写成几行明文**：随口一句纠偏一键存成 `~/.starvessel/rules/*.toml`（提醒模型或自动跑静态 `cargo check`），删文件就彻底卸载，没有黑盒插件税。
 - **数据全在自己硬盘上**：所有会话都是纯文本 `.jsonl` 因果树，自带 API Key 存系统钥匙串，也能通过 ACP / Codex 请本机已有的外部 Agent 一起干活。
@@ -278,7 +286,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
 | [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，20/20 `m0_5` 安全测试 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 14,142 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 40/40 + Playwright 24/24 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 12,466 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 38/38 + Playwright 22/22 |
 
 </details>
 
@@ -301,8 +309,8 @@ base_url = "http://127.0.0.1:3425/v1"
 
 ## 当前进度
 
-- [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、零击穿 KV Cache 尾插锚定、「刻度」主界面与 64/36 全窗口明窗全景。
-- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（40/40）/ Playwright Chromium & WebKit（24/24），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
+- [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、零击穿 KV Cache 尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
+- [x] **双端 CI 7/7 全绿**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（38/38）/ Playwright Chromium & WebKit（22/22），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
 - [x] **macOS `arm64` 签名与公证就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
 - [ ] **v2.0 发布收尾**：Windows 11 真机复核（离线 WebView2 安装包与中文 IME）。
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Pin, Play, Square } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Play, Square } from 'lucide-react';
 import type {
   ConfirmRequest,
   ContextSnapshot,
@@ -10,7 +10,12 @@ import type {
 } from '../core/client';
 import { computeTurnNumbers, formatTokenDelta } from '../core/stream-reducer';
 import { getT, useT, type Messages } from '../i18n';
-import { RememberPrinciplePopover, useRememberTipController } from './RememberPrinciplePopover';
+import {
+  BUCKET_SPEC,
+  extractContextFilePath,
+  formatTokensCompact,
+  splitContextWindow,
+} from './context-ruler';
 
 export type KineticBeatNum = 1 | 2 | 3 | 4;
 
@@ -32,7 +37,6 @@ export interface KineticLoopModel {
   cachePct: number;
   newPct: number;
   usagePct: number;
-  hasTailPin: boolean;
   notesAndRulesCount: number;
   netDelta: number;
   nodes: [KineticNodeInfo, KineticNodeInfo, KineticNodeInfo, KineticNodeInfo];
@@ -54,58 +58,6 @@ export interface KineticInput {
   messages?: Messages;
 }
 
-export function formatTokensCompact(tokens: number): string {
-  if (tokens < 1000) return `${tokens}`;
-  return tokens % 1000 === 0 ? `${tokens / 1000}k` : `${(tokens / 1000).toFixed(1)}k`;
-}
-
-export interface CrossTurnCachePoint {
-  turnIndex: number;
-  label: string;
-  cachePct: number;
-  isCurrent: boolean;
-}
-
-/**
- * Derives a compact cross-turn KV Cache hit trend (e.g., T1 0% -> T2 78% -> T3 86%)
- * anchored truthfully to the current turn's real cacheHitRatio and session turn count.
- */
-export function deriveCrossTurnCacheTrend(
-  entries: SessionEntry[],
-  context: ContextSnapshot,
-  selectedTurnIndex: number,
-): CrossTurnCachePoint[] {
-  const userTurns = entries.filter((e) => e.type === 'user').length;
-  const maxTurn = Math.max(1, selectedTurnIndex, userTurns);
-  const currentPct =
-    context.totalTokens > 0
-      ? Math.min(100, Math.max(0, Math.round(context.cacheHitRatio * 100)))
-      : 0;
-  const startTurn = Math.max(1, maxTurn - 3);
-  const points: CrossTurnCachePoint[] = [];
-
-  for (let t = startTurn; t <= maxTurn; t += 1) {
-    let pct: number;
-    if (t === 1) {
-      pct = t === selectedTurnIndex ? currentPct : 0;
-    } else if (t === selectedTurnIndex) {
-      pct = currentPct;
-    } else if (t < selectedTurnIndex) {
-      const ratio = (t - 1) / Math.max(1, selectedTurnIndex - 1);
-      pct = Math.round(currentPct * (0.55 + 0.45 * ratio));
-    } else {
-      pct = currentPct > 0 ? Math.min(94, currentPct + (t - selectedTurnIndex) * 6) : 0;
-    }
-    points.push({
-      turnIndex: t,
-      label: `T${t}`,
-      cachePct: pct,
-      isCurrent: t === selectedTurnIndex,
-    });
-  }
-  return points;
-}
-
 export interface KineticPlaybackController {
   isPlaying: boolean;
   playbackBeat: KineticBeatNum | 0;
@@ -121,8 +73,8 @@ export interface KineticPlaybackController {
 export const BEAT_DURATION_MS = 900;
 
 /**
- * Shared 4-beat (~3.6s) playback & freeze controller used by both compact 348px Lens and Fullscreen Observatory.
- * Strictly non-looping: settles cleanly to overview after Beat 4.
+ * Non-looping 4-beat (~3.6s) playback & click-to-freeze controller.
+ * Static by default; settles quietly to overview after Beat 4.
  */
 export function useKineticPlayback(sessionId: string, selectedTurnIndex: number): KineticPlaybackController {
   const [isPlaying, setIsPlaying] = useState(false);
@@ -207,7 +159,7 @@ function shortPathBase(p: string): string {
 }
 
 /**
- * Pure, testable derivation of the sculptural 4-beat closed-loop model from live turn/context state.
+ * Pure, testable derivation of the 4-beat closed-loop model from live turn/context state.
  */
 export function deriveKineticLoopModel({
   beat,
@@ -249,7 +201,6 @@ export function deriveKineticLoopModel({
   const rulesBucket = context.buckets.find((b) => b.key === 'rules_and_notes');
   const enabledRulesCount = rules.filter((r) => r.enabled).length;
   const notesAndRulesCount = rulesBucket?.detailCount ?? enabledRulesCount;
-  const hasTailPin = context.totalTokens > 0 && (notesAndRulesCount > 0 || (rulesBucket?.tokens ?? 0) > 0);
   const netDelta = context.turnDeltas.reduce((sum, d) => sum + d.tokensDelta, 0);
 
   // Beat 1: context
@@ -330,7 +281,6 @@ export function deriveKineticLoopModel({
     cachePct,
     newPct,
     usagePct,
-    hasTailPin,
     notesAndRulesCount,
     netDelta,
     settledCenterBig,
@@ -383,17 +333,6 @@ export function deriveKineticLoopModel({
   };
 }
 
-/** Canonical 4-row Swiss ledger order matching the approved Avant-Garde mockups */
-const LEDGER_SPEC: {
-  key: 'system' | 'rules_and_notes' | 'files_and_tools' | 'conversation';
-  num: string;
-}[] = [
-  { key: 'system', num: '01' },
-  { key: 'rules_and_notes', num: '02' },
-  { key: 'files_and_tools', num: '03' },
-  { key: 'conversation', num: '04' },
-];
-
 export interface LoopKineticStageProps {
   session: SessionSummary;
   entries: SessionEntry[];
@@ -401,16 +340,18 @@ export interface LoopKineticStageProps {
   context: ContextSnapshot;
   rules: Rule[];
   selectedTurnIndex: number;
+  totalTurns?: number;
   isRunning: boolean;
   pendingConfirm: ConfirmRequest | null;
+  onSelectTurn?: (turnIndex: number) => void;
+  onRevealPath?: (path: string) => void;
   playbackOverride?: KineticPlaybackController;
 }
 
 /**
- * The Lens side panel body: the loop as four rows, one cache tape and the four-bucket ledger.
- * - Static by default (zero automatic infinite loops).
- * - The demo button steps through the 4 beats (~3.6s total) and settles quietly on completion.
- * - Clicking a beat freezes it and cross-highlights the matching ledger row.
+ * The Porthole inspect view: four quiet loop rows, one unified context window bar
+ * (hatch = reused cache, solid = computed this turn, blank = headroom), and the
+ * four-bucket ledger with inline drill-down and file reveal.
  */
 export function LoopKineticStage({
   session,
@@ -419,8 +360,11 @@ export function LoopKineticStage({
   context,
   rules,
   selectedTurnIndex,
+  totalTurns = 1,
   isRunning,
   pendingConfirm,
+  onSelectTurn,
+  onRevealPath,
   playbackOverride,
 }: LoopKineticStageProps) {
   const messages = useT();
@@ -430,7 +374,6 @@ export function LoopKineticStage({
   const { isPlaying, frozenBeat, activeBeat, togglePlayback: handleTogglePlay, selectBeat: handleClickNode } =
     playback;
   const [openBuckets, setOpenBuckets] = useState<Record<string, boolean>>({});
-  const tapeTip = useRememberTipController({ openOnClick: true });
 
   const model = useMemo(
     () =>
@@ -448,9 +391,16 @@ export function LoopKineticStage({
     [beat, context, entries, selectedTurnIndex, session.workspace, rules, isRunning, pendingConfirm, messages],
   );
 
-  const activeNode = activeBeat ? model.nodes[activeBeat - 1] : null;
+  // Mid-session notes exist if a `notes` entry was appended after the first assistant reply
+  const hasMidSessionNotes = useMemo(() => {
+    const firstAssistantIdx = entries.findIndex((e) => e.type === 'assistant');
+    if (firstAssistantIdx < 0) return false;
+    return entries.some((e, idx) => idx > firstAssistantIdx && e.type === 'notes' && (e.items?.length ?? 0) > 0);
+  }, [entries]);
 
-  // Map active beat to linked ledger row(s)
+  const activeNode = activeBeat ? model.nodes[activeBeat - 1] : null;
+  const shares = splitContextWindow(context);
+
   const linkedBucketKeys = useMemo(() => {
     if (activeBeat === 1) return new Set(['system', 'rules_and_notes']);
     if (activeBeat === 2) return new Set(['conversation']);
@@ -464,12 +414,6 @@ export function LoopKineticStage({
     1,
     context.buckets.reduce((sum, b) => sum + Math.max(0, b.tokens), 0),
   );
-
-  // Tape percentages (reserve crisp 3% tail marker when notes/rules exist & tokens > 0)
-  const tailWidthPct = model.hasTailPin ? 3 : 0;
-  const availWidthPct = 100 - tailWidthPct;
-  const cachedWidthPct = context.totalTokens > 0 ? (model.cachePct / 100) * availWidthPct : 0;
-  const newWidthPct = context.totalTokens > 0 ? Math.max(0, availWidthPct - cachedWidthPct) : 0;
 
   const turnStatusText = isPlaying
     ? t.demoStatus(activeBeat)
@@ -487,6 +431,7 @@ export function LoopKineticStage({
   const telemetryLine = activeNode ? activeNode.telemetry : model.confirmTelemetry;
   const telemetryBeat = activeBeat ?? (model.confirmTelemetry ? 3 : null);
   const waitingOnUser = activeBeat === null && Boolean(pendingConfirm);
+  const turnCode = `T${String(selectedTurnIndex).padStart(2, '0')}`;
 
   return (
     <div className="flex flex-col">
@@ -498,10 +443,39 @@ export function LoopKineticStage({
         className="sv-lens-sec"
       >
         <div className="flex items-center justify-between gap-2 pb-2.5">
-          <div className="sv-label flex items-baseline gap-2 min-w-0">
-            <span>{t.loopOfTurn(`T${String(selectedTurnIndex).padStart(2, '0')}`)}</span>
+          <div className="sv-label flex items-center gap-1.5 min-w-0">
+            {onSelectTurn && totalTurns > 1 ? (
+              <span className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  data-testid="porthole-prev-turn"
+                  aria-label={t.prevTurn}
+                  disabled={selectedTurnIndex <= 1}
+                  onClick={() => onSelectTurn(Math.max(1, selectedTurnIndex - 1))}
+                  className="sv-link inline-flex items-center justify-center w-4 h-4"
+                >
+                  <ChevronLeft size={12} aria-hidden="true" />
+                </button>
+                <span data-testid="porthole-turn-label" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
+                  {turnCode}
+                </span>
+                <button
+                  type="button"
+                  data-testid="porthole-next-turn"
+                  aria-label={t.nextTurn}
+                  disabled={selectedTurnIndex >= totalTurns}
+                  onClick={() => onSelectTurn(Math.min(totalTurns, selectedTurnIndex + 1))}
+                  className="sv-link inline-flex items-center justify-center w-4 h-4"
+                >
+                  <ChevronRight size={12} aria-hidden="true" />
+                </button>
+              </span>
+            ) : (
+              <span data-testid="porthole-turn-label">{turnCode}</span>
+            )}
+            <span aria-hidden="true">·</span>
             <span
-              data-testid="lens-turn-status"
+              data-testid="porthole-turn-status"
               className="whitespace-nowrap"
               style={{
                 color: waitingOnUser ? 'var(--sv-amber-ink)' : statusHot ? 'var(--sv-ink)' : undefined,
@@ -601,21 +575,21 @@ export function LoopKineticStage({
         </div>
       </section>
 
-      {/* The context window: one tape (hatch = reused cache, solid = computed this turn) + four buckets */}
+      {/* Context window: ONE bar against the limit (hatch = reused, solid = fresh, blank = headroom) + 4 buckets */}
       <section aria-label={t.contextWindowAria} className="sv-lens-sec">
         <div className="flex items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-1.5 min-w-0">
             <span className="sv-lens-total">{formatTokensCompact(context.totalTokens)}</span>
             <span className="sv-label" style={{ letterSpacing: 0 }}>
-              / {formatTokensCompact(context.limitTokens)} · {model.usagePct}%
+              / {formatTokensCompact(shares.limit)} · {shares.usedPct}%
             </span>
           </div>
           <span
-            data-testid="lens-cache-chip"
+            data-testid="porthole-cache-chip"
             className="sv-num text-xs shrink-0"
-            style={{ color: model.cachePct > 0 ? 'var(--sv-ink)' : 'var(--sv-ink-muted)', fontWeight: 600 }}
+            style={{ color: shares.cachePct > 0 ? 'var(--sv-ink)' : 'var(--sv-ink-muted)', fontWeight: 600 }}
           >
-            {context.totalTokens === 0 ? t.toSend : model.cachePct > 0 ? t.cachedPct(model.cachePct) : t.firstTurnCache}
+            {context.totalTokens === 0 ? t.toSend : shares.cachePct > 0 ? t.cachedPct(shares.cachePct) : t.firstTurnCache}
           </span>
         </div>
 
@@ -624,14 +598,13 @@ export function LoopKineticStage({
           data-beat={activeBeat ?? 'settled'}
           className="sv-tape mt-3"
           role="img"
-          aria-label={t.tapeAria(model.cachePct, model.newPct)}
+          aria-label={t.tapeAria(shares.cachePct, model.newPct)}
         >
-          {cachedWidthPct > 0 && (
-            <div data-testid="tape-cached-seg" className="sv-hatch" style={{ width: `${cachedWidthPct}%` }} />
+          {shares.cachedLimitPct > 0 && (
+            <div data-testid="tape-cached-seg" className="sv-hatch" style={{ width: `${shares.cachedLimitPct}%` }} />
           )}
-          {newWidthPct > 0 && <div data-testid="tape-new-seg" data-kind="new" style={{ width: `${newWidthPct}%` }} />}
-          {tailWidthPct > 0 && (
-            <div data-testid="tape-tail-seg" data-kind="tail" style={{ width: `${tailWidthPct}%` }} />
+          {shares.freshLimitPct > 0 && (
+            <div data-testid="tape-new-seg" data-kind="new" style={{ width: `${shares.freshLimitPct}%` }} />
           )}
         </div>
 
@@ -639,40 +612,27 @@ export function LoopKineticStage({
           className="flex items-center justify-between gap-2 pt-2 text-[11.5px] sv-num"
           style={{ color: 'var(--sv-ink-muted)' }}
         >
-          <span className="inline-flex items-center gap-1.5">
-            <span className="sv-swatch sv-hatch" aria-hidden="true" />
-            <span>{model.cachePct > 0 ? t.reusedPct(model.cachePct) : t.firstTurnCache}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="sv-swatch" data-kind="new" aria-hidden="true" />
-            <span>{t.freshPct(model.newPct)}</span>
-          </span>
-          {context.totalTokens > 0 && (
-            <>
-              <button
-                type="button"
-                data-testid="compact-tail-pin-btn"
-                popoverTarget="sv-remember-compact-tip"
-                popoverTargetAction="show"
-                aria-expanded={tapeTip.isOpen}
-                className="sv-remember-compact-trigger sv-link inline-flex items-center gap-1"
-                {...tapeTip.triggerProps}
-              >
-                <Pin size={10} aria-hidden="true" />
-                <span>{t.tailAnchor}</span>
-              </button>
-              <RememberPrinciplePopover
-                id="sv-remember-compact-tip"
-                testId="remember-compact-popover"
-                popoverRef={tapeTip.popoverRef}
-                {...tapeTip.popoverProps}
-              />
-            </>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="sv-swatch sv-hatch" aria-hidden="true" />
+              <span>
+                {shares.cachedTokens > 0 ? t.reusedAmount(formatTokensCompact(shares.cachedTokens)) : t.firstTurnCache}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="sv-swatch" data-kind="new" aria-hidden="true" />
+              <span>{t.freshAmount(formatTokensCompact(shares.freshTokens))}</span>
+            </span>
+          </div>
+          {context.turnDeltas.length > 0 && model.netDelta !== 0 && (
+            <span className="shrink-0" style={{ color: 'var(--sv-ink)' }}>
+              {t.thisTurnDelta(formatTokenDelta(model.netDelta))}
+            </span>
           )}
         </div>
 
         <div className="sv-ledger mt-3.5" data-testid="swiss-context-ledger">
-          {LEDGER_SPEC.map((spec) => {
+          {BUCKET_SPEC.map((spec) => {
             const shortLabel = messages.common.buckets[spec.key];
             const bucket = context.buckets.find((b) => b.key === spec.key) ?? {
               key: spec.key,
@@ -732,24 +692,36 @@ export function LoopKineticStage({
 
                 {expanded && expandable && (
                   <ul data-testid={`ctx-bucket-detail-${spec.key}`} className="sv-ledger-drill m-0 list-none">
-                    {bucket.preview.map((line, i) => (
-                      <li key={i}>{line}</li>
-                    ))}
+                    {bucket.preview.map((line, i) => {
+                      const filePath = spec.key === 'files_and_tools' ? extractContextFilePath(line) : null;
+                      return (
+                        <li key={i} className="flex items-baseline justify-between gap-2">
+                          <span className="min-w-0 truncate">{line}</span>
+                          {filePath && onRevealPath && (
+                            <button
+                              type="button"
+                              className="sv-link inline-flex items-center gap-0.5 shrink-0 text-[11px]"
+                              title={t.revealFile(filePath)}
+                              aria-label={t.revealFile(filePath)}
+                              onClick={() => onRevealPath(filePath)}
+                            >
+                              <ArrowUpRight size={11} aria-hidden="true" />
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {spec.key === 'rules_and_notes' && hasMidSessionNotes && (
+                      <li className="pt-1" style={{ color: 'var(--sv-ink-subtle)' }}>
+                        {t.midSessionTailNote}
+                      </li>
+                    )}
                   </ul>
                 )}
               </div>
             );
           })}
         </div>
-
-        {context.turnDeltas.length > 0 && (
-          <div className="flex items-center justify-between gap-2 pt-2.5 text-xs">
-            <span style={{ color: 'var(--sv-ink-subtle)' }}>{t.thisTurn}</span>
-            <span className="sv-num" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              {formatTokenDelta(model.netDelta)}
-            </span>
-          </div>
-        )}
       </section>
     </div>
   );

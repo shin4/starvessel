@@ -18,7 +18,6 @@ export const leftRail: Messages['leftRail'] = {
   openProjectFolder: 'Open a local project folder',
   searchSessions: 'Search sessions',
   hitCount: (n: number) => `${n} ${n === 1 ? 'match' : 'matches'} in visible text`,
-  sessionCount: (n: number) => `Sessions · ${n}`,
   noSessions: 'No sessions yet',
   deleteConfirm: (title: string) => `Delete “${title}”?`,
   cancel: 'Cancel',

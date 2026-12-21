@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import {
   isMacDesktopOverlay,
   type ConfirmDecision,
@@ -27,18 +26,16 @@ import {
   type DeskError,
 } from './core/stream-reducer';
 import { useFpsMeter } from './hooks/useFpsMeter';
-import { useHintPopoverFallback } from './hooks/useHintPopoverFallback';
 import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
 import { getT, useT, type Messages } from './i18n';
 import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
-import { ContextGauge } from './components/ContextGauge';
 import { DiffDialog } from './components/DiffDialog';
 import { EmptyDeskState } from './components/EmptyDeskState';
 import { LeftRail } from './components/LeftRail';
-import { LuminousLens, type LensTab } from './components/LuminousLens';
 import { M0SpikePanel } from './components/M0SpikePanel';
+import { PortholeDrawer, type PortholeTab } from './components/PortholeDrawer';
 import { SettingsDialog } from './components/SettingsDialog';
 import { StatusFilament } from './components/StatusFilament';
 import { TopBar } from './components/TopBar';
@@ -88,8 +85,6 @@ export function App({ clientOverride }: AppProps) {
   const fixture = useMemo(() => asFixtureClient(client), [client]);
   const macOverlay = useMemo(() => isMacDesktopOverlay(), []);
 
-  useHintPopoverFallback();
-
   const {
     preference: themePreference,
     resolved: resolvedTheme,
@@ -122,9 +117,8 @@ export function App({ clientOverride }: AppProps) {
   const [lastUndoReport, setLastUndoReport] = useState<UndoReport | null>(null);
 
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [lensOpen, setLensOpen] = useState(false);
-  const [lensExpanded, setLensExpanded] = useState(false);
-  const [lensTab, setLensTab] = useState<LensTab>('context');
+  const [portholeOpen, setPortholeOpen] = useState(false);
+  const [portholeTab, setPortholeTab] = useState<PortholeTab>('inspect');
   const [spikeOpen, setSpikeOpen] = useState(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('spike') === '1',
   );
@@ -378,8 +372,8 @@ export function App({ clientOverride }: AppProps) {
       if (!activeSessionId) return;
       try {
         await client.forkSession(activeSessionId, entryId);
-        setLensOpen(true);
-        setLensTab('branches');
+        setPortholeOpen(true);
+        setPortholeTab('branches');
         notify(getT().app.forked);
       } catch (err: unknown) {
         setDeskError(classifyClientError(err, getT().app.errors.fork));
@@ -398,74 +392,15 @@ export function App({ clientOverride }: AppProps) {
     onFollowUp: handleFollowUp,
   });
 
-  const totalTurnCount = useMemo(
-    () => Math.max(1, selectedTurnIndex, entries.filter((e) => e.type === 'user').length),
-    [entries, selectedTurnIndex],
-  );
-
-  /** Runs a DOM state update inside `document.startViewTransition` with `flushSync` when motion is allowed. */
-  const runViewTransition = useCallback((apply: () => void) => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const docWithVT = document as Document & {
-      startViewTransition?: (cb: () => void) => unknown;
-    };
-    if (!prefersReduced && typeof docWithVT.startViewTransition === 'function') {
-      try {
-        docWithVT.startViewTransition(() => {
-          flushSync(apply);
-        });
-        return;
-      } catch {
-        // Fallback directly if transition is skipped
-      }
-    }
-    apply();
+  const togglePorthole = useCallback(() => {
+    setPortholeOpen((v) => !v);
   }, []);
 
-  /** Smoothly toggle 348px sidebar <-> Fullscreen Lens. */
-  const setLensExpandedWithTransition = useCallback(
-    (next: boolean) => {
-      runViewTransition(() => {
-        if (next) setLensOpen(true);
-        setLensExpanded(next);
-      });
-    },
-    [runViewTransition],
-  );
+  const closePorthole = useCallback(() => {
+    setPortholeOpen(false);
+  }, []);
 
-  /** Atomically toggle or close the lens, always clearing `lensExpanded` when closing. */
-  const toggleLensVisibility = useCallback(() => {
-    if (lensOpen) {
-      if (lensExpanded) {
-        runViewTransition(() => {
-          setLensExpanded(false);
-          setLensOpen(false);
-        });
-      } else {
-        setLensExpanded(false);
-        setLensOpen(false);
-      }
-    } else {
-      setLensExpanded(false);
-      setLensOpen(true);
-    }
-  }, [lensExpanded, lensOpen, runViewTransition]);
-
-  const closeLens = useCallback(() => {
-    if (lensExpanded) {
-      runViewTransition(() => {
-        setLensExpanded(false);
-        setLensOpen(false);
-      });
-    } else {
-      setLensExpanded(false);
-      setLensOpen(false);
-    }
-  }, [lensExpanded, runViewTransition]);
-
-  // Complete M3 + Fullscreen Lens shortcut matrix: ⌘K, ⌘., ⌘⇧. (fullscreen), ⌘⇧F, ⌘⇧R, ⌘,, ←/→ (turn nav), Esc
+  // Core shortcut matrix: ⌘K, ⌘. (Porthole), ⌘⇧F (fork), ⌘⇧R (rules), ⌘, (settings), Esc
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
@@ -475,14 +410,9 @@ export function App({ clientOverride }: AppProps) {
         target !== null &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
 
-      if (mod && e.shiftKey && (e.key === '.' || e.key === '>')) {
-        e.preventDefault();
-        setLensExpandedWithTransition(!lensExpanded);
-        return;
-      }
       if (mod && !e.shiftKey && e.key === '.') {
         e.preventDefault();
-        toggleLensVisibility();
+        togglePorthole();
         return;
       }
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
@@ -497,8 +427,8 @@ export function App({ clientOverride }: AppProps) {
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'r') {
         e.preventDefault();
-        setLensOpen(true);
-        setLensTab('rules');
+        setPortholeOpen(true);
+        setPortholeTab('rules');
         return;
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -506,31 +436,16 @@ export function App({ clientOverride }: AppProps) {
         handleForkCurrent();
         return;
       }
-      // Arrow keys inside a tablist rove between tabs (APG), never switch turns
-      const inTabList = target !== null && typeof target.closest === 'function' && target.closest('[role="tablist"]') !== null;
-      if (lensExpanded && !isEditable && !commandOpen && !settingsOpen && !diffChange) {
-        if (inTabList && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          setSelectedTurnIndex((t) => Math.max(1, t - 1));
-          return;
+      if (e.key === 'Escape' && portholeOpen && !isRunning && !isEditable && !commandOpen && !settingsOpen && !diffChange) {
+        let popoverOpen = false;
+        try {
+          popoverOpen = document.querySelector(':popover-open') !== null;
+        } catch {
+          popoverOpen = false;
         }
-        if (e.key === 'ArrowRight') {
+        if (!popoverOpen) {
           e.preventDefault();
-          setSelectedTurnIndex((t) => Math.min(totalTurnCount, t + 1));
-          return;
-        }
-        if (e.key === 'Escape' && !isRunning) {
-          // Let an open popover/toggletip consume Esc first (WCAG 1.4.13 dismiss) instead of collapsing the lens
-          let popoverOpen = false;
-          try {
-            popoverOpen = document.querySelector(':popover-open') !== null;
-          } catch {
-            popoverOpen = false;
-          }
-          if (popoverOpen) return;
-          e.preventDefault();
-          setLensExpandedWithTransition(false);
+          closePorthole();
           return;
         }
       }
@@ -554,17 +469,16 @@ export function App({ clientOverride }: AppProps) {
   }, [
     activeSessionId,
     client,
+    closePorthole,
     commandOpen,
     diffChange,
     fixture,
     handleForkCurrent,
     isRunning,
-    lensExpanded,
     notify,
-    setLensExpandedWithTransition,
+    portholeOpen,
     settingsOpen,
-    toggleLensVisibility,
-    totalTurnCount,
+    togglePorthole,
   ]);
 
   const handleCreateSession = async (withFolder: boolean) => {
@@ -618,7 +532,6 @@ export function App({ clientOverride }: AppProps) {
       setConfirmError(null);
       await client.resolveConfirm(id, decision);
       setPendingConfirm(null);
-      // Keep daemon FSM authoritative for session trustMode (e.g. if hot rules rejected an upgrade)
       void client
         .listSessions()
         .then(setSessions)
@@ -694,8 +607,8 @@ export function App({ clientOverride }: AppProps) {
       description: text,
     };
     await handleSaveRule(newRule);
-    setLensOpen(true);
-    setLensTab('rules');
+    setPortholeOpen(true);
+    setPortholeTab('rules');
   };
 
   const handleJumpToEntry = (entry: SessionEntry) => {
@@ -769,8 +682,8 @@ export function App({ clientOverride }: AppProps) {
           argsJson: JSON.stringify({ command: 'npm test -- payment', cwd: track.handoffDir }, null, 2),
           trustMode: activeSession.trustMode,
           reason: fixtureText(
-            '所有外部 Peer 回调均透出至主工作台统一确认，绝不背后静默放行。',
-            'Every external peer callback surfaces on the desk for one confirmation; nothing is allowed silently behind your back.',
+            '所有外部协同请求均回到此处统一确认，绝不背后静默放行。',
+            'Every external agent callback surfaces here for one confirmation; nothing runs silently behind your back.',
           ),
         });
       }
@@ -782,168 +695,155 @@ export function App({ clientOverride }: AppProps) {
       {/* 2px Top Edge Status Filament — SOLE looping animation in the app */}
       <StatusFilament state={filamentState} label={beat.headline} />
 
-      {/* Session rail | main | context ruler (the ruler grows into the Lens; ⌘⇧. takes the whole desk) */}
+      {/* Quiet two-column desk at rest (224px rail | main); ⌘. slides open the 380px Porthole drawer */}
       <div
         className="sv-desk-columns"
         data-rail-collapsed={railCollapsed ? 'true' : 'false'}
-        data-lens-open={lensOpen ? 'true' : 'false'}
-        data-lens-expanded={lensOpen && lensExpanded ? 'true' : 'false'}
+        data-porthole-open={portholeOpen ? 'true' : 'false'}
         data-mac-overlay={macOverlay ? 'true' : 'false'}
       >
-        {!(lensOpen && lensExpanded) && (
-          <LeftRail
-            collapsed={railCollapsed}
-            onToggleCollapse={() => setRailCollapsed((v) => !v)}
-            sessions={sessions}
-            activeSessionId={activeSession.id}
-            activeWorkspace={activeSession.workspace}
-            onSelectSession={setActiveSessionId}
-            onCreateSession={(withFolder) => void handleCreateSession(withFolder)}
-            onDeleteSession={(id) => void handleDeleteSession(id)}
-            onSearch={(q) => client.searchSessions(q)}
-            activeTrustMode={activeSession.trustMode}
-            trustScope={trustScope}
-            onChangeTrustScope={setTrustScope}
-            onChangeTrustMode={(m, sc) => void handleChangeTrustMode(m, sc)}
-            resolvedTheme={resolvedTheme}
-            onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-            onOpenSettings={() => setSettingsOpen(true)}
-            macOverlay={macOverlay}
-          />
-        )}
+        <LeftRail
+          collapsed={railCollapsed}
+          onToggleCollapse={() => setRailCollapsed((v) => !v)}
+          sessions={sessions}
+          activeSessionId={activeSession.id}
+          activeWorkspace={activeSession.workspace}
+          onSelectSession={setActiveSessionId}
+          onCreateSession={(withFolder) => void handleCreateSession(withFolder)}
+          onDeleteSession={(id) => void handleDeleteSession(id)}
+          onSearch={(q) => client.searchSessions(q)}
+          activeTrustMode={activeSession.trustMode}
+          trustScope={trustScope}
+          onChangeTrustScope={setTrustScope}
+          onChangeTrustMode={(m, sc) => void handleChangeTrustMode(m, sc)}
+          resolvedTheme={resolvedTheme}
+          onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+          onOpenSettings={() => setSettingsOpen(true)}
+          macOverlay={macOverlay}
+        />
 
-        {!(lensOpen && lensExpanded) && (
-          <main className="flex flex-col min-w-0 min-h-0" aria-label={t.mainAria}>
-            <TopBar
-              session={activeSession}
-              onOpenCommandPalette={() => setCommandOpen(true)}
-              onRevealWorkspace={() => {
-                if (activeSession.workspace) {
-                  void client.host
-                    .revealPath(activeSession.workspace)
-                    .then(() => notify(t.workspaceRevealed(activeSession.workspace ?? '')))
-                    .catch((err: unknown) => setDeskError(classifyClientError(err, t.errors.revealWorkspace)));
+        <main className="flex flex-col min-w-0 min-h-0" aria-label={t.mainAria}>
+          <TopBar
+            session={activeSession}
+            context={context}
+            portholeOpen={portholeOpen}
+            hasPendingConfirm={Boolean(pendingConfirm)}
+            onTogglePorthole={togglePorthole}
+            onOpenCommandPalette={() => setCommandOpen(true)}
+            onRevealWorkspace={() => {
+              if (activeSession.workspace) {
+                void client.host
+                  .revealPath(activeSession.workspace)
+                  .then(() => notify(t.workspaceRevealed(activeSession.workspace ?? '')))
+                  .catch((err: unknown) => setDeskError(classifyClientError(err, t.errors.revealWorkspace)));
+              }
+            }}
+            onPickWorkspace={() => void handleCreateSession(true)}
+          />
+
+          {spikeOpen && (
+            <M0SpikePanel
+              client={client}
+              fpsStats={fpsStats}
+              isStreamingStress={streamingEntryId !== null}
+              onStartStress={() => {
+                if (fixture && activeSessionId) {
+                  fixture.fixture.startStreamStress(activeSessionId, 200, 640);
+                } else {
+                  notify(t.stressNeedsFixture);
                 }
               }}
-              onPickWorkspace={() => void handleCreateSession(true)}
-            />
-
-            {spikeOpen && (
-              <M0SpikePanel
-                client={client}
-                fpsStats={fpsStats}
-                isStreamingStress={streamingEntryId !== null}
-                onStartStress={() => {
-                  if (fixture && activeSessionId) {
-                    fixture.fixture.startStreamStress(activeSessionId, 200, 640);
-                  } else {
-                    notify(t.stressNeedsFixture);
-                  }
-                }}
-                onStopStress={() => {
-                  fixture?.fixture.stopStreamStress();
-                  if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
-                  setStreamingEntryId(null);
-                }}
-                isComposing={ime.isComposing}
-                imeTelemetry={ime.telemetry}
-                onToggleSimComposing={() => {
-                  const next = !ime.isComposing;
-                  if (next && !pendingConfirm && fixture && activeSessionId) {
-                    fixture.fixture.triggerDemoConfirm(activeSessionId, false);
-                  }
-                  ime.setSimulatedComposing(next, 'zhongwen');
-                }}
-                onTriggerHighImpactConfirm={() => {
-                  if (fixture && activeSessionId) {
-                    fixture.fixture.triggerDemoConfirm(activeSessionId, true);
-                  }
-                }}
-                onClose={() => setSpikeOpen(false)}
-                onNotify={notify}
-              />
-            )}
-
-            {!sessionsLoading && !hasSessions ? (
-              <EmptyDeskState
-                client={client}
-                onCreateWorkspaceSession={() => void handleCreateSession(true)}
-                onCreateChatSession={() => void handleCreateSession(false)}
-                onOpenSettings={() => setSettingsOpen(true)}
-              />
-            ) : (
-              <TurnStream
-                sessionId={activeSession.id}
-                entries={entries}
-                sessionJsonlPath={activeSession.jsonlPath}
-                streamingEntryId={streamingEntryId}
-                isRunning={isRunning}
-                selectedTurnIndex={selectedTurnIndex}
-                lastUndoReport={lastUndoReport}
-                scrollToBottomSignal={scrollToBottomSignal}
-                openNotesSignal={openNotesSignal}
-                onDismissUndoReport={() => setLastUndoReport(null)}
-                onSelectTurn={setSelectedTurnIndex}
-                onForkFromEntry={(id) => void handleForkFromEntry(id)}
-                onUndoTurn={(id) => void handleUndoTurn(id)}
-                onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
-                onOpenDiff={setDiffChange}
-                onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
-                onPeerAction={handlePeerAction}
-                client={client}
-                onNotify={notify}
-                onError={(err, fallback) => setDeskError(classifyClientError(err, fallback))}
-              />
-            )}
-
-            <Composer
-              draft={draft}
-              onDraftChange={setDraft}
-              isRunning={isRunning}
-              hasMessages={entries.some((e) => e.type === 'user')}
-              notesCount={getLatestNotes(entries).length}
-              disabled={!hasSessions}
-              workspace={activeSession.workspace}
-              trustMode={activeSession.trustMode}
-              pendingConfirm={pendingConfirm}
-              confirmError={confirmError}
-              deskError={deskError}
-              isComposing={ime.isComposing}
-              compositionBuffer={ime.compositionBuffer}
-              lastTelemetry={ime.telemetry[0]}
-              onCompositionStart={ime.handleCompositionStart}
-              onCompositionUpdate={ime.handleCompositionUpdate}
-              onCompositionEnd={ime.handleCompositionEnd}
-              onKeyDown={ime.handleKeyDown}
-              onSubmit={handleSendOrSteer}
-              onFollowUp={handleFollowUp}
-              onCancelRun={() => {
+              onStopStress={() => {
                 fixture?.fixture.stopStreamStress();
                 if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
                 setStreamingEntryId(null);
               }}
-              onResolveConfirm={handleResolveConfirm}
-              onDismissError={() => setDeskError(null)}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onRetryRefresh={() => void refreshSessionsAndRules()}
-              onPickWorkspace={() => void handleCreateSession(true)}
-              onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
+              isComposing={ime.isComposing}
+              imeTelemetry={ime.telemetry}
+              onToggleSimComposing={() => {
+                const next = !ime.isComposing;
+                if (next && !pendingConfirm && fixture && activeSessionId) {
+                  fixture.fixture.triggerDemoConfirm(activeSessionId, false);
+                }
+                ime.setSimulatedComposing(next, 'zhongwen');
+              }}
+              onTriggerHighImpactConfirm={() => {
+                if (fixture && activeSessionId) {
+                  fixture.fixture.triggerDemoConfirm(activeSessionId, true);
+                }
+              }}
+              onClose={() => setSpikeOpen(false)}
+              onNotify={notify}
             />
-          </main>
-        )}
+          )}
 
-        {!lensOpen && (
-          <ContextGauge
-            context={context}
-            beat={beat}
+          {!sessionsLoading && !hasSessions ? (
+            <EmptyDeskState
+              client={client}
+              onCreateWorkspaceSession={() => void handleCreateSession(true)}
+              onCreateChatSession={() => void handleCreateSession(false)}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          ) : (
+            <TurnStream
+              sessionId={activeSession.id}
+              entries={entries}
+              sessionJsonlPath={activeSession.jsonlPath}
+              streamingEntryId={streamingEntryId}
+              isRunning={isRunning}
+              selectedTurnIndex={selectedTurnIndex}
+              lastUndoReport={lastUndoReport}
+              scrollToBottomSignal={scrollToBottomSignal}
+              openNotesSignal={openNotesSignal}
+              onDismissUndoReport={() => setLastUndoReport(null)}
+              onSelectTurn={setSelectedTurnIndex}
+              onForkFromEntry={(id) => void handleForkFromEntry(id)}
+              onUndoTurn={(id) => void handleUndoTurn(id)}
+              onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
+              onOpenDiff={setDiffChange}
+              onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
+              onPeerAction={handlePeerAction}
+              client={client}
+              onNotify={notify}
+              onError={(err, fallback) => setDeskError(classifyClientError(err, fallback))}
+            />
+          )}
+
+          <Composer
+            draft={draft}
+            onDraftChange={setDraft}
             isRunning={isRunning}
+            hasMessages={entries.some((e) => e.type === 'user')}
+            notesCount={getLatestNotes(entries).length}
+            disabled={!hasSessions}
+            trustMode={activeSession.trustMode}
             pendingConfirm={pendingConfirm}
-            onOpenLens={toggleLensVisibility}
+            confirmError={confirmError}
+            deskError={deskError}
+            isComposing={ime.isComposing}
+            compositionBuffer={ime.compositionBuffer}
+            lastTelemetry={ime.telemetry[0]}
+            onCompositionStart={ime.handleCompositionStart}
+            onCompositionUpdate={ime.handleCompositionUpdate}
+            onCompositionEnd={ime.handleCompositionEnd}
+            onKeyDown={ime.handleKeyDown}
+            onSubmit={handleSendOrSteer}
+            onFollowUp={handleFollowUp}
+            onCancelRun={() => {
+              fixture?.fixture.stopStreamStress();
+              if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
+              setStreamingEntryId(null);
+            }}
+            onResolveConfirm={handleResolveConfirm}
+            onDismissError={() => setDeskError(null)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onRetryRefresh={() => void refreshSessionsAndRules()}
+            onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
           />
-        )}
+        </main>
 
-        {lensOpen && (
-          <LuminousLens
+        {portholeOpen && (
+          <PortholeDrawer
             session={activeSession}
             entries={entries}
             beat={beat}
@@ -952,20 +852,16 @@ export function App({ clientOverride }: AppProps) {
             selectedTurnIndex={selectedTurnIndex}
             isRunning={isRunning}
             pendingConfirm={pendingConfirm}
-            expanded={lensExpanded}
-            macOverlay={macOverlay}
-            activeTab={lensTab}
-            onChangeTab={setLensTab}
-            onToggleExpand={() => setLensExpandedWithTransition(!lensExpanded)}
+            activeTab={portholeTab}
+            onChangeTab={setPortholeTab}
             onSelectTurn={setSelectedTurnIndex}
-            onClose={closeLens}
+            onClose={closePorthole}
             onRevealJsonl={() => {
               void client.host
                 .revealPath(activeSession.jsonlPath)
                 .then(() => notify(t.jsonlRevealed(activeSession.jsonlPath)))
                 .catch((err: unknown) => setDeskError(classifyClientError(err, t.errors.revealJsonl)));
             }}
-            onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
             onRevealPath={(path) => {
               void client.host
                 .revealPath(path)
@@ -973,7 +869,6 @@ export function App({ clientOverride }: AppProps) {
                 .catch((err: unknown) => setDeskError(classifyClientError(err, t.errors.revealFile)));
             }}
             onForkCurrent={handleForkCurrent}
-            onForkFromEntry={(id) => void handleForkFromEntry(id)}
             onJumpToEntry={handleJumpToEntry}
             onSaveRule={(r) => void handleSaveRule(r)}
           />
@@ -985,17 +880,17 @@ export function App({ clientOverride }: AppProps) {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         resolvedTheme={resolvedTheme}
-        lensOpen={lensOpen}
+        portholeOpen={portholeOpen}
         spikeOpen={spikeOpen}
         onToggleTheme={toggleTheme}
-        onToggleLens={toggleLensVisibility}
+        onTogglePorthole={togglePorthole}
         onToggleSpike={() => setSpikeOpen((v) => !v)}
         onCreateWorkspaceSession={() => void handleCreateSession(true)}
         onCreateChatSession={() => void handleCreateSession(false)}
         onForkCurrent={handleForkCurrent}
         onOpenRules={() => {
-          setLensOpen(true);
-          setLensTab('rules');
+          setPortholeOpen(true);
+          setPortholeTab('rules');
         }}
         onOpenSettings={() => setSettingsOpen(true)}
       />

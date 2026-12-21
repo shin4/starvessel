@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { diffContentLines, extractContextFilePath, parseContextFileMeta } from '../components/FullscreenLensBody';
+import { diffContentLines, extractContextFilePath, splitContextWindow } from '../components/context-ruler';
 import { handleTabListKeyDown } from '../components/tablist-keys';
-import { LoopKineticStage, deriveCrossTurnCacheTrend, deriveKineticLoopModel } from '../components/LoopKineticStage';
-import { LuminousLens } from '../components/LuminousLens';
-import { RememberPrinciplePopover } from '../components/RememberPrinciplePopover';
+import { LoopKineticStage, deriveKineticLoopModel } from '../components/LoopKineticStage';
+import { PortholeDrawer } from '../components/PortholeDrawer';
+import { TurnStream } from '../components/TurnStream';
+import { createFixtureClient } from '../core/fixture-client';
 import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
 import type { ContextSnapshot, LoopBeat, Rule, SessionEntry, SessionSummary } from '../core/client';
 
@@ -35,13 +36,13 @@ const WORKSPACE_CONTEXT: ContextSnapshot = {
     { key: 'system', label: '系统设定', tokens: 800, preview: ['StarVessel 系统设定'] },
     {
       key: 'rules_and_notes',
-      label: '我的常驻与规则',
+      label: '规则与记住',
       tokens: 700,
       detailCount: 3,
       preview: ['让 AI 记住：不引入新 crate', 'cargo check'],
     },
-    { key: 'files_and_tools', label: '读过的文件与工具', tokens: 5400, preview: ['read src/auth.rs (214L)'] },
-    { key: 'conversation', label: '对话与执行记录', tokens: 17700, preview: ['2 轮对话'] },
+    { key: 'files_and_tools', label: '文件与工具', tokens: 5400, preview: ['read src/auth.rs (214L)'] },
+    { key: 'conversation', label: '对话', tokens: 17700, preview: ['2 轮对话'] },
   ],
   turnDeltas: [{ label: '读了 src/auth.rs', tokensDelta: 1900 }],
 };
@@ -105,7 +106,7 @@ describe('Scroll pin & session timestamp helpers', () => {
   });
 });
 
-describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () => {
+describe('Porthole drawer, loop stage, and single context bar', () => {
   it('derives direct bypass for pure chat vs loopback for workspace tool turns', () => {
     const pureChatModel = deriveKineticLoopModel({
       beat: BASE_BEAT,
@@ -193,17 +194,15 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
         context={WORKSPACE_CONTEXT}
         rules={[]}
         selectedTurnIndex={2}
+        totalTurns={2}
         isRunning={false}
         pendingConfirm={null}
       />,
     );
 
     const playBtn = screen.getByTestId('kinetic-play-btn');
-    // Per modern-web-guidance: toggling-label button does NOT set aria-pressed
     expect(playBtn).not.toHaveAttribute('aria-pressed');
     expect(playBtn).toHaveTextContent('演示');
-    // Ultra-quiet compact loop: zero prose narration paragraph, 4-pip beat strip present, telemetry omitted when settled
-    expect(screen.queryByTestId('kinetic-caption')).toBeNull();
     expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
     expect(screen.getByTestId('compact-pips')).toBeInTheDocument();
 
@@ -223,7 +222,6 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
       vi.advanceTimersByTime(900);
     });
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
-    // Beat 3 cross-highlights 03 文件与工具 ledger row
     expect(screen.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
 
     act(() => {
@@ -231,7 +229,7 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     });
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '4');
 
-    // Settles cleanly after beat 4 (zero infinite looping) and hides telemetry again
+    // Settles cleanly after beat 4
     act(() => {
       vi.advanceTimersByTime(900);
     });
@@ -248,166 +246,88 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     vi.useRealTimers();
   });
 
-  it('renders smart cache readout, hatched tape ratio, and borderless ledger drill-down', () => {
-    const zeroCacheContext: ContextSnapshot = {
-      ...WORKSPACE_CONTEXT,
-      totalTokens: 722,
-      cachedTokens: 0,
-      cacheHitRatio: 0,
-    };
+  it('shows two tabs (Inspect | Rules) by default, reveals Branches only when forked, and keeps rules in plain language', () => {
+    const onRevealPath = vi.fn();
+    const onSaveRule = vi.fn();
+    const linearEntries: SessionEntry[] = [
+      { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: 't1' },
+      { id: 'a1', parent: 'u1', ts: 2, type: 'assistant', turn_index: 1, text: 'ok' },
+      { id: 'n2', parent: 'a1', ts: 3, type: 'notes', items: ['保留类型签名'] },
+    ];
 
     const { rerender } = render(
-      <LuminousLens
-        session={{ ...BASE_SESSION, workspace: null }}
-        entries={[]}
-        beat={BASE_BEAT}
-        context={zeroCacheContext}
-        rules={[]}
-        selectedTurnIndex={1}
-        activeTab="context"
-        onChangeTab={vi.fn()}
-        onClose={vi.fn()}
-        onRevealJsonl={vi.fn()}
-        onForkCurrent={vi.fn()}
-        onJumpToEntry={vi.fn()}
-        onSaveRule={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('lens-cache-chip')).toHaveTextContent('首轮建缓存');
-    expect(screen.queryByTestId('tape-cached-seg')).toBeNull();
-    expect(screen.getByTestId('tape-new-seg')).toBeInTheDocument();
-
-    // Collapsed by default -> clicking opens hairline drill-down
-    expect(screen.queryByTestId('ctx-bucket-detail-conversation')).toBeNull();
-    fireEvent.click(screen.getByTestId('ctx-bucket-conversation'));
-    expect(screen.getByTestId('ctx-bucket-detail-conversation')).toHaveTextContent('2 轮对话');
-
-    rerender(
-      <LuminousLens
+      <PortholeDrawer
         session={BASE_SESSION}
-        entries={[]}
+        entries={linearEntries}
         beat={BASE_BEAT}
         context={WORKSPACE_CONTEXT}
-        rules={[]}
-        selectedTurnIndex={2}
-        activeTab="context"
+        rules={[
+          {
+            id: 'r1',
+            name: '改配置前先问我',
+            slot: 'before_tool',
+            scope: 'global',
+            enabled: true,
+            actionKind: 'ask',
+            description: '停下来问我',
+          },
+        ]}
+        selectedTurnIndex={1}
+        activeTab="inspect"
         onChangeTab={vi.fn()}
         onClose={vi.fn()}
         onRevealJsonl={vi.fn()}
+        onRevealPath={onRevealPath}
         onForkCurrent={vi.fn()}
         onJumpToEntry={vi.fn()}
-        onSaveRule={vi.fn()}
+        onSaveRule={onSaveRule}
       />,
     );
-    expect(screen.getByTestId('lens-cache-chip')).toHaveTextContent('78% 缓存');
-    expect(screen.getByTestId('lens-cache-chip')).not.toHaveTextContent('前置字节零重算');
+
+    // Default two tabs only: Branches hidden when no fork exists
+    expect(screen.getByTestId('porthole-tab-inspect')).toBeInTheDocument();
+    expect(screen.getByTestId('porthole-tab-rules')).toBeInTheDocument();
+    expect(screen.queryByTestId('porthole-tab-branches')).toBeNull();
+
+    // Single unified tape carries zero text inside
+    expect(screen.getByTestId('cache-tape-strip').textContent).toBe('');
+    expect(screen.getByTestId('porthole-cache-chip')).toHaveTextContent('78% 缓存');
     expect(screen.getByTestId('tape-cached-seg')).toBeInTheDocument();
-  });
+    expect(screen.getByTestId('tape-new-seg')).toBeInTheDocument();
 
-  it('derives cross-turn cache trend and renders Fullscreen Observatory + 5-slot Kanban', () => {
-    const trend = deriveCrossTurnCacheTrend(
-      [
-        { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: 't1' },
-        { id: 'u2', parent: 'u1', ts: 2, type: 'user', turn_index: 2, text: 't2' },
-        { id: 'u3', parent: 'u2', ts: 3, type: 'user', turn_index: 3, text: 't3' },
-      ],
-      WORKSPACE_CONTEXT,
-      2,
-    );
-    expect(trend).toHaveLength(3);
-    expect(trend[0].cachePct).toBe(0);
-    expect(trend[1].cachePct).toBe(78);
-    expect(trend[1].isCurrent).toBe(true);
+    // Mid-session note explanation appears quietly inside the expanded Rules & notes bucket
+    fireEvent.click(screen.getByTestId('ctx-bucket-rules_and_notes'));
+    expect(screen.getByTestId('ctx-bucket-detail-rules_and_notes')).toHaveTextContent('追加在末尾，不重算前文缓存');
 
-    const onSaveRule = vi.fn();
-    const onUpdateNotes = vi.fn();
-    const { rerender } = render(
-      <LuminousLens
+    // Files & tools bucket drill-down supports one-click file reveal
+    fireEvent.click(screen.getByTestId('ctx-bucket-files_and_tools'));
+    fireEvent.click(screen.getByRole('button', { name: '在文件管理器定位 src/auth.rs' }));
+    expect(onRevealPath).toHaveBeenCalledWith('src/auth.rs');
+
+    // Switching to Rules tab shows plain-language labels with zero internal snake_case enum leaks
+    rerender(
+      <PortholeDrawer
         session={BASE_SESSION}
         entries={[
-          { id: 'e_notes_1', parent: null, ts: 1, type: 'notes', items: ['不引入新 crate'] },
-          { id: 'u1', parent: 'e_notes_1', ts: 2, type: 'user', turn_index: 1, text: 't1' },
-          { id: 'a1', parent: 'u1', ts: 3, type: 'assistant', turn_index: 1, text: 'ok' },
-          { id: 'e_notes_2', parent: 'a1', ts: 4, type: 'notes', items: ['不引入新 crate', '保持错误码兼容'] },
+          ...linearEntries,
+          { id: 'u2', parent: 'u1', ts: 4, type: 'user', turn_index: 2, text: '换个思路', branch_label: '分支 B' },
         ]}
         beat={BASE_BEAT}
         context={WORKSPACE_CONTEXT}
         rules={[
           {
             id: 'r1',
-            name: 'Rust 修改跑 check',
-            slot: 'before_stop',
+            name: '改配置前先问我',
+            slot: 'before_tool',
             scope: 'global',
             enabled: true,
-            actionKind: 'run',
-            description: 'cargo check',
-            argv: ['cargo', 'check', '--quiet'],
+            actionKind: 'ask',
+            description: '停下来问我',
           },
         ]}
-        selectedTurnIndex={2}
-        expanded={true}
-        activeTab="context"
-        onChangeTab={vi.fn()}
-        onToggleExpand={vi.fn()}
-        onSelectTurn={vi.fn()}
-        onClose={vi.fn()}
-        onRevealJsonl={vi.fn()}
-        onForkCurrent={vi.fn()}
-        onJumpToEntry={vi.fn()}
-        onSaveRule={onSaveRule}
-        onUpdateNotes={onUpdateNotes}
-      />,
-    );
-
-    expect(screen.getByTestId('fs-context-observatory')).toBeInTheDocument();
-    expect(screen.getByTestId('fs-pips')).toBeInTheDocument();
-    expect(screen.getByTestId('cross-turn-cache-trend')).toBeInTheDocument();
-    // Ultra-quiet: verbose narration + 4-column text scrubber are gone
-    expect(screen.queryByTestId('kinetic-caption')).toBeNull();
-    expect(screen.queryByTestId('fs-scrubber')).toBeNull();
-    // Pure graphic tape carries zero text inside the bar
-    expect(screen.getByTestId('cache-tape-strip').textContent).toBe('');
-
-    // Clicking bucket 「规则与记住」 syncs the right inspector to the single 「记住」 view
-    fireEvent.click(screen.getByTestId('fs-bucket-rules_and_notes'));
-    const inspector = screen.getByTestId('fs-live-inspector');
-    expect(inspector).toHaveAttribute('data-view', 'notes');
-    expect(inspector).toHaveTextContent('第 1 轮冻结前缀');
-    expect(inspector).toHaveTextContent('尾部锚定追加');
-    expect(screen.getByTestId('fs-view-notes')).toHaveAttribute('aria-selected', 'true');
-
-    // Strictly one view at a time: JSONL tail is not rendered while 「记住」 is active
-    expect(screen.queryByTestId('fs-jsonl-tail')).toBeNull();
-    fireEvent.change(screen.getByTestId('fs-note-input'), { target: { value: '保留类型签名' } });
-    fireEvent.keyDown(screen.getByTestId('fs-note-input'), { key: 'Enter' });
-    expect(onUpdateNotes).toHaveBeenCalledWith(['不引入新 crate', '保持错误码兼容', '保留类型签名']);
-
-    // Manual sub-pill switch is free and flips the indicator to 手动
-    fireEvent.click(screen.getByTestId('fs-view-jsonl'));
-    expect(inspector).toHaveAttribute('data-view', 'jsonl');
-    expect(screen.getByTestId('fs-jsonl-tail')).toBeInTheDocument();
-    expect(inspector).toHaveTextContent('手动');
-
-    // Clicking a left bucket re-syncs
-    fireEvent.click(screen.getByTestId('fs-bucket-files_and_tools'));
-    expect(inspector).toHaveAttribute('data-view', 'files');
-    expect(inspector).toHaveTextContent('联动');
-
-    // Switch to Tab 3 Fullscreen 5-slot Kanban and add a static argv rule in after_tool
-    rerender(
-      <LuminousLens
-        session={BASE_SESSION}
-        entries={[]}
-        beat={BASE_BEAT}
-        context={WORKSPACE_CONTEXT}
-        rules={[]}
-        selectedTurnIndex={2}
-        expanded={true}
+        selectedTurnIndex={1}
         activeTab="rules"
         onChangeTab={vi.fn()}
-        onToggleExpand={vi.fn()}
-        onSelectTurn={vi.fn()}
         onClose={vi.fn()}
         onRevealJsonl={vi.fn()}
         onForkCurrent={vi.fn()}
@@ -416,35 +336,96 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
       />,
     );
 
-    expect(screen.getByTestId('fs-rules-kanban')).toBeInTheDocument();
-    expect(screen.getByTestId('kanban-slot-before_prompt')).toBeInTheDocument();
-    expect(screen.getByTestId('kanban-slot-before_stop')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('kanban-add-rule-before_stop'));
-    fireEvent.change(screen.getByTestId('rule-name-input'), { target: { value: '交付前跑 fmt' } });
-    fireEvent.click(screen.getByTestId('save-rule-submit'));
-    expect(onSaveRule).toHaveBeenCalledWith(expect.objectContaining({ name: '交付前跑 fmt', slot: 'before_stop' }));
+    // Branches tab now appears on demand because a fork exists
+    expect(screen.getByTestId('porthole-tab-branches')).toHaveTextContent('分支 · 2');
+    const panel = screen.getByTestId('porthole-panel');
+    expect(panel).toHaveTextContent('先问我');
+    expect(panel).not.toHaveTextContent('before_tool');
+    expect(panel).not.toHaveTextContent('add_context');
   });
 
-  it('extracts relative file paths even when prefixed with read/edit/write tool verbs', () => {
+  it('splits context window honestly and extracts file paths / diff body lines', () => {
+    const shares = splitContextWindow(WORKSPACE_CONTEXT);
+    expect(shares.usedPct).toBe(19);
+    expect(shares.cachePct).toBe(78);
+    expect(shares.cachedTokens).toBe(19188);
+    expect(shares.freshTokens).toBe(5412);
+    expect(shares.cachedLimitPct).toBeGreaterThan(14);
+    expect(shares.freshLimitPct).toBeGreaterThan(4);
+
     expect(extractContextFilePath('read src/auth.rs (214L)')).toBe('src/auth.rs');
     expect(extractContextFilePath('edit src\\auth.rs (+42 -18)')).toBe('src\\auth.rs');
-    expect(extractContextFilePath('write apps/ui/src/App.tsx')).toBe('apps/ui/src/App.tsx');
-    expect(extractContextFilePath('src/auth.rs (214 行 · +1.9k)')).toBe('src/auth.rs');
     expect(extractContextFilePath('cargo check --quiet (exit 0 · 1.2s)')).toBeNull();
-    expect(parseContextFileMeta('src/auth.rs (214 行 · +1.9k)', 'src/auth.rs')).toEqual({ meta: '214 行', size: '+1.9k' });
-    expect(parseContextFileMeta('tests/auth_test.rs (214 行 · 14ms)', 'tests/auth_test.rs')).toEqual({
-      meta: '214 行 · 14ms',
-      size: null,
-    });
-  });
 
-  it('drops unified-diff +++/--- file headers from diff previews', () => {
     const diff = '--- a/src/auth.rs\n+++ b/src/auth.rs\n@@ -1,2 +1,2 @@\n-let a = 1;\n+let a = 2;\n context';
     expect(diffContentLines(diff)).toEqual(['-let a = 1;', '+let a = 2;']);
   });
 
-  it('roves tablist focus with ←/→/Home/End and stops global turn navigation', () => {
+  it('folds settled routine steps into one quiet disclosure line while keeping changes and failures expanded', () => {
+    const client = createFixtureClient();
+    const entries: SessionEntry[] = [
+      { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: '重构鉴权' },
+      {
+        id: 'a1',
+        parent: 'u1',
+        ts: 2,
+        type: 'assistant',
+        turn_index: 1,
+        thought: { summary: '先读锁实现再改成单飞' },
+        text: '已完成重构。',
+        hook_applied: [
+          {
+            ruleId: 'ask-cfg',
+            ruleName: '改配置前先问我',
+            slot: 'before_tool',
+            kind: 'hint',
+            summary: '改配置前先问我（本轮未触及配置文件）',
+          },
+        ],
+        changes: [{ path: 'src/auth.rs', added: 10, removed: 2, source: 'starvessel' }],
+      },
+    ];
+
+    render(
+      <TurnStream
+        sessionId="sess_test"
+        entries={entries}
+        sessionJsonlPath="~/.starvessel/sessions/test.jsonl"
+        streamingEntryId={null}
+        isRunning={false}
+        selectedTurnIndex={1}
+        lastUndoReport={null}
+        onDismissUndoReport={vi.fn()}
+        onSelectTurn={vi.fn()}
+        onForkFromEntry={vi.fn()}
+        onUndoTurn={vi.fn()}
+        onSaveSteerAsRule={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onUpdateNotes={vi.fn()}
+        onPeerAction={vi.fn()}
+        client={client}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    // Routine process collapsed by default; answer and file change card are immediately visible
+    const toggle = screen.getByTestId('process-summary-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('思考 · 1 条规则提醒');
+    expect(screen.queryByText('先读锁实现再改成单飞')).toBeNull();
+    expect(screen.getByTestId('starvessel-change-card')).toHaveTextContent('src/auth.rs');
+
+    // Expanding reveals thought & deduplicated plain-language hook row (no `before_tool` leak)
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('先读锁实现再改成单飞')).toBeInTheDocument();
+    const hookRow = screen.getByTestId('hook-applied-row');
+    expect(hookRow).toHaveTextContent('调工具前');
+    expect(hookRow).not.toHaveTextContent('before_tool');
+    expect(hookRow.textContent).not.toContain('改配置前先问我　改配置前先问我');
+  });
+
+  it('roves tablist focus with ←/→/Home/End and stops propagation', () => {
     const onPick = vi.fn();
     const onWindowKey = vi.fn();
     window.addEventListener('keydown', onWindowKey);
@@ -468,28 +449,5 @@ describe('Avant-Garde Sculptural Closed-Loop Kinetic Stage & Swiss Ledger', () =
     expect(document.activeElement).toBe(tabs[0]);
     expect(onWindowKey).not.toHaveBeenCalled();
     window.removeEventListener('keydown', onWindowKey);
-  });
-});
-
-describe('RememberPrinciplePopover (让 AI 记住 · 原理与实现)', () => {
-  it('renders native popover="hint" tooltip semantics with KV Cache principle and Safari fallback marker', () => {
-    render(
-      <RememberPrinciplePopover
-        id="sv-remember-test-tip"
-        testId="remember-test-popover"
-        popoverRef={null}
-        onPointerEnter={vi.fn()}
-        onPointerLeave={vi.fn()}
-      />,
-    );
-
-    const tip = screen.getByTestId('remember-test-popover');
-    expect(tip).toHaveAttribute('popover', 'hint');
-    expect(tip).toHaveAttribute('role', 'tooltip');
-    expect(tip).toHaveAttribute('data-sv-toggletip');
-    expect(tip).toHaveTextContent('让 AI 记住 · 原理与实现');
-    expect(tip).toHaveTextContent('锚定追加在消息流尾部');
-    expect(tip).toHaveTextContent('KV Cache');
-    expect(tip.innerHTML).not.toContain('--sv-indigo');
   });
 });

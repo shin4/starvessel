@@ -1,7 +1,7 @@
 export const settings = {
   // Header and navigation
   title: '设置',
-  escHint: 'Esc 返回书桌',
+  escHint: 'Esc 返回',
   close: '关闭设置',
   navAria: '设置分区',
   pledge: '零遥测 · 零云账号 · 零云同步。',
@@ -35,7 +35,7 @@ export const settings = {
   // Section 2: external agents
   peersTitle: '外部协作者',
   peersAria: '外部协同引擎',
-  peersNote: '它们的每次请求都回到书桌统一确认。',
+  peersNote: '它们的每次请求都回到对话区统一确认。',
   peersEmpty: '未检测到外部协作者',
   peerReady: '已就绪',
   peerMissing: '未检测',
