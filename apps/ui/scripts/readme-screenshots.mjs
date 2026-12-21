@@ -116,11 +116,12 @@ for (const scheme of ['light', 'dark']) {
 
   // Capture the TopBar Porthole pill at rest for the two-state figure
   const topBarBox = await page.locator('header').boundingBox();
+  const label = await page.getByTestId('toggle-porthole').locator('..').boundingBox();
   const pillShot = await page.screenshot({
     clip: {
-      x: Math.max(0, topBarBox.x + topBarBox.width - 390),
+      x: label.x - 12,
       y: topBarBox.y,
-      width: 390,
+      width: topBarBox.x + topBarBox.width - label.x + 12,
       height: topBarBox.height,
     },
   });
@@ -178,7 +179,7 @@ for (const scheme of ['light', 'dark']) {
   await page.close();
 
   // 3 · Compose the two-state Porthole figure (TopBar pill + reading legend | 380px drawer)
-  page = await openDesk(context, 832, 760);
+  page = await openDesk(context, 832, 860);
   await page.goto(`${baseURL}?empty=1`);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(

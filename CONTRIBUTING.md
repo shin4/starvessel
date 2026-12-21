@@ -17,20 +17,25 @@ Thanks for taking the time. StarVessel aims to be the easiest Agent Harness to u
 
 **Keep it small.** `sv-core` has a hard 2,200-line budget: adding code there means removing as much. I/O and async concerns belong in `sv-runtime` / `sv-daemon`.
 
-**跑一遍 CI 跑的东西**。需要 Rust `stable`、Node.js `>= 22`、`pnpm@11.21.0`：
+**跑一遍 CI 跑的东西**。需要 Rust `stable`、Node.js `>= 22.13`、`pnpm@11.21.0`：
 
-**Run what CI runs.** You need Rust `stable`, Node.js `>= 22`, and `pnpm@11.21.0`:
+**Run what CI runs.** You need Rust `stable`, Node.js `>= 22.13`, and `pnpm@11.21.0`:
+
+用 Bash 执行下面的命令（Windows 使用 Git Bash）。原生依赖见 [快速开始](README.md#快速开始)。<br>Run these commands in Bash (Git Bash on Windows). See [Quick start](README.en.md#quick-start) for platform prerequisites.
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo test --workspace --locked
+cargo test --workspace --locked m0_5 -- --nocapture
 bash scripts/check-invariants.sh
 
-pnpm install
+pnpm install --frozen-lockfile
 pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
+pnpm --filter @starvessel/ui exec playwright install chromium webkit
 pnpm run test:e2e
-pnpm run check:desktop && pnpm run test:desktop
+cargo build --locked -p sv-daemon --bin sv
+pnpm run check:desktop && SV_REQUIRE_REAL_DAEMON=1 pnpm run test:desktop
 ```
 
 ## 几条硬规矩 · A few hard rules

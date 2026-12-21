@@ -206,7 +206,9 @@ StarVessel 把整套运转搬到明面上：
 
 ## 快速开始
 
-**1 · 校验环境与跑全量测试**。需要 Rust `stable`、Node.js `>= 22` 与 `pnpm`（`11.21.0`）：
+**1 · 校验环境并运行基础测试**。需要 Rust `stable`、Node.js `>= 22.13` 与 `pnpm`（`11.21.0`）：
+
+macOS 需要 Xcode Command Line Tools。Windows 需要 MSVC C++ 生成工具、Windows SDK、WebView2、PowerShell 7 和 Git Bash（用于运行 Bash 脚本）。参见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)。
 
 ```sh
 cargo test --workspace
@@ -231,12 +233,14 @@ pwsh -File scripts/package-windows.ps1
 
 **3 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
 
-默认使用 `deepseek` 的 `deepseek-reasoner`。保存密钥不会切换模型。要更换服务商，请先在设置中为对应服务商保存密钥，再修改 `~/.starvessel/config.toml` 顶层的这两项并重启桌面应用。`active_provider` 对应 `providers.toml` 中的服务商 ID，`active_model` 填该服务商提供的模型 ID。
+默认使用 `deepseek` 的 `deepseek-flash`。保存密钥不会切换模型。要更换服务商，请先在设置中为对应服务商保存密钥，再修改 `~/.starvessel/config.toml` 顶层的这两项并重启桌面应用。`active_provider` 对应 `providers.toml` 中的服务商 ID，`active_model` 填该服务商提供的模型 ID。
 
 ```toml
 active_provider = "deepseek"
-active_model = "deepseek-reasoner"
+active_model = "deepseek-flash"
 ```
+
+显式配置的模型会保留。如果原来写了 `deepseek-reasoner`，请手动更新。顶栏和舷窗显示下一次请求使用的服务商和模型。继续旧会话时，如果服务商变更或历史中没有记录服务商，桌面端会先询问是否向当前服务商发送相关历史。
 
 <details>
 <summary><b>也可以全程在终端里跑</b>（<code>sv run</code> · <code>sv daemon --stdio</code>）</summary>
@@ -300,19 +304,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,936 LOC Rust）</summary>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,947 LOC Rust）</summary>
 
 <br>
 
 | 模块 | 职责 | 实测规模 | CI 硬不变量 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 831 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
+| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 833 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,195 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，60 单测 0.00s |
 | [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,540 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,099 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,271 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,100 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,279 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 12,466 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 38/38 + Playwright 22/22 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 12,487 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 38/38 + Playwright 24/24 |
 
 </details>
 
@@ -337,8 +341,8 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 当前进度
 
 - [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、`sv run` CLI、Tauri v2 薄壳、固定系统前缀与尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
-- [x] **双端 CI 与 Git 历史密钥扫描**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（38/38）/ Playwright Chromium & WebKit（22/22），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
-- [x] **macOS `arm64` 签名与公证就绪**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
+- [x] **双端 CI 与 Git 历史密钥扫描**：`macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测（38/38）/ Playwright Chromium & WebKit（24/24），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
+- [x] **macOS `arm64` 签名与公证实测（记录于 [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)）**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
 - [ ] **v2.0 发布收尾**：Windows 11 真机复核（离线 WebView2 安装包与中文 IME）。
 
 ## 许可证与贡献

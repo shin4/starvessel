@@ -21,7 +21,7 @@ StarVessel v2 在 **Windows 11 (`x64`)** 上采用双轨 NSIS 安装包策略（
 
 ## 2. 本地或 CI 执行构建
 
-前置依赖：Windows 11 (`x64`)、Rust stable (`x86_64-pc-windows-msvc`)、MSVC Build Tools、Node.js 22+、`pnpm`。
+前置依赖：Windows 11 (`x64`)、Rust stable (`x86_64-pc-windows-msvc`)、MSVC C++ Build Tools、Windows SDK、WebView2、PowerShell 7、Node.js 22.13+、`pnpm@11.21.0`。
 
 ```powershell
 # 同时构建标准版与离线版（输出至 dist\windows\ + SHA256SUMS.txt）
@@ -39,7 +39,7 @@ pwsh -File scripts/package-windows.ps1 -Track offline -Arch x64
 ## 3. 断网 Windows 11 虚拟机验收清单（M0-1 / M4）
 
 1. **离线安装验证**：准备已断网且未预装（或已移除）WebView2 的 Windows 11 `x64` 虚拟机，运行 `StarVessel-<ver>-win-x64-offline-webview2-setup.exe`，确认全程零网络请求完成安装。
-2. **启动与安全边界**：启动后核对安装目录内同时存在 `starvessel-desktop.exe` 与 `sv.exe`；核对 `https://sv-asset.localhost` 严格限域至已授权工作区与 `.blobs/`，远程图片默认显示「点击加载远程图片」。
+2. **启动与安全边界**：启动后核对安装目录内同时存在 `starvessel-desktop.exe` 与 `sv.exe`；核对 `https://sv-asset.localhost` 严格限域至已授权工作区与 `.blobs/`，远程图片仅在主动点击后交由外部浏览器打开。
 3. **中文 IME 与窗口工艺**：在**微软拼音**与**搜狗输入法**下测试主输入框 `<textarea>` 组字无候选窗漂移、无吞字，组字期间确认卡正确降级为 40px 暖琥珀轻条；窗口采用标准 DWM 边框（`transparent: false`）。
 4. **原生安全与进程门禁**：在 Windows 真机或 GitHub Actions `windows-latest` 运行 `cargo test --workspace m0_5` 与 `cargo test -p sv-runtime --test process`，验证 Named Pipe SDDL `ERROR_ACCESS_DENIED` 与 Job Object (`KILL_ON_JOB_CLOSE`) 零残留。
 
@@ -53,6 +53,6 @@ pwsh -File scripts/package-windows.ps1 -Track offline -Arch x64
 - **`StarVessel-<ver>-win-x64-offline-webview2-setup.exe`（约 290 MB）**：仅当电脑既没有 WebView2、安装时又连不上微软下载服务器时使用，例如断网电脑、政企内网、精简或禁用了 WebView2 的系统镜像。内置完整 WebView2 运行时，安装全程不联网。
   Only for machines that have no WebView2 and cannot reach Microsoft's download servers during installation (offline machines, corporate intranets, trimmed images with WebView2 removed or disabled). Bundles the full WebView2 runtime and installs without any network access.
 
-两个安装包目前都未签名，首次运行时 SmartScreen 会提示「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。校验值见 `SHA256SUMS.txt`。
-Both installers are unsigned for now: SmartScreen shows "Windows protected your PC" on first run; choose "More info → Run anyway". Checksums are in `SHA256SUMS.txt`.
+两个安装包目前都未签名，SmartScreen 可能发出警告。请先核实构建来源和提交，再用 PowerShell 的 `Get-FileHash -Algorithm SHA256 <安装包路径>` 与可信构建的 `SHA256SUMS.txt` 核对。来源不明或校验失败时请勿运行。
+Both installers are unsigned and may trigger a SmartScreen warning. Verify the build source and commit, then compare `Get-FileHash -Algorithm SHA256 <installer-path>` in PowerShell with the trusted build’s `SHA256SUMS.txt`. Do not run the installer if its origin is unclear or the checksum differs.
 ```

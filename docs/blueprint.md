@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **9,936 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **872 LOC** + React 19 / Vite UI **12,466 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包实测 **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **9,947 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **872 LOC** + React 19 / Vite UI **12,487 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -124,7 +124,7 @@ flowchart TD
 **JSONL v1 规范示例**（注意 `"v": 1`、随机 8-hex ID、相对路径、`buckets`/`usage` 内嵌于 `assistant` 而非污染因果 `parent` 链、以及带 `wire` 标记的 `ThoughtBlock`）：
 
 ```jsonl
-{"v":1,"id":"e_7f3a9c12","parent":null,"ts":1766041200,"type":"session_meta","title":"重构 JWT 刷新逻辑","workspace":"/Users/me/api-srv","model":"deepseek-reasoner"}
+{"v":1,"id":"e_7f3a9c12","parent":null,"ts":1766041200,"type":"session_meta","title":"重构 JWT 刷新逻辑","workspace":"/Users/me/api-srv","model":"deepseek-flash"}
 {"id":"e_4b81d0a3","parent":"e_7f3a9c12","ts":1766041205,"type":"notes","items":["不引入新 crate","保持现有错误码兼容"]}
 {"id":"e_91c20e44","parent":"e_4b81d0a3","ts":1766041210,"type":"user","text":"排查 src/auth.rs 并发刷新 token 时的竞态并重构"}
 {"id":"e_a305f819","parent":"e_91c20e44","ts":1766041214,"type":"assistant","thought":{"summary":"需先核对锁粒度与过期窗口","opaque":{"wire":"openai_chat:deepseek","kind":"reasoning_content","payload":"..."}},"text":"我先读一下 src/auth.rs...","tool_calls":[{"id":"tc_1","name":"read","args":{"path":"src/auth.rs"}}],"context":{"buckets":[420,48,380,95],"cached_tokens":420},"usage":{"in":943,"out":86}}
@@ -236,7 +236,7 @@ export interface CoreClient {
    3. **无边框窗口与中文 IME 零瑕疵**：主输入框严格用原生 `<textarea>`（禁用 `contenteditable`）；Windows 禁 `transparent: true`（标准 DWM 框防搜狗/微软拼音候选窗漂移）；组字期严禁 `window.set_focus()`；macOS `Enter` 叠加 `isComposing` + 50ms 防抖。
    4. **双引擎字体与 60–120fps 流式**：默认纯色纸墨不透明表面（Vibrancy/Mica 可选）、`400/600` 字重、禁裸 `monospace`、增量 Markdown 块渲染 + 虚拟滚动。
    5. **分层 E2E 与 Playwright WebKit 诚实界定**：CI 用 Playwright（Chromium + WebKit）测 Vite + Fixture `CoreClient`；**明确记录 Playwright WebKit 与 macOS 原生 `WKWebView` 在 Flexbox 高度、原生滚动条、`backdrop-filter` 与中文 IME 上存在真实差异，绝不替代 macOS 真机 Tauri 冒烟**。坚持 M0 门禁一次性选定壳层，**M1–M3 不双维护第二套 Electron CI**，而以零成本 CI 静态规则封死 `ui/` 零 `@tauri-apps/*` 耦合（保 ~700 LOC 4 文件可替换性）。
-   6. **WebView 安全基线（`#7`）**：严格 CSP 默认阻止远程图片与外链网络请求（Markdown 远程图默认渲染为「点击加载远程图片」占位符，防静默像素外泄）；Markdown **禁用原始 HTML 渲染**防 XSS；`openExternal` 仅放行 `http:`/`https:`，本地文件一律走 `revealPath`。
+   6. **WebView 安全基线（`#7`）**：严格 CSP 默认阻止远程图片与外链网络请求（Markdown 远程图默认渲染为「在浏览器中打开」占位符，防静默像素外泄）；Markdown **禁用原始 HTML 渲染**防 XSS；`openExternal` 仅放行 `http:`/`https:`，本地文件一律走 `revealPath`。
 
 ---
 
@@ -293,7 +293,7 @@ stateDiagram-v2
 
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
 
-默认 `active_provider = "deepseek"`、`active_model = "deepseek-reasoner"`。保存密钥不切换模型。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
+默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
 
 结合本仓库钉死 `pi-ai@1.4.0`（2026-12 一手实测快照：42 厂商、28+ `OpenAICompletionsCompat` 开关）与开源多协议网关 `yetone/magpie` 源码分析的实证教训（零官方 SDK、4 协议手写 HTTP/SSE、跨厂商思考签名 400、Prompt Cache 字节脆弱性、慢思考 SSE 断流），`sv-llm`（~1,500 LOC）内置 **4 项关键护盾**：
 

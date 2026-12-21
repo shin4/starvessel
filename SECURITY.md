@@ -27,6 +27,7 @@ StarVessel v2.0 follows "Route A": there is **no OS-level sandbox**. The followi
 - 获准执行的命令、规则和外部 Agent 可按自身配置联网。<br>Authorized commands, rules and external agents can access the network independently.
 - 设置页在输入和提交时短暂处理明文密钥，保存成功或关闭后清空输入。<br>Settings handles plaintext keys during entry and submission and clears the input on successful save or close.
 - 模型请求默认使用 HTTPS。`localhost` 和回环 IP 可使用 HTTP。仅对私有 IP，可在用户级 `providers.toml` 中为对应服务商设置 `allow_insecure_lan_http = true`，此时请求内容和密钥均为明文。<br>Model requests require HTTPS except on localhost and loopback IPs. For private IPs only, `allow_insecure_lan_http = true` in the user's provider profile permits HTTP, which transmits keys and content in cleartext.
+- 继续旧会话时，桌面端显示当前服务商和模型。若上次的服务商 ID 不同或未记录，会在发送相关历史前要求确认。<br>When resuming a conversation, the desktop app shows the active provider and model. It asks before sharing relevant history if the previous provider ID differs or is unknown.
 - 你在 `providers.toml` 里配置的模型服务商能看到发给它的提示词、代码与工具结果。<br>The model providers you configured in `providers.toml` see the prompts, code, and tool results sent to them.
 
 下面这些属于我们承诺守住的边界，绕过它们的方法就是漏洞，欢迎报告：

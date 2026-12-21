@@ -12,13 +12,13 @@ StarVessel v2 is a **100% local-first BYOK desktop Agent Harness** for **develop
 
 ## 5-Crate Rust Core & Decoupled Desktop Topology
 
-Keep the Rust workspace lean with strict dependency direction. Measured `src/` size is **9,936 LOC** across the 5 crates (original target ~8k–9k), plus an 872 LOC Tauri shell and a ~12.5k LOC React 19 / Vite UI (about 1.3k of it the zh/en dictionaries). New Rust code should replace or tighten existing code before it grows the total.
+Keep the Rust workspace lean with strict dependency direction. Measured `src/` size is **9,947 LOC** across the 5 crates (original target ~8k–9k), plus an 872 LOC Tauri shell and a ~12.5k LOC React 19 / Vite UI (about 1.3k of it the zh/en dictionaries). New Rust code should replace or tighten existing code before it grows the total.
 
-1. `crates/sv-types` (831 LOC): Sole contract source of truth (`serde` + `ts-rs` → `apps/ui/src/core/bindings.ts`). Never bind `sv-types` to `tauri-specta`. `bindings.ts` is generated — never hand-edit it; run `bash scripts/export-bindings.sh` after any contract change (CI fails on drift).
+1. `crates/sv-types` (833 LOC): Sole contract source of truth (`serde` + `ts-rs` → `apps/ui/src/core/bindings.ts`). Never bind `sv-types` to `tauri-specta`. `bindings.ts` is generated — never hand-edit it; run `bash scripts/export-bindings.sh` after any contract change (CI fails on drift).
 2. `crates/sv-core` (2,195 / **2,200 LOC budget**): **100% pure-sync Sans-I/O kernel** (`loop_fsm`, `context`, `tree`, `rules`). **Hard CI invariant**: `cargo tree -p sv-core` MUST NEVER include `tokio`, `reqwest`, `libc`, `windows-sys`, `keyring`, or `tauri`. Unit tests must run deterministically in <1.5s. The budget is nearly full: adding to `sv-core/src` requires removing an equal amount, and I/O or async concerns belong in `sv-runtime`/`sv-daemon`.
 3. `crates/sv-llm` (1,540 LOC): 4 thin HTTP/SSE wire drivers (`openai_chat`, `openai_responses`, `anthropic_messages`, `google_genai`) + `providers.toml` compat switches + offline Golden SSE fixtures. Zero official vendor LLM SDKs. Preserve encrypted reasoning verbatim via `ThoughtBlock { summary, opaque: Option<OpaqueThought { wire, kind, payload }> }` and drop foreign `opaque` payloads on cross-provider model switches.
-4. `crates/sv-runtime` (3,099 LOC): 6 built-in tools (`read`, `write`, `edit`, `grep`, `find`, `exec`), Route-A process-group (`setpgid`/`killpg`) & Windows Job Object (`KILL_ON_JOB_CLOSE`) supervision, `PathFacts` canonical/symlink checks, `.undo/` + pre/post `ignore` workspace scan, JSONL disk I/O + parallel `grep-searcher` search, and Direction-B outbound peers (`acp-client` + `codex-client`).
-5. `crates/sv-daemon` (2,271 LOC): Single `sv` binary containing `EffectExecutor` (parameterized over `LlmPort` & `RuntimePort` for `tokio::time::pause()` async tests), `keyring`, `daemon.lock`, `hello` handshake, reconnect replay buffer, and native Tokio IPC (zero `interprocess` crate).
+4. `crates/sv-runtime` (3,100 LOC): 6 built-in tools (`read`, `write`, `edit`, `grep`, `find`, `exec`), Route-A process-group (`setpgid`/`killpg`) & Windows Job Object (`KILL_ON_JOB_CLOSE`) supervision, `PathFacts` canonical/symlink checks, `.undo/` + pre/post `ignore` workspace scan, JSONL disk I/O + parallel `grep-searcher` search, and Direction-B outbound peers (`acp-client` + `codex-client`).
+5. `crates/sv-daemon` (2,279 LOC): Single `sv` binary containing `EffectExecutor` (parameterized over `LlmPort` & `RuntimePort` for `tokio::time::pause()` async tests), `keyring`, `daemon.lock`, `hello` handshake, reconnect replay buffer, and native Tokio IPC (zero `interprocess` crate).
 6. `apps/ui` & `apps/desktop-tauri`: Keep physically separated (`apps/desktop-tauri/src-tauri` is excluded from the Cargo workspace and has its own lockfile). **Hard CI invariant**: no file in `apps/ui/src/` except `src/core/tauri-bridge.ts` may import `@tauri-apps/*`; all UI talks exclusively through `CoreClient` so the thin-shell Electron escape hatch stays a clean fallback.
 
 ## Non-Negotiable Safety & Correctness Invariants
@@ -30,11 +30,11 @@ Keep the Rust workspace lean with strict dependency direction. Measured `src/` s
 - **Honest Undo/Fork & Robust JSONL v1**: Session files start with `"v": 1`, use random 8-hex IDs, store relative workspace paths, keep `context_summary` out of the causal `parent` chain, save truncated tails to `.corrupt`, re-parent orphans, and synthesize `interrupted`/`uncertain` results for unpaired `tool_call` entries on load (`sv-core::tree` is the sole pure parser). Deleting a session clears its blobs, undo backups and corrupt tail and invalidates the index. Pre/post `ignore` scans honestly separate StarVessel `.undo/` files from external `exec`/peer changes.
 - **Zero-Cache-Busting Context**: `WirePrompt::system()` is frozen after first-turn assembly — never rewrite prefix bytes mid-session. Mid-session 「让 AI 记住」 notes and rule changes are tail-anchored at a monotonic projection index, never between an `Assistant(tool_calls)` and its `ToolResult`, and must survive `compact()`.
 - **Frozen Tier-1 Rule Contract**: Deterministic `kind = "run"` is strictly limited to static `argv` arrays (30s timeout, `max_triggers_per_run = 2`, zero shell interpolation or workflow DSL). Respect the frozen `5 Slot × Action` matrix in `docs/blueprint.md`.
-- **WebView Security Baseline**: Strict CSP blocking remote images/network (click-to-load placeholder), `sv-asset://` scoped strictly to authorized workspace + current session `.blobs/`, `openExternal` restricted to `http:`/`https:` (local files use `revealPath`), raw HTML disabled in Markdown.
+- **WebView Security Baseline**: Strict CSP blocking remote images/network (remote image links open only on request in the external browser), `sv-asset://` scoped strictly to authorized workspace + current session `.blobs/`, `openExternal` restricted to `http:`/`https:` (local files use `revealPath`), raw HTML disabled in Markdown.
 
 ## Build, Test & Verification Commands
 
-Toolchain: Rust `stable` (with `clippy`, `rustfmt`), Node.js `>= 22`, `pnpm@11.21.0`. Run what CI runs (`.github/workflows/ci.yml`, `macos-latest` + `windows-latest`) before claiming a change is done:
+Toolchain: Rust `stable` (with `clippy`, `rustfmt`), Node.js `>= 22.13`, `pnpm@11.21.0`. Run what CI runs (`.github/workflows/ci.yml`, `macos-latest` + `windows-latest`) before claiming a change is done:
 
 ```sh
 # Rust workspace (5 crates)
@@ -48,15 +48,17 @@ bash scripts/check-invariants.sh
 bash scripts/export-bindings.sh                 # regenerate apps/ui/src/core/bindings.ts
 
 # UI
-pnpm install
+pnpm install --frozen-lockfile
 pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
+pnpm --filter @starvessel/ui exec playwright install chromium webkit
 pnpm run test:e2e                               # Playwright Chromium + WebKit
 
 # Tauri shell (outside the Cargo workspace; needs a built UI bundle)
-pnpm run check:desktop && pnpm run test:desktop
+cargo build --locked -p sv-daemon --bin sv
+pnpm run check:desktop && SV_REQUIRE_REAL_DAEMON=1 pnpm run test:desktop
 
 # Packaging
-bash scripts/package-macos.sh                   # signed .app + .dmg (--keychain-smoke / --notarize)
+bash scripts/package-macos.sh --ad-hoc          # local build, omit --ad-hoc for Developer ID signing
 pwsh -File scripts/package-windows.ps1          # standard + offline WebView2 installers
 ```
 

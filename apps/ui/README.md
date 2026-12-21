@@ -18,6 +18,6 @@
 
 1. **Zero `@tauri-apps/*` leakage**: Only `src/core/tauri-bridge.ts` may import `@tauri-apps/*`.
 2. **Zero `keychain.get()`**: Settings handles new keys during entry and submission, then clears the input on successful save or close. Stored keys are never returned to WebView JS.
-3. **Zero raw HTML in Markdown**: All Markdown rendering uses safe React elements (no `dangerouslySetInnerHTML`), remote images default to click-to-load placeholders, external links are restricted to `http:`/`https:`, and local assets go through `sv-asset://`.
+3. **Zero raw HTML in Markdown**: All Markdown rendering uses safe React elements (no `dangerouslySetInnerHTML`), remote images stay blocked in the WebView and can be opened explicitly in the external browser, external links are restricted to `http:`/`https:`, and local assets go through `sv-asset://`.
 4. **Native `<textarea>` & CJK IME safety**: Combines `isComposing`, `keyCode === 229`, and `50ms` `event.timeStamp` debounce after `compositionend`; downgrades confirmation cards to a non-focus-stealing 40px warm amber bar while composing.
 5. **Typography**: Weights `400` and `600` only; `tabular-nums` for numbers; monospace stack never ends with bare `monospace`.

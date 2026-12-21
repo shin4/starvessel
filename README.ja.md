@@ -209,7 +209,9 @@ StarVessel は、その仕組み全体を見える場所に出します。
 
 ## クイックスタート
 
-**1 · 環境を確認し、全テストを実行する。** Rust `stable`、Node.js `>= 22`、`pnpm`（`11.21.0`）が必要です。
+**1 · 環境を確認し、基本テストを実行する。** Rust `stable`、Node.js `>= 22.13`、`pnpm`（`11.21.0`）が必要です。
+
+macOS では Xcode Command Line Tools が必要です。Windows では MSVC C++ Build Tools、Windows SDK、WebView2、PowerShell 7、シェルスクリプト用の Git Bash をインストールしてください。[Tauri の前提条件](https://v2.tauri.app/start/prerequisites/)も参照してください。
 
 ```sh
 cargo test --workspace
@@ -234,12 +236,14 @@ pwsh -File scripts/package-windows.ps1
 
 **3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
-初期設定は `deepseek` の `deepseek-reasoner` です。キーを保存してもモデルは切り替わりません。変更するには、設定画面で対象のキーを保存し、`~/.starvessel/config.toml` のトップレベルにある次の 2 項目を編集してアプリを再起動します。`providers.toml` のプロバイダー ID と、そのプロバイダーが提供するモデル ID を指定してください。
+初期設定は `deepseek` の `deepseek-flash` です。キーを保存してもモデルは切り替わりません。変更するには、設定画面で対象のキーを保存し、`~/.starvessel/config.toml` のトップレベルにある次の 2 項目を編集してアプリを再起動します。`providers.toml` のプロバイダー ID と、そのプロバイダーが提供するモデル ID を指定してください。
 
 ```toml
 active_provider = "deepseek"
-active_model = "deepseek-reasoner"
+active_model = "deepseek-flash"
 ```
+
+明示的に指定したモデルは保持されます。`deepseek-reasoner` を指定している場合は手動で更新してください。トップバーと舷窓には次のリクエストで使うプロバイダーとモデルが表示されます。会話を再開するとき、前回のプロバイダーが異なる場合や記録がない場合は、関連する履歴を現在のプロバイダーに送信する前に確認を求めます。
 
 <details>
 <summary><b>最初から最後までターミナルで動かすこともできます</b>（<code>sv run</code> · <code>sv daemon --stdio</code>）</summary>
@@ -303,19 +307,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,936 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,947 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 831 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
+| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 833 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
 | [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,195 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,540 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,099 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,271 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,100 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,279 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 12,466 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 38/38 + Playwright 22/22 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 12,487 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 38/38 + Playwright 24/24 |
 
 </details>
 
@@ -342,8 +346,8 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 現在の進捗
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
-- [x] **両 OS の CI と Git 履歴のシークレット検査**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（38/38）/ Playwright Chromium & WebKit（22/22）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
-- [x] **macOS `arm64` の署名と公証が完了**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
+- [x] **両 OS の CI と Git 履歴のシークレット検査**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（38/38）/ Playwright Chromium & WebKit（24/24）がすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **macOS `arm64` の署名と公証の検証結果（[e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2) に記録）**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
 - [ ] **v2.0 リリースの仕上げ**：Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 
 ## ライセンスとコントリビューション

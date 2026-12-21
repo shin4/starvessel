@@ -209,7 +209,9 @@ Supports **macOS 14+ (`arm64`)** and **Windows 11 (`x64`)** (Windows `arm64` is 
 
 ## Quick start
 
-**1 · Check your environment and run the full test suite.** You need Rust `stable`, Node.js `>= 22`, and `pnpm` (`11.21.0`):
+**1 · Check your environment and run the basic tests.** You need Rust `stable`, Node.js `>= 22.13`, and `pnpm` (`11.21.0`):
+
+On macOS, install Xcode Command Line Tools. On Windows, install MSVC C++ Build Tools, the Windows SDK, WebView2, PowerShell 7 and Git Bash for shell scripts. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```sh
 cargo test --workspace
@@ -234,12 +236,14 @@ pwsh -File scripts/package-windows.ps1
 
 **3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 
-The default is `deepseek` with `deepseek-reasoner`. Saving a key does not switch models. To switch providers, save the corresponding key in Settings, edit these two top-level fields in `~/.starvessel/config.toml` and restart the app. Use the provider ID from `providers.toml` and a model ID offered by that provider.
+The default is `deepseek` with `deepseek-flash`. Saving a key does not switch models. To switch providers, save the corresponding key in Settings, edit these two top-level fields in `~/.starvessel/config.toml` and restart the app. Use the provider ID from `providers.toml` and a model ID offered by that provider.
 
 ```toml
 active_provider = "deepseek"
-active_model = "deepseek-reasoner"
+active_model = "deepseek-flash"
 ```
+
+Explicit model settings are preserved. If you set `deepseek-reasoner`, update it manually. The top bar and Porthole show the provider and model for the next request. When you resume a conversation and its previous provider differs or is unknown, the desktop app asks before sharing relevant history with the current provider.
 
 <details>
 <summary><b>Or stay in the terminal the whole time</b> (<code>sv run</code> · <code>sv daemon --stdio</code>)</summary>
@@ -303,19 +307,19 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,936 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,947 LOC of Rust in total)</summary>
 
 <br>
 
 | Module | Responsibility | Measured size | Hard CI invariant |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 831 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
+| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 833 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,195 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,540 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,099 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,271 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,100 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,279 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,466 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 38/38 + Playwright 22/22 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,487 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 38/38 + Playwright 24/24 |
 
 </details>
 
@@ -342,8 +346,8 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
-- [x] **Dual-OS CI and Git history secret scanning**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit (22/22) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
-- [x] **macOS `arm64` signed and notarized**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
+- [x] **Dual-OS CI and Git history secret scanning**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit (24/24) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **macOS `arm64` signing and notarization results recorded in [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
 - [ ] **v2.0 release wrap-up**: real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 
 ## License and contributing

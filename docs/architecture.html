@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,936 LOC Rust · 5 Crates · 实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,947 LOC Rust · 5 Crates · 历史实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
             </div>
           </div>
         </div>
@@ -522,7 +522,7 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '12,466 LOC TS/CSS · 38 单测 · 22 E2E',
+          loc: '12,487 LOC TS/CSS · 38 单测 · 24 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
@@ -553,7 +553,7 @@
           role: '极薄系统宿主：通过私有父子 --stdio 匿名管道独占特权控制，并落实 WebView CSP、sv-asset:// 限域与 30ms 流合并。',
           highlights: [
             { title: '父宿主 --stdio 独占特权通道', desc: '直接拉起 sv daemon --stdio 建立私有匿名管道，独占确认、改信任、写规则、钥匙串与委派权限；外部脚本拿不到句柄。' },
-            { title: 'Day-1 WebView 安全基线（Guardrail #6）', desc: '严格 CSP 阻断远程图与外链；sv-asset:// 仅限当前授权工作区与会话 .blobs/（canonical 校验）；openExternal 仅放行 http/https，本地文件一律 revealPath。' },
+            { title: 'Day-1 WebView 安全基线（Guardrail #6）', desc: '严格 CSP 阻断远程图，用户可选择在外部浏览器中打开。sv-asset:// 仅限当前授权工作区与会话 .blobs/（canonical 校验）；openExternal 仅放行 http/https，本地文件一律 revealPath。' },
             { title: 'M0 一次性门禁 + 双轨 Windows 打包', desc: 'M0-1 真机验 macOS 签名/Keychain 身份与 WKWebView（Playwright WebKit 不替代真机）；Win11 常规包实测 ~7 MB，另提供实测 ~290 MB 全离线 WebView2 包；未过门禁即切 ~700 LOC Electron，M1–M3 不双维护。' }
           ],
           snippetTitle: '4 文件极薄壳层（Tauri v2 ↔ Electron 逃生舱）',
@@ -569,10 +569,10 @@
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · 831 LOC',
+          sub: 'ts-rs 单源生成 · 833 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '831 LOC Rust（ts-export 可选特性）',
+          loc: '833 LOC Rust（ts-export 可选特性）',
           milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
@@ -626,7 +626,7 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,271 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,279 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
@@ -651,7 +651,7 @@ sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
           sub: '6 核工具 · 纯路线 A · 进程清理',
           band: '第三层 · Crate #4 (受控异步平面)',
           accentVar: 'var(--chart-3)',
-          loc: '3,099 LOC Rust · 会话清理与工作区工具',
+          loc: '3,100 LOC Rust · 会话清理与工作区工具',
           milestone: 'v2.0 已落地（已锁 3B：零 OS 沙箱）',
           x: 162, y: 404, w: 258, h: 68,
           role: '负责 6 核内置工具、PathFacts 解析、纯路线 A 进程清理、诚实前后扫描 Undo、JSONL 文件 I/O 与出站 AgentPeer。',
@@ -930,6 +930,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           summary: 'EffectExecutor 通过 LlmPort 调用 sv-llm，先核验传输方式、主机和端口，再注入凭据，驱动 4 套薄 SSE 协议。',
           outbound: [
             'KV-Cache 锁定前缀 + 尾部 SystemDelta + 同 wire 才回传的 ThoughtBlock',
+            '顶栏和舷窗显示当前服务商与模型。模型请求在 user 条目记录 provider 和 model。上次服务商不同或未记录时，桌面端先确认再发送历史。',
             '模型请求默认使用 HTTPS。localhost 与回环 IP 可用 HTTP，私有 IP 需为该服务商显式启用 allow_insecure_lan_http，密钥与内容将明文传输。',
             'Claude cache_mode/cache_ttl、extra_body/extra_headers 与 providers.toml 28+ 开关'
           ],
