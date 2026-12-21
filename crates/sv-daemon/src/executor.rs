@@ -269,6 +269,9 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             ListSessions => {
                 let mut rows = store.load_or_refresh_index()?;
                 for row in &mut rows {
+                    // The index describes history. The desktop needs the next request's destination.
+                    row.provider = Some(s.config.active_provider.clone());
+                    row.model.clone_from(&s.config.active_model);
                     row.trust_mode = s.mode(&row.id, row.workspace.as_deref());
                     row.active = Some(s.runs.contains_key(&row.id));
                     row.needs_attention = Some(s.pending.values().any(|p| p.req.session_id == row.id));
@@ -289,6 +292,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 fs::File::create_new(self.path(&id))?;
                 self.append(s, &id, e)?;
                 let mut row = store.load_or_refresh_index()?.into_iter().find(|r| r.id == id).ok_or(NotFound)?;
+                row.provider = Some(s.config.active_provider.clone());
                 row.trust_mode = s.mode(&id, workspace.as_deref());
                 reply.result = json!(row);
             }

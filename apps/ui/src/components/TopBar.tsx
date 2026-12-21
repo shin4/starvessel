@@ -1,4 +1,5 @@
 import type { ContextSnapshot, SessionSummary } from '../core/client';
+import { modelLabel } from '../core/client';
 import { useT } from '../i18n';
 import { formatTokensCompact, splitContextWindow } from './context-ruler';
 
@@ -67,8 +68,8 @@ export function TopBar({
 
       <div className="flex items-center gap-2.5 shrink-0">
         {session.id && !portholeOpen && (
-          <span className="sv-mono text-xs hidden lg:inline pr-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-            {session.model}
+          <span title={modelLabel(session)} className="sv-mono text-xs truncate max-w-[240px] pr-1" style={{ color: 'var(--sv-ink-subtle)' }}>
+            {modelLabel(session)}
           </span>
         )}
 

@@ -37,7 +37,7 @@ export const settings: Messages['settings'] = {
   // Section 2: external agents
   peersTitle: 'External agents',
   peersAria: 'External agent engines',
-  peersNote: 'Every request they make comes back here for you to confirm.',
+  peersNote: 'Local detection only. Starting a delegation from the desktop is not yet supported.',
   peersEmpty: 'No external agents detected',
   peerReady: 'Ready',
   peerMissing: 'Not detected',

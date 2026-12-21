@@ -311,7 +311,7 @@ pub(crate) fn empty_entry() -> SessionEntry {
     with_defaults! {
         SessionEntry { entry_type: Meta, }
         default {
-            id, ts, parent, v, reparented_from, title, workspace, model, turn_index, text, items,
+            id, ts, parent, v, reparented_from, title, workspace, provider, model, turn_index, text, items,
             thought, tool_calls, call_id, tool_name, ok, summary, output, duration_ms, blob,
             interrupted, uncertain, context, usage, hook_applied, changes, peer_track, branch_label,
         }

@@ -75,7 +75,7 @@ test.describe('StarVessel v2 M0-1 Workbench Gate', () => {
     await expect(page.getByTestId('confirm-card-full')).toBeVisible();
   });
 
-  test('enforces strict CSP click-to-load remote image placeholder, zero raw HTML, and sv-asset:// scope', async ({
+  test('enforces strict CSP external-browser remote image placeholder, zero raw HTML, and sv-asset:// scope', async ({
     page,
   }) => {
     await page.goto('/?spike=1');

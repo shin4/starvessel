@@ -8,8 +8,7 @@ import { useT, type Messages } from '../i18n';
  *
  * Security & Performance Guarantees:
  * - ZERO raw HTML rendering, ZERO `dangerouslySetInnerHTML`, ZERO `innerHTML`.
- * - Remote http/https images NEVER auto-fetch; they render an explicit click-to-load
- *   placeholder card ("点击加载远程图片") to prevent silent tracking-pixel leaks.
+ * - Remote images open only in the external browser after an explicit click.
  * - Local images resolve strictly through `client.host.assetUrl(path)` (`sv-asset://`).
  * - External links strictly allow `http:`/`https:` via `client.host.openExternal`.
  * - Settled blocks are memoized (`React.memo`) so 200 tok/s streaming only re-renders
@@ -162,11 +161,8 @@ export function isDisallowedUriScheme(url: string): boolean {
   return false;
 }
 
-function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
+function RemoteImagePlaceholder({ alt, url, onOpen }: { alt: string; url: string; onOpen: () => void }) {
   const t = useT().markdown;
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-
   const host = useMemo(() => {
     try {
       return new URL(url).host;
@@ -174,23 +170,6 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
       return url;
     }
   }, [url]);
-
-  if (loaded && !failed) {
-    return (
-      <span className="my-2 block sv-block p-2">
-        <img
-          src={url}
-          alt={alt || t.remoteImage}
-          className="block max-w-full rounded-[2px]"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-        <span className="mt-1.5 block text-xs" style={{ color: 'var(--sv-ink-subtle)' }}>
-          {t.remoteImageCaption(host, alt)}
-        </span>
-      </span>
-    );
-  }
 
   return (
     <span
@@ -205,20 +184,11 @@ function RemoteImagePlaceholder({ alt, url }: { alt: string; url: string }) {
           style={{ color: 'var(--sv-ink-muted)', flexShrink: 0 }}
         />
         <span className="text-xs min-w-0 truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-          {failed
-            ? t.remoteBlockedByCsp(host)
-            : t.remoteAutoLoadBlocked(host, alt)}
+          {t.remoteAutoLoadBlocked(host, alt)}
         </span>
       </span>
-      <button
-        type="button"
-        className="sv-btn text-xs"
-        onClick={() => {
-          setFailed(false);
-          setLoaded(true);
-        }}
-      >
-        {failed ? t.retryRemote : t.loadRemote}
+      <button type="button" className="sv-btn text-xs shrink-0" onClick={onOpen}>
+        {t.openRemote}
       </button>
     </span>
   );
@@ -305,6 +275,11 @@ function renderInline(
   t: Messages['markdown'],
   onNotify?: (msg: string) => void,
 ): ReactNode[] {
+  const openExternal = (url: string) => {
+    void client.host.openExternal(url).catch((err: unknown) => {
+      onNotify?.(err instanceof Error ? err.message : t.openExternalFailed);
+    });
+  };
   const nodes: ReactNode[] = [];
   const tokenRegex =
     /(!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`|\*\*([^*]+)\*\*)/g;
@@ -324,7 +299,7 @@ function renderInline(
       const alt = match[2] ?? '';
       const src = match[3];
       if (isRemoteHttpUrl(src)) {
-        nodes.push(<RemoteImagePlaceholder key={key} alt={alt} url={src} />);
+        nodes.push(<RemoteImagePlaceholder key={key} alt={alt} url={src} onOpen={() => openExternal(src)} />);
       } else if (isDisallowedUriScheme(src)) {
         nodes.push(
           <span key={key} className="sv-mono text-xs" style={{ color: 'var(--sv-ink-muted)', textDecoration: 'line-through' }}>
@@ -347,11 +322,7 @@ function renderInline(
             type="button"
             className="inline-flex items-center gap-1 underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0"
             style={{ color: 'var(--sv-ink)' }}
-            onClick={() => {
-              void client.host.openExternal(href).catch((err: unknown) => {
-                onNotify?.(err instanceof Error ? err.message : t.openExternalFailed);
-              });
-            }}
+            onClick={() => openExternal(href)}
           >
             <span>{label}</span>
             <ExternalLink size={12} aria-hidden="true" />

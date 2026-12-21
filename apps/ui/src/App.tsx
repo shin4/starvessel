@@ -95,6 +95,8 @@ export function App({ clientOverride }: AppProps) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [activeSessionId, setActiveSessionId] = useState<string>('');
+  const destinationDialog = useRef<HTMLDialogElement>(null);
+  const [openedId, setOpenedId] = useState('');
   const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const t = useT().app;
@@ -162,7 +164,7 @@ export function App({ clientOverride }: AppProps) {
         id: '',
         title: t.fallbackTitle,
         workspace: null,
-        model: 'deepseek-reasoner',
+        model: 'deepseek-flash',
         trustMode: 'ask' as TrustMode,
         updatedAt: 0,
         jsonlPath: '~/.starvessel/sessions/',
@@ -194,6 +196,7 @@ export function App({ clientOverride }: AppProps) {
 
   // Open session entries & subscribe to live ServerEvent stream
   useEffect(() => {
+    setOpenedId('');
     if (!activeSessionId) {
       setEntries([]);
       setPendingConfirm(null);
@@ -318,6 +321,7 @@ export function App({ clientOverride }: AppProps) {
           return;
         }
         unsubscribe = unsub;
+        setOpenedId(activeSessionId);
       })
       .catch((err: unknown) => {
         if (alive) {
@@ -331,9 +335,22 @@ export function App({ clientOverride }: AppProps) {
     };
   }, [activeSessionId, client, fixture, notify]);
 
-  const handleSendOrSteer = useCallback(() => {
+  const previousTurn = useMemo(() => {
+    // A live fork leaves the old branch visible. Follow its branch point back to the previous turn.
+    let branchPoint: string | null = null;
+    return entries.findLast((entry) => {
+      if (branchPoint && entry.id !== branchPoint) return false;
+      branchPoint = entry.branch_label ? entry.parent : null;
+      return entry.type === 'user';
+    });
+  }, [entries]);
+  const sendDraft = useCallback((confirmed: boolean) => {
     const trimmed = draft.trim();
-    if (!trimmed || !activeSessionId) return;
+    if (!trimmed || !activeSessionId || openedId !== activeSessionId) return;
+    if (!isRunning && !confirmed && previousTurn && previousTurn.provider !== activeSession.provider) {
+      destinationDialog.current?.showModal();
+      return;
+    }
     setDraft('');
     setDeskError(null);
     setScrollToBottomSignal((v) => v + 1);
@@ -351,7 +368,8 @@ export function App({ clientOverride }: AppProps) {
         setDeskError(classifyClientError(err, getT().app.errors.send));
       });
     }
-  }, [activeSessionId, client, draft, isRunning, notify]);
+  }, [activeSessionId, openedId, activeSession.provider, previousTurn, client, draft, isRunning, notify]);
+  const handleSendOrSteer = useCallback(() => sendDraft(false), [sendDraft]);
 
   const handleFollowUp = useCallback(() => {
     const trimmed = draft.trim();
@@ -403,7 +421,7 @@ export function App({ clientOverride }: AppProps) {
   // Core shortcut matrix: ⌘K, ⌘. (Porthole), ⌘⇧F (fork), ⌘⇧R (rules), ⌘, (settings), Esc
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (destinationDialog.current?.open || e.isComposing || e.keyCode === 229) return;
       const mod = e.metaKey || e.ctrlKey;
       const target = e.target as HTMLElement | null;
       const isEditable =
@@ -815,7 +833,7 @@ export function App({ clientOverride }: AppProps) {
             isRunning={isRunning}
             hasMessages={entries.some((e) => e.type === 'user')}
             notesCount={getLatestNotes(entries).length}
-            disabled={!hasSessions}
+            disabled={!hasSessions || openedId !== activeSessionId}
             trustMode={activeSession.trustMode}
             pendingConfirm={pendingConfirm}
             confirmError={confirmError}
@@ -876,6 +894,23 @@ export function App({ clientOverride }: AppProps) {
       </div>
 
       {/* Native <dialog> overlays */}
+      <dialog key={activeSessionId} ref={destinationDialog} className="sv-dialog" aria-labelledby="destination-title">
+        <div className="p-5 text-sm">
+          <h2 id="destination-title" className="m-0 text-sm font-semibold">{t.confirmProvider}</h2>
+          <p className="my-3 break-all">{t.providerChange(previousTurn?.provider, activeSession.provider ?? '', activeSession.model)}</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="sv-btn sv-btn-line" onClick={() => destinationDialog.current?.close()}>
+              {t.cancelSend}
+            </button>
+            <button type="button" className="sv-btn sv-btn-ink" onClick={() => {
+              destinationDialog.current?.close();
+              sendDraft(true);
+            }}>
+              {t.confirmSend}
+            </button>
+          </div>
+        </div>
+      </dialog>
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}

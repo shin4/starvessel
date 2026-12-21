@@ -27,7 +27,7 @@ impl Default for DaemonConfig {
             trust_modes: BTreeMap::new(),
             shell_override: None,
             scrub_wildcard_secrets: false,
-            active_model: "deepseek-reasoner".into(),
+            active_model: "deepseek-flash".into(),
             active_provider: "deepseek".into(),
         }
     }

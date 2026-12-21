@@ -7,6 +7,11 @@ export const app = {
     conversation: { label: '对话', preview: '等待首轮对话' },
   },
   ready: '就绪',
+  confirmProvider: '确认接收会话历史的服务商',
+  providerChange: (previous: string | undefined, provider: string, model: string) =>
+    `${previous ? `上次使用的是 ${previous}。` : '这段历史未记录上次的服务商。'}继续将把本次消息和相关历史内容（可能包含代码与工具结果）发给 ${provider}（${model}）。`,
+  cancelSend: '取消',
+  confirmSend: '确认发送',
   fallbackTitle: '星舟',
   mainAria: '主工作区',
   /** Fallback messages when a client call fails without a classifiable daemon error. */

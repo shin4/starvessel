@@ -80,6 +80,30 @@ async fn external_bind_preserves_live_sockets_and_regular_files() {
 }
 
 #[tokio::test]
+async fn reopening_uses_configured_destination_without_rewriting_history() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (exec, mut calls) = fixture(tmp.path());
+    let row = call(&exec, CreateSession { workspace: None }).await;
+    let id = row["id"].as_str().unwrap();
+    assert_eq!(row["provider"], "deepseek");
+    assert_eq!(row["model"], "deepseek-flash");
+    call(&exec, key("api.deepseek.com")).await;
+    call(&exec, send(id)).await;
+    calls.recv().await.unwrap().send(done(vec![])).await.unwrap();
+    wait_idle(&exec, id).await;
+    drop(exec);
+
+    fs::write(tmp.path().join("config.toml"), "active_provider='openai'\nactive_model='custom-id'").unwrap();
+    let (exec, _) = fixture(tmp.path());
+    let rows = call(&exec, ListSessions).await;
+    assert_eq!(rows[0]["provider"], "openai");
+    assert_eq!(rows[0]["model"], "custom-id");
+    let history = call(&exec, OpenSession { session_id: id.into() }).await;
+    assert_eq!(history[1]["provider"], "deepseek");
+    assert_eq!(history[1]["model"], "deepseek-flash");
+}
+
+#[tokio::test]
 async fn delete_session_removes_only_its_own_files_and_invalidates_index() {
     let tmp = tempfile::tempdir().unwrap();
     let (exec, _) = fixture(tmp.path());

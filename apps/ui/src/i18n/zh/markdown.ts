@@ -1,12 +1,7 @@
 export const markdown = {
-  // Remote images (click-to-load under the strict CSP)
-  remoteImage: '远程图片',
-  remoteImageCaption: (host: string, alt: string) => `远程图片（${host}）${alt ? ` · ${alt}` : ''}`,
-  remoteBlockedByCsp: (host: string) => `远程图片已被严格 CSP 策略拦截（${host}）`,
   remoteAutoLoadBlocked: (host: string, alt: string) =>
     `已拦截远程图片自动加载 · ${host}${alt ? `（${alt}）` : ''}`,
-  retryRemote: '重试加载远程图片',
-  loadRemote: '点击加载远程图片',
+  openRemote: '在浏览器中打开',
 
   // Local workspace assets (sv-asset://)
   outOfScope: '越界已拦截',

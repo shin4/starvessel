@@ -387,6 +387,7 @@ sparse_record! {
         pub reparented_from: Option<String>,
         pub title: Option<String>,
         pub workspace: Option<String>,
+        pub provider: Option<String>,
         pub model: Option<String>,
         pub turn_index: Option<u32>,
         pub text: Option<String>,
@@ -423,6 +424,7 @@ sparse_record! {
         pub jsonl_path: String,
     }
     optional {
+        pub provider: Option<String>,
         pub active: Option<bool>,
         pub needs_attention: Option<bool>,
         pub branch_count: Option<u32>,

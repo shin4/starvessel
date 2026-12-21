@@ -305,6 +305,7 @@ impl SessionStore {
                 jsonl_path: sessions.join(key).to_string_lossy().into_owned(),
                 title: head.title.clone(),
                 workspace: head.workspace.clone(),
+                provider: None,
                 model: head.model.clone(),
                 updated_at: head.ts,
                 trust_mode: Default::default(),

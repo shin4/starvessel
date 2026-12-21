@@ -961,7 +961,7 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
         r.read_exact(&mut body).await.unwrap();
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["stream"], true);
-        assert_eq!(body["model"], "deepseek-reasoner");
+        assert_eq!(body["model"], "deepseek-flash");
         assert!(body.get("tools").is_none());
         let sse = concat!(
             "data: {\"choices\":[{\"delta\":{\"content\":\"星舟\"},\"finish_reason\":\"stop\"}]}\n\n",
@@ -999,6 +999,8 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
     }
     assert_eq!(text, "星舟");
     let history = send(OpenSession { session_id }).await.unwrap().result;
+    assert_eq!(history[1]["provider"], "deepseek");
+    assert_eq!(history[1]["model"], "deepseek-flash");
     assert_eq!(history[2]["text"], text);
     assert!(!history.to_string().contains(KEY));
 }

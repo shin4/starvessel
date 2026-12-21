@@ -18,7 +18,7 @@ describe('MarkdownBlocks WebView security baseline (#7)', () => {
     expect(container.textContent).toContain('<script>window.__pwn=1</script>');
   });
 
-  it('renders remote images as click-to-load placeholders without auto-fetching <img>', () => {
+  it('opens remote images only in the external browser after a click', () => {
     const client = createFixtureClient();
     const { container } = render(
       <MarkdownBlocks
@@ -32,11 +32,10 @@ describe('MarkdownBlocks WebView security baseline (#7)', () => {
     const placeholder = screen.getByTestId('remote-image-placeholder');
     expect(placeholder).toHaveTextContent('cdn.example.invalid');
 
-    const loadBtn = screen.getByRole('button', { name: '点击加载远程图片' });
-    fireEvent.click(loadBtn);
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img?.getAttribute('src')).toBe('https://cdn.example.invalid/tracker.png');
+    const open = vi.spyOn(client.host, 'openExternal').mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: '在浏览器中打开' }));
+    expect(open).toHaveBeenCalledWith('https://cdn.example.invalid/tracker.png');
+    expect(container.querySelector('img')).toBeNull();
   });
 
   it('routes local images through sv-asset:// and flags out-of-scope paths', () => {

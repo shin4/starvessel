@@ -112,6 +112,10 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
         let notes = notes.unwrap_or_default();
         let mut user = new_entry(Kind::User, Some(leaf(&tree)?));
+        if let Some((profile, _, model)) = &credentials {
+            user.provider = Some(profile.name.clone());
+            user.model = Some(model.clone());
+        }
         user.text = Some(text.clone());
         user.items = items;
         let turn = user.id.clone();

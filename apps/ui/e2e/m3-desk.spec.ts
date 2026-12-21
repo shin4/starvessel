@@ -1,6 +1,35 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
+  test('asks before sending history to a different or unknown provider and preserves cancelled drafts', async ({ page }) => {
+    await page.goto('/');
+    const rail = page.getByRole('navigation');
+    const draft = page.getByTestId('composer-textarea');
+    const dialog = page.getByRole('dialog', { name: '确认接收会话历史的服务商' });
+    await rail.getByText('排查 WebView2 中文输入法候选窗').click();
+    await expect(page.getByText('deepseek / deepseek-flash', { exact: true }).first()).toBeVisible();
+    await draft.fill('继续检查');
+    await draft.press('Enter');
+    await expect(dialog).toContainText('anthropic');
+    await expect(dialog).toContainText('deepseek-flash');
+    await dialog.getByText('取消').click();
+    await expect(draft).toHaveValue('继续检查');
+    await page.getByTestId('composer-submit').click();
+    await dialog.getByText('确认发送').click();
+    await expect(page.getByText('已收到你的输入：「继续检查」')).toBeVisible();
+    await expect(page.getByTestId('composer-submit')).toHaveText('发送');
+    await draft.fill('再检查一次');
+    await page.getByTestId('composer-submit').click();
+    await expect(page.getByText('已收到你的输入：「再检查一次」')).toBeVisible();
+    await expect(page.getByTestId('composer-submit')).toHaveText('发送');
+    await rail.getByText('梳理 Rust Sans-I/O 边界清单').click();
+    await draft.fill('旧会话');
+    await draft.press('Enter');
+    await expect(dialog).toContainText('未记录上次的服务商');
+    await page.keyboard.press('Escape');
+    await expect(draft).toHaveValue('旧会话');
+  });
+
   test('supports multi-note editing, routine process folding, honest undo, on-demand forks, and plain-language rule creation', async ({
     page,
   }) => {
@@ -139,7 +168,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await page.getByTestId('open-settings-btn').click();
     const dialog = page.getByTestId('settings-dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('仅存系统钥匙串 · 零明文回读');
+    await expect(dialog).toContainText('密钥保存在系统钥匙串。保存后，界面仅显示脱敏提示。');
 
     await page.getByTestId('provider-btn-local-magpie').click();
     await page.getByTestId('keychain-apikey-input').fill('sk-magpie-secret-9988');

@@ -1,14 +1,9 @@
 import type { Messages } from '../types';
 
 export const markdown: Messages['markdown'] = {
-  // Remote images (click-to-load under the strict CSP)
-  remoteImage: 'Remote image',
-  remoteImageCaption: (host: string, alt: string) => `Remote image (${host})${alt ? ` · ${alt}` : ''}`,
-  remoteBlockedByCsp: (host: string) => `Remote image blocked by the strict CSP (${host})`,
   remoteAutoLoadBlocked: (host: string, alt: string) =>
     `Remote image not loaded automatically · ${host}${alt ? ` (${alt})` : ''}`,
-  retryRemote: 'Retry loading remote image',
-  loadRemote: 'Load remote image',
+  openRemote: 'Open in browser',
 
   // Local workspace assets (sv-asset://)
   outOfScope: 'Out of scope · blocked',

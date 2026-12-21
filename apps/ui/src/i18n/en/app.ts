@@ -10,6 +10,11 @@ export const app: Messages['app'] = {
     conversation: { label: 'Conversation', preview: 'Waiting for the first turn' },
   },
   ready: 'Ready',
+  confirmProvider: 'Confirm who receives this history',
+  providerChange: (previous: string | undefined, provider: string, model: string) =>
+    `${previous ? `The previous provider was ${previous}.` : 'This session did not record its previous provider.'} Continuing sends your message and relevant history, including any code and tool results, to ${provider} (${model}).`,
+  cancelSend: 'Cancel',
+  confirmSend: 'Confirm and send',
   fallbackTitle: 'StarVessel',
   mainAria: 'Main workspace',
   errors: {

@@ -20,6 +20,10 @@ import type {
   UndoReport,
 } from './bindings';
 
+export function modelLabel(session: SessionSummary): string {
+  return session.provider ? `${session.provider} / ${session.model}` : session.model;
+}
+
 export type {
   Command,
   ConfirmDecision,

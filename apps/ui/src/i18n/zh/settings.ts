@@ -12,7 +12,7 @@ export const settings = {
   keysTitle: '模型与密钥',
   keysAria: '模型凭据与域名绑定',
   forbiddenGet: '警告：检测到 keychain.get',
-  keysNote: '仅存系统钥匙串 · 零明文回读。界面只见尾号。',
+  keysNote: '密钥保存在系统钥匙串。保存后，界面仅显示脱敏提示。',
   localMagpie: '局域网 Magpie',
   colProvider: '提供方',
   colProtocol: '协议',
@@ -35,7 +35,7 @@ export const settings = {
   // Section 2: external agents
   peersTitle: '外部协作者',
   peersAria: '外部协同引擎',
-  peersNote: '它们的每次请求都回到对话区统一确认。',
+  peersNote: '这里只显示本机检测结果，桌面端暂不支持发起委派。',
   peersEmpty: '未检测到外部协作者',
   peerReady: '已就绪',
   peerMissing: '未检测',

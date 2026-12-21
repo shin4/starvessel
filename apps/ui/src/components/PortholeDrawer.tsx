@@ -11,6 +11,7 @@ import type {
   SessionSummary,
 } from '../core/client';
 import { computeTurnNumbers } from '../core/stream-reducer';
+import { modelLabel } from '../core/client';
 import { useT } from '../i18n';
 import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
 import { handleTabListKeyDown } from './tablist-keys';
@@ -469,8 +470,8 @@ export function PortholeDrawer({
         className="h-11 shrink-0 px-5 border-t flex items-center justify-between gap-2 text-[11.5px] sv-mono"
         style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
       >
-        <span className="truncate" title={session.model}>
-          {session.model}
+        <span className="truncate" title={modelLabel(session)}>
+          {modelLabel(session)}
         </span>
         <button type="button" className="sv-link shrink-0" data-strong="true" onClick={onRevealJsonl}>
           {t.openJsonl}
