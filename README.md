@@ -218,6 +218,9 @@ pwsh -File scripts/package-windows.ps1
 
 <sub>macOS Release 包实测 21 MB `.app` / 9.8 MB `.dmg`，内置 inside-out Developer ID 签名与 Keychain ACL 冒烟校验。Windows 脚本会生成轻量标准包与内置 Evergreen Standalone WebView2 的离线安装包，也可以在 GitHub Actions 手动运行 **Package Windows** 工作流拿到安装包；两者目前都未签名（首次运行会出现 SmartScreen 提示），尚未经过 Windows 11 真机验收。</sub>
 
+> [!NOTE]
+> **Windows 下载哪个安装包？** 一般下载 `StarVessel-<版本>-win-x64-setup.exe`（约 7 MB）即可：Windows 11 自带 WebView2，缺失时安装程序会联网自动补装。只有电脑**既没有 WebView2、安装时又连不上微软下载服务器**（断网电脑、政企内网、精简或禁用了 WebView2 的系统镜像）时，才需要 `StarVessel-<版本>-win-x64-offline-webview2-setup.exe`（约 290 MB），它内置完整的 WebView2 运行时，安装全程不联网。
+
 **3 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
 
 <details>

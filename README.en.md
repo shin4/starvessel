@@ -221,6 +221,9 @@ pwsh -File scripts/package-windows.ps1
 
 <sub>The macOS release build measures 21 MB for the `.app` and 9.8 MB for the `.dmg`, with inside-out Developer ID signing and a Keychain ACL smoke check built in. On Windows the script builds a lightweight standard installer and an offline installer that bundles the Evergreen Standalone WebView2; you can also run the **Package Windows** workflow by hand in GitHub Actions to get them. Both are unsigned for now (SmartScreen warns on first run) and have not yet been verified on real Windows 11 hardware.</sub>
 
+> [!NOTE]
+> **Which Windows installer should I download?** Usually `StarVessel-<version>-win-x64-setup.exe` (about 7 MB): Windows 11 ships with WebView2, and if it is missing the installer fetches it over the network. You only need `StarVessel-<version>-win-x64-offline-webview2-setup.exe` (about 290 MB) when the machine **has no WebView2 and cannot reach Microsoft's download servers during installation** (an offline machine, a corporate intranet, or a trimmed Windows image with WebView2 removed or disabled). It bundles the full WebView2 runtime and installs without any network access.
+
 **3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 
 <details>

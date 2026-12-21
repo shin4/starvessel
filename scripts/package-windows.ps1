@@ -6,8 +6,8 @@
   Builds the UI bundle, release `sv.exe` daemon, stages the Tauri sidecar
   (`target/tauri-sidecar/sv-<triple>.exe` -> installed as sibling `sv.exe` next to
   `starvessel-desktop.exe`), and produces Windows NSIS installers for:
-    - standard (~15-25 MB target): embeds ~1.8 MB WebView2 Evergreen Bootstrapper
-    - offline  (~140-170 MB target): embeds ~127 MB Evergreen Standalone WebView2
+    - standard (~7 MB measured): embeds ~1.8 MB WebView2 Evergreen Bootstrapper
+    - offline  (~290 MB measured): embeds ~280 MB Evergreen Standalone WebView2
       Offline Installer for China / air-gapped enterprise environments.
 
 .PARAMETER Track
@@ -120,8 +120,8 @@ foreach ($CurrentTrack in $TracksToBuild) {
     Copy-Item -Force -Path $BuiltExe.FullName -Destination $DestPath
 
     $SizeMB = [Math]::Round((Get-Item $DestPath).Length / 1MB, 2)
-    $TargetRange = if ($CurrentTrack -eq "offline") { "~140-170 MB" } else { "~15-25 MB" }
-    Write-Host "  [OK] $DestName ($SizeMB MB; target $TargetRange)"
+    $TargetRange = if ($CurrentTrack -eq "offline") { "~290 MB" } else { "~7 MB" }
+    Write-Host "  [OK] $DestName ($SizeMB MB; last measured $TargetRange)"
     $Produced += $DestPath
 }
 

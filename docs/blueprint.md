@@ -229,7 +229,7 @@ export interface CoreClient {
 ```
 
 5. **Tauri v2 6 条 Day-1 护栏 + M0 一次性壳层决策门禁**：
-   1. **Windows 安装包双轨分发**：常规 Win11 安装包目标 **~15–25 MB**（复用系统预装 WebView2 + ~1.8 MB Bootstrapper）；**另行提供 ~140–170 MB 中国区/政企全离线安装包**（内置 ~127 MB WebView2 Evergreen Standalone），在断网 Windows 虚拟机实测。
+   1. **Windows 安装包双轨分发**：常规 Win11 安装包实测 **~7 MB**（复用系统预装 WebView2 + ~1.8 MB Bootstrapper）；**另行提供实测 ~290 MB 的中国区/政企全离线安装包**（内置 ~280 MB WebView2 Evergreen Standalone），在断网 Windows 虚拟机实测。
    2. **`sv-asset://` 双端源一致与严限域（`#7`）**：启用 `useHttpsScheme: true`，后端经 canonical 校验**仅允许读取当前已授权 `workspace` 与当前会话 `.blobs/`**，零 Base64 直出预览。
    3. **无边框窗口与中文 IME 零瑕疵**：主输入框严格用原生 `<textarea>`（禁用 `contenteditable`）；Windows 禁 `transparent: true`（标准 DWM 框防搜狗/微软拼音候选窗漂移）；组字期严禁 `window.set_focus()`；macOS `Enter` 叠加 `isComposing` + 50ms 防抖。
    4. **双引擎字体与 60–120fps 流式**：默认纯色纸墨不透明表面（Vibrancy/Mica 可选）、`400/600` 字重、禁裸 `monospace`、增量 Markdown 块渲染 + 虚拟滚动。
@@ -528,7 +528,7 @@ sequenceDiagram
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |
-| **v2.0 · 开发者明窗书桌** | • **认证平台**：macOS 14+ `arm64` & Windows 11 `x64`（Win `arm64` 实验性）<br>• **5-Crate Rust Core（目标 ~8,000–9,000 LOC）**：纯同步 `sv-core`（锁定 ~2,200 LOC + CI 依赖门禁；5 阶段 FSM、4 桶上下文、Sticky Prefix、`Steer`/`FollowUp`、`Length` 熔断、JSONL v1 唯一纯解析器、`PathFacts` + `#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）、`sv-llm`（4 协议 + `ThoughtBlock` + Claude 缓存 + 双超时 + `providers.toml` 含 Magpie 兼容）、`sv-runtime`（6 核工具 + 纯路线 A `3B` 监管 + Win/Unix 高危清单 + 诚实 Undo/前后扫描 + `similar` Diff + JSONL/中文检索 + **2 驱动 `acp-client` & `codex-client`**）、`sv-daemon`（`EffectExecutor` 端口化 + 父子 `--stdio` 特权隔离 + 原生 Tokio UDS/Named Pipe SDDL + `hello`/重连补齐/30s 空闲退出 + `keyring`）<br>• **Tauri v2 薄壳（~700 LOC，6 条护栏含 WebView CSP）+ React/Vite UI（~5.5k–6.5k LOC）**<br>• **体验**：晨纸/星夜、墨签+清爽改动卡、三档信任（首启 `Ask` + 诚实 `exec` 说明）+ IME 确认卡（含改参）、`Enter`/`⌘Enter`、多条「让 AI 记住」、`⌘.` 明窗透视（开发者任务、4 拍 + 4 桶 + 分叉 + 打开 `.jsonl`）、规则开关（`💬` vs `⚙️`）与一键「存为规则」、Direction-B 切换与折叠子轨、`⌘K` | **目标 ~8–9k LOC Rust + ~6k LOC TS**<br>常规包 **~15–25 MB**；离线 Win 包 **~140–170 MB**<br>**现实周期 12–14 周** |
+| **v2.0 · 开发者明窗书桌** | • **认证平台**：macOS 14+ `arm64` & Windows 11 `x64`（Win `arm64` 实验性）<br>• **5-Crate Rust Core（目标 ~8,000–9,000 LOC）**：纯同步 `sv-core`（锁定 ~2,200 LOC + CI 依赖门禁；5 阶段 FSM、4 桶上下文、Sticky Prefix、`Steer`/`FollowUp`、`Length` 熔断、JSONL v1 唯一纯解析器、`PathFacts` + `#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）、`sv-llm`（4 协议 + `ThoughtBlock` + Claude 缓存 + 双超时 + `providers.toml` 含 Magpie 兼容）、`sv-runtime`（6 核工具 + 纯路线 A `3B` 监管 + Win/Unix 高危清单 + 诚实 Undo/前后扫描 + `similar` Diff + JSONL/中文检索 + **2 驱动 `acp-client` & `codex-client`**）、`sv-daemon`（`EffectExecutor` 端口化 + 父子 `--stdio` 特权隔离 + 原生 Tokio UDS/Named Pipe SDDL + `hello`/重连补齐/30s 空闲退出 + `keyring`）<br>• **Tauri v2 薄壳（~700 LOC，6 条护栏含 WebView CSP）+ React/Vite UI（~5.5k–6.5k LOC）**<br>• **体验**：晨纸/星夜、墨签+清爽改动卡、三档信任（首启 `Ask` + 诚实 `exec` 说明）+ IME 确认卡（含改参）、`Enter`/`⌘Enter`、多条「让 AI 记住」、`⌘.` 明窗透视（开发者任务、4 拍 + 4 桶 + 分叉 + 打开 `.jsonl`）、规则开关（`💬` vs `⚙️`）与一键「存为规则」、Direction-B 切换与折叠子轨、`⌘K` | **目标 ~8–9k LOC Rust + ~6k LOC TS**<br>Win 常规包实测 **~7 MB**；离线 Win 包实测 **~290 MB**<br>**现实周期 12–14 周** |
 | **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ `claude-client` / `pi-client` / 轻量入站 `sv acp` + Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 按 Peer Worktree + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
 | **v2.2 · 可选高阶生态延展** | • **Tier-3 WASM 插件**（`wasmtime` + WASI 0.3 / `.wit`，Feature `sv-plugin-wasm`，*按需启用*）<br>• 受控自定义 Artifact 渲染器（安全 HTML/图表/表格预览）、可选 A2A v1 远程协同、若用户需要再以可选插件提供轻量系统沙箱 | 模块化按需挂载 |
 
@@ -563,7 +563,7 @@ sequenceDiagram
 | **M1 · 纯同步心脏与模型层** | 第 3–5 周 | 完成 `sv-types`、`sv-core`（5 阶段 FSM、4 桶上下文、JSONL v1 唯一解析器、`PathFacts` 策略、`#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）与 `sv-llm`（含 `ThoughtBlock` 与双超时）。 | `sv-core` 100% 确定性单测 <1.5s 全绿；`sv run` 跑通主流国产/国际 BYOK 与跨模型切换。 |
 | **M2 · 纯路线 A 运行时与协同** | 第 6–8 周 | 完成 `sv-runtime`（6 核工具、纯路线 A 监管、诚实 `.undo/` + 前后扫描、`acp-client` + `codex-client`）与 `sv-daemon`（端口化 `EffectExecutor` 异步确定性测试、双通道 IPC、`hello`/重连补齐/30s 退出）。 | `tokio::time::pause()` 并发测试全绿；集成测试跑通「改码 → 规则 `cargo check` → 撤回 → `@Codex`/`@ACP` 协同与急停清场」。 |
 | **M3 · 明窗书桌 UI 与成长曲线** | 第 9–11 周 | 落地 `CoreClient`（CI 禁 `@tauri-apps/*`）与高工艺前端：晨纸/星夜、墨签+改动卡、三档信任与诚实文案、IME 安全确认卡（含改参）、`Enter`/`⌘Enter`、「让 AI 记住」、`⌘.` 明窗透视、一键「存为规则」、Direction-B 折叠子轨、`⌘K`、WebView CSP。 | 团队开发者内部狗粮（Dogfooding）全面开跑；新人 30 秒上手、10 秒看懂 4 拍循环与 4 桶上下文。 |
-| **M4 · 双端打磨、打包与 v2.0 发布** | 第 12–14 周 | Playwright (Chromium+WebKit) UI 回归 + macOS/Win11 真机字体/DPI/IME 精修、120fps 压测、macOS 公证与 Windows 双轨打包（~15–25 MB 常规包 + ~140–170 MB 离线包）、全量安全复测。 | **StarVessel v2.0 正式发布（macOS 14+ `arm64` & Win11 `x64`）**，随即转入 v2.1（MCP + 办公能力包 + 5 槽可视化看板 + `gix` 多文件 Diff）。 |
+| **M4 · 双端打磨、打包与 v2.0 发布** | 第 12–14 周 | Playwright (Chromium+WebKit) UI 回归 + macOS/Win11 真机字体/DPI/IME 精修、120fps 压测、macOS 公证与 Windows 双轨打包（实测 ~7 MB 常规包 + ~290 MB 离线包）、全量安全复测。 | **StarVessel v2.0 正式发布（macOS 14+ `arm64` & Win11 `x64`）**，随即转入 v2.1（MCP + 办公能力包 + 5 槽可视化看板 + `gix` 多文件 Diff）。 |
 
 > [!TIP]
 > **若需硬守 10 周发布窗口的预设裁切序**（绝不牺牲安全门禁 `M0-5`、纯同步内核质量与中文 IME 工艺）：① `google_genai` 驱动顺延 v2.0.1 → ② Win `arm64` 保持实验性 → ③ 规则列表管理 UI 先走明文目录编辑 + 纠偏一键生成 → ④ 第 2 个外部 Peer 驱动顺延 v2.0.1（v2.0.0 先保最稳的 1 个主力驱动）。

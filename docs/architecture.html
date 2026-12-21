@@ -494,7 +494,7 @@
           highlights: [
             { title: '父宿主 --stdio 独占特权通道', desc: '直接拉起 sv daemon --stdio 建立私有匿名管道，独占确认、改信任、写规则、钥匙串与委派权限；外部脚本拿不到句柄。' },
             { title: 'Day-1 WebView 安全基线（Guardrail #6）', desc: '严格 CSP 阻断远程图与外链；sv-asset:// 仅限当前授权工作区与会话 .blobs/（canonical 校验）；openExternal 仅放行 http/https，本地文件一律 revealPath。' },
-            { title: 'M0 一次性门禁 + 双轨 Windows 打包', desc: 'M0-1 真机验 macOS 签名/Keychain 身份与 WKWebView（Playwright WebKit 不替代真机）；Win11 常规包目标 ~15–25 MB，另提供 ~140–170 MB 全离线 WebView2 包；未过门禁即切 ~700 LOC Electron，M1–M3 不双维护。' }
+            { title: 'M0 一次性门禁 + 双轨 Windows 打包', desc: 'M0-1 真机验 macOS 签名/Keychain 身份与 WKWebView（Playwright WebKit 不替代真机）；Win11 常规包实测 ~7 MB，另提供实测 ~290 MB 全离线 WebView2 包；未过门禁即切 ~700 LOC Electron，M1–M3 不双维护。' }
           ],
           snippetTitle: '4 文件极薄壳层（Tauri v2 ↔ Electron 逃生舱）',
           snippet:
@@ -1592,7 +1592,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">基础包体（目标值）</div>
                 <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">~15–25 MB</div>
-                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Win 离线版另包 ~140–170 MB</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Win 常规包实测 ~7 MB · 离线版 ~290 MB</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">v2.0 定位与节奏</div>

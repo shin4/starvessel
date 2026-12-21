@@ -221,6 +221,9 @@ pwsh -File scripts/package-windows.ps1
 
 <sub>macOS のリリースビルドは実測で `.app` が 21 MB、`.dmg` が 9.8 MB。inside-out の Developer ID 署名と Keychain ACL のスモークチェックを内蔵しています。Windows ではスクリプトが軽量な標準インストーラーと、Evergreen Standalone WebView2 を同梱したオフラインインストーラーを生成します。GitHub Actions で **Package Windows** ワークフローを手動実行して入手することもできます。どちらも現時点では未署名（初回起動時に SmartScreen の警告が出ます）で、Windows 11 実機での検証はまだです。</sub>
 
+> [!NOTE]
+> **Windows ではどのインストーラーを選べばよいですか？** 通常は `StarVessel-<バージョン>-win-x64-setup.exe`（約 7 MB）で十分です。Windows 11 には WebView2 が標準搭載されており、見つからない場合はインストーラーがネットワーク経由で自動的に追加します。`StarVessel-<バージョン>-win-x64-offline-webview2-setup.exe`（約 290 MB）が必要なのは、そのマシンに **WebView2 がなく、インストール時に Microsoft のダウンロードサーバーにも接続できない** 場合だけです（オフラインのマシン、企業の閉域ネットワーク、WebView2 を削除・無効化した Windows イメージなど）。完全な WebView2 ランタイムを同梱しており、ネットワークに一切接続せずにインストールできます。
+
 **3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
 <details>

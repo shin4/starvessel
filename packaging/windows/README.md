@@ -2,10 +2,10 @@
 
 StarVessel v2 在 **Windows 11 (`x64`)** 上采用双轨 NSIS 安装包策略（`arm64` 列为实验性，v2.1 正式认证），确保普通开发者获得轻盈体积、同时中国区与离线政企环境零网络即装即用：
 
-| 发行轨 | Overlay 配置 | WebView2 模式 | 目标体积 | 适用场景 |
+| 发行轨 | Overlay 配置 | WebView2 模式 | 体积 | 适用场景 |
 | :--- | :--- | :--- | :--- | :--- |
-| **标准版 (`standard`)** | `packaging/windows/tauri.standard.conf.json` | `embedBootstrapper` (`silent: true`) | **~15–25 MB** | 常规 Windows 11 环境（复用系统预装 WebView2，仅内嵌 ~1.8 MB 引导程序） |
-| **中国区 / 离线一体包 (`offline`)** | `packaging/windows/tauri.offline.conf.json` | `offlineInstaller` (`silent: true`) | **~140–170 MB** | 断网虚拟机、政企内网、无外网或 WebView2 下载受限环境（内嵌 ~127 MB Evergreen Standalone WebView2 安装器） |
+| **标准版 (`standard`)** | `packaging/windows/tauri.standard.conf.json` | `embedBootstrapper` (`silent: true`) | **~7 MB**（实测） | 常规 Windows 11 环境（复用系统预装 WebView2，仅内嵌 ~1.8 MB 引导程序） |
+| **中国区 / 离线一体包 (`offline`)** | `packaging/windows/tauri.offline.conf.json` | `offlineInstaller` (`silent: true`) | **~290 MB**（实测） | 断网虚拟机、政企内网、无外网或 WebView2 下载受限环境（内嵌 ~280 MB Evergreen Standalone WebView2 安装器） |
 
 ## 1. 兄弟守护进程 `sv.exe` 打包约定
 
@@ -27,10 +27,10 @@ StarVessel v2 在 **Windows 11 (`x64`)** 上采用双轨 NSIS 安装包策略（
 # 同时构建标准版与离线版（输出至 dist\windows\ + SHA256SUMS.txt）
 pwsh -File scripts/package-windows.ps1 -Track both -Arch x64
 
-# 仅构建标准版（~15-25 MB）
+# 仅构建标准版（实测 ~7 MB）
 pwsh -File scripts/package-windows.ps1 -Track standard -Arch x64
 
-# 仅构建中国区/政企离线一体包（~140-170 MB）
+# 仅构建中国区/政企离线一体包（实测 ~290 MB）
 pwsh -File scripts/package-windows.ps1 -Track offline -Arch x64
 ```
 
@@ -42,3 +42,17 @@ pwsh -File scripts/package-windows.ps1 -Track offline -Arch x64
 2. **启动与安全边界**：启动后核对安装目录内同时存在 `starvessel-desktop.exe` 与 `sv.exe`；核对 `https://sv-asset.localhost` 严格限域至已授权工作区与 `.blobs/`，远程图片默认显示「点击加载远程图片」。
 3. **中文 IME 与窗口工艺**：在**微软拼音**与**搜狗输入法**下测试主输入框 `<textarea>` 组字无候选窗漂移、无吞字，组字期间确认卡正确降级为 40px 暖琥珀轻条；窗口采用标准 DWM 边框（`transparent: false`）。
 4. **原生安全与进程门禁**：在 Windows 真机或 GitHub Actions `windows-latest` 运行 `cargo test --workspace m0_5` 与 `cargo test -p sv-runtime --test process`，验证 Named Pipe SDDL `ERROR_ACCESS_DENIED` 与 Job Object (`KILL_ON_JOB_CLOSE`) 零残留。
+
+## 4. Release 下载说明（发布时粘贴进 GitHub Release 正文）
+
+```markdown
+### Windows 11 x64 选哪个安装包？ · Which Windows installer?
+
+- **`StarVessel-<ver>-win-x64-setup.exe`（约 7 MB，推荐）**：适合绝大多数电脑。Windows 11 自带 WebView2，缺失时安装程序会联网自动补装。
+  Recommended for almost everyone. Windows 11 ships with WebView2; if it is missing, the installer fetches it over the network.
+- **`StarVessel-<ver>-win-x64-offline-webview2-setup.exe`（约 290 MB）**：仅当电脑既没有 WebView2、安装时又连不上微软下载服务器时使用，例如断网电脑、政企内网、精简或禁用了 WebView2 的系统镜像。内置完整 WebView2 运行时，安装全程不联网。
+  Only for machines that have no WebView2 and cannot reach Microsoft's download servers during installation (offline machines, corporate intranets, trimmed images with WebView2 removed or disabled). Bundles the full WebView2 runtime and installs without any network access.
+
+两个安装包目前都未签名，首次运行时 SmartScreen 会提示「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。校验值见 `SHA256SUMS.txt`。
+Both installers are unsigned for now: SmartScreen shows "Windows protected your PC" on first run; choose "More info → Run anyway". Checksums are in `SHA256SUMS.txt`.
+```
