@@ -73,6 +73,8 @@ pub struct ProviderProfile {
     pub name: String,
     pub wire: ProviderWire,
     pub base_url: String,
+    #[serde(default)]
+    pub allow_insecure_lan_http: bool,
     pub connect_timeout_secs: u64,
     pub thinking_idle_timeout_secs: u64,
     #[serde(default)]
@@ -85,6 +87,29 @@ pub struct ProviderProfile {
     pub extra_headers: Headers,
     #[serde(flatten)]
     pub compat: OpenAiChatCompat,
+}
+
+impl ProviderProfile {
+    /// Check only the active profile. Never infer a private network from a DNS suffix.
+    pub fn validate_transport(&self) -> Result<(), LlmError> {
+        let url = validate_host_binding(&self.base_url, None)?;
+        if url.scheme() == "https" || url.host_str() == Some("localhost") {
+            return Ok(());
+        }
+        if let Some(ip) = url
+            .host_str()
+            .and_then(|s| s.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
+        {
+            let private = match ip {
+                std::net::IpAddr::V4(v4) => v4.is_private(),
+                std::net::IpAddr::V6(v6) => v6.is_unique_local(),
+            };
+            if ip.is_loopback() || (private && self.allow_insecure_lan_http) {
+                return Ok(());
+            }
+        }
+        Err(LlmError::InsecureHttp)
+    }
 }
 
 pub struct ProvidersConfig {

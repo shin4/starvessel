@@ -90,6 +90,8 @@ pub enum LlmError {
     Config,
     #[error("模型服务地址与已授权主机不符")]
     HostMismatch,
+    #[error("请使用 HTTPS。局域网私有 IP 使用明文 HTTP 需在 providers.toml 中显式启用 allow_insecure_lan_http")]
+    InsecureHttp,
     #[error("连接或等待首字节超时")]
     ConnectTimeout,
     #[error("响应流空闲超时")]

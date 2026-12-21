@@ -39,6 +39,56 @@ extra_headers = { "X-Client" = "starvessel-v2" }
 }
 
 #[test]
+fn http_is_local_by_default_and_lan_permission_is_per_provider() {
+    let config =
+        ProvidersConfig::parse("[providers.ollama]\nallow_insecure_lan_http=true").unwrap();
+    let mut p = config.providers["deepseek"].clone();
+    assert!(!p.allow_insecure_lan_http);
+    assert!(config.providers["ollama"].allow_insecure_lan_http);
+    for base in [
+        "https://api.example",
+        "http://LOCALHOST",
+        "http://127.0.0.1:3425",
+        "http://[::1]",
+    ] {
+        p.base_url = base.into();
+        p.validate_transport().unwrap();
+    }
+    for base in [
+        "http://api.example",
+        "http://localhost.example",
+        "http://192.0.2.10:3425",
+    ] {
+        p.base_url = base.into();
+        p.allow_insecure_lan_http = true;
+        assert!(matches!(
+            p.validate_transport(),
+            Err(LlmError::InsecureHttp)
+        ));
+    }
+    // RFC 4193 reserved prefix, not a host on a real LAN.
+    p.base_url = "http://[fc00::]:3425".into();
+    p.allow_insecure_lan_http = false;
+    assert!(matches!(
+        p.validate_transport(),
+        Err(LlmError::InsecureHttp)
+    ));
+    p.allow_insecure_lan_http = true;
+    p.validate_transport().unwrap();
+}
+
+#[tokio::test]
+async fn stream_refuses_plaintext_before_network_io() {
+    let mut p = profile("deepseek");
+    p.base_url = "http://api.example/v1".into();
+    let client = LlmClient::new().unwrap();
+    let result = client
+        .stream(&p, &request(), Some("test-key"), Some("api.example"))
+        .await;
+    assert!(matches!(result, Err(LlmError::InsecureHttp)));
+}
+
+#[test]
 fn presets_support_flat_and_nested_compat_and_overrides() {
     let cfg = ProvidersConfig::parse(
         r#"

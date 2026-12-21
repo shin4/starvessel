@@ -90,6 +90,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         let mut config = if file.try_exists()? { ProvidersConfig::load(file)? } else { ProvidersConfig::default() };
         let name = &s.config.active_provider;
         let profile = config.providers.remove(name).ok_or(Invalid)?;
+        profile.validate_transport()?;
         let secret = s.keys.resolve_for_request(name, &profile.base_url)?;
         Ok((profile, secret, s.config.active_model.clone()))
     }

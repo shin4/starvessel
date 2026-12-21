@@ -68,6 +68,7 @@ impl LlmClient {
         api_key: Option<&str>,
         allowed_host: Option<&str>,
     ) -> Result<EventStream<'static>, LlmError> {
+        p.validate_transport()?;
         let post = self.prepare(p, r, api_key, allowed_host)?;
         let deadline = Instant::now() + Duration::from_secs(p.connect_timeout_secs);
         let response = timeout_at(deadline, self.0.execute(post))
