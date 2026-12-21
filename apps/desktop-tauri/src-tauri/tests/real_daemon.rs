@@ -185,7 +185,8 @@ async fn real_sv_daemon_stdio_e2e() {
 
     // DaemonLock clears its PID on normal exit, but not on a forced kill.
     let lock = home.path().join("run/daemon.lock");
-    assert!(!fs::read(&lock).unwrap().is_empty());
+    // Windows blocks reads while the daemon holds its exclusive file lock.
+    assert!(fs::metadata(&lock).unwrap().len() > 0);
     timeout(Duration::from_secs(5), bridge.shutdown())
         .await
         .unwrap();
