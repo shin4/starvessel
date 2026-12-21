@@ -276,7 +276,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, zero-bust `context`, `tree`, 5-slot `rules` | 2,195 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,512 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,056 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 19/19 `m0_5` security tests |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,266 LOC | Zero `interprocess` dependency, 20/20 `m0_5` security tests |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
 | [`apps/ui`](apps/ui) | The minimal "Luminous Studio Desk" front end and the two-state Lens | 14,142 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 40/40 + Playwright 24/24 |
 
@@ -299,8 +299,6 @@ The documents below are written in Chinese.
 | :-- | :-- |
 | **[Product and engineering blueprint](docs/blueprint.md)** | Full architecture decisions, 5-crate boundaries, state machine, JSONL v1 spec, and the phased roadmap |
 | **[Interactive architecture map](docs/architecture.html)** | Open it in a browser and trace steering, undo, collaboration, and shell switching scenario by scenario |
-| **[External architecture review record](docs/decisions/2026-12-18-architecture-review.md)** | The evidence behind key technical trade-offs and security gates |
-| **[Multi-protocol gateway research](docs/research/magpie-protocol-analysis.md)** | Protocol governance and anti-400 lessons absorbed from `yetone/magpie` |
 | **[Repository architecture red lines](AGENTS.md)** | Hard invariants, dependency direction, and verification discipline |
 
 ## Status

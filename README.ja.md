@@ -276,7 +276,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、キャッシュ破壊ゼロの `context`、`tree`、5 スロットの `rules` | 2,195 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,512 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 19/19 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,266 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト 20/20 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 872 LOC | 4 ファイルで差し替え可能なシェル層 |
 | [`apps/ui`](apps/ui) | ミニマルな「Luminous Studio Desk」フロントエンドと 2 状態の Lens | 14,142 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 40/40 + Playwright 24/24 |
 
@@ -299,8 +299,6 @@ base_url = "http://127.0.0.1:3425/v1"
 | :-- | :-- |
 | **[プロダクトとエンジニアリングのブループリント](docs/blueprint.md)** | アーキテクチャ上の決定事項の全体、5 クレートの境界、ステートマシン、JSONL v1 仕様、段階的なロードマップ |
 | **[インタラクティブ構成図](docs/architecture.html)** | ブラウザーで直接開き、割り込み・取り消し・協調・シェル切り替えをシナリオごとに順を追って確認できます |
-| **[外部アーキテクチャレビューの記録](docs/decisions/2026-12-18-architecture-review.md)** | 主要な技術的トレードオフとセキュリティゲートの背後にある実証的な根拠 |
-| **[マルチプロトコルゲートウェイの調査](docs/research/magpie-protocol-analysis.md)** | `yetone/magpie` から取り入れたプロトコル管理と 400 防止の知見 |
 | **[リポジトリのアーキテクチャ上のレッドライン](AGENTS.md)** | ハード不変条件、依存の方向、検証の規律 |
 
 ## 現在の進捗

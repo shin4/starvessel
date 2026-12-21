@@ -570,9 +570,7 @@ sequenceDiagram
 
 ---
 
-### 附：配套架构图与关键决策记录
+### 附：配套架构图与协作规范
 
 - 同步交互式架构探索图：[architecture.html](./architecture.html)
-- 外部架构评审评估与 4 项技术实证：[decisions/2026-12-18-architecture-review.md](./decisions/2026-12-18-architecture-review.md)
-- `yetone/magpie` 源码与协议对接深度分析：[research/magpie-protocol-analysis.md](./research/magpie-protocol-analysis.md)
 - 仓库架构红线与协作规范：[AGENTS.md](../AGENTS.md)

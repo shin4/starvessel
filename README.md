@@ -273,7 +273,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、零击穿 `context`、`tree`、5 槽 `rules` | 2,195 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，60 单测 0.00s |
 | [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,512 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索、`codex`/`acp` | 3,056 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，19/19 `m0_5` 安全测试 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,266 LOC | 零 `interprocess` 依赖，20/20 `m0_5` 安全测试 |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、`sv-asset://`、严格 CSP | 872 LOC | 4 文件可互换壳层 |
 | [`apps/ui`](apps/ui) | 「明窗书桌」极简前端与双态全景明窗 | 14,142 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 40/40 + Playwright 24/24 |
 
@@ -294,8 +294,6 @@ base_url = "http://127.0.0.1:3425/v1"
 | :-- | :-- |
 | **[产品与工程总蓝图](docs/blueprint.md)** | 完整架构决议、5-Crate 边界、状态机、JSONL v1 规范与分期路线 |
 | **[交互式架构图](docs/architecture.html)** | 浏览器直接打开，按场景逐步追踪插话、撤回、协同与壳层切换 |
-| **[外部架构评审记录](docs/decisions/2026-12-18-architecture-review.md)** | 关键技术取舍与安全门禁背后的实证依据 |
-| **[多协议网关调研](docs/research/magpie-protocol-analysis.md)** | 吸收自 `yetone/magpie` 的协议治理与防 400 经验 |
 | **[仓库架构红线](AGENTS.md)** | 硬不变量、依赖方向与工程验证纪律 |
 
 ## 当前进度
