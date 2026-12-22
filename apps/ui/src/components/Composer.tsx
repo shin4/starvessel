@@ -6,6 +6,7 @@ import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
 import { useT } from '../i18n';
 
 export interface ComposerProps {
+  modelPicker?: React.ReactNode;
   draft: string;
   onDraftChange: (value: string) => void;
   isRunning: boolean;
@@ -42,6 +43,7 @@ export interface ComposerProps {
  * - `排队` (FollowUp) appears only while a run is active so the idle state stays quiet.
  */
 export function Composer({
+  modelPicker,
   draft,
   onDraftChange,
   isRunning,
@@ -132,7 +134,7 @@ export function Composer({
 
   return (
     <div className="shrink-0 px-7 pb-[18px]">
-      <div className="sv-zone max-w-[800px] mx-auto" data-composing={isComposing ? 'true' : 'false'}>
+      <div className="sv-zone relative max-w-[800px] mx-auto" data-composing={isComposing ? 'true' : 'false'}>
         {/* Actionable error strip (HostMismatch, missing API key, daemon offline, …) */}
         {deskError && (
           <div data-testid="desk-error-banner" role="alert" className="sv-zone-strip">
@@ -406,7 +408,8 @@ export function Composer({
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0 max-w-full ml-auto">
+              {modelPicker}
               {isRunning && (
                 <>
                   <button type="button" className="sv-btn sv-btn-ghost" onClick={onCancelRun} title={t.stopTitle}>

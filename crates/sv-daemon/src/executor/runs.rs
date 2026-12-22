@@ -4,8 +4,8 @@ use std::mem::take;
 use sv_core::context::{PromptMessage, StickyPrefix, WirePrompt};
 use sv_core::loop_fsm::{Effect::*, *};
 use sv_llm::{
-    FinishReason as WireFinish, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile, ProvidersConfig,
-    SystemSegment, ToolDefinition,
+    FinishReason as WireFinish, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile, SystemSegment,
+    ToolDefinition,
 };
 use sv_runtime::{HandoffSpec, RuleRunSpec, ToolDispatchRequest, ToolExecution};
 use tokio::task::JoinSet;
@@ -41,7 +41,11 @@ fn request(prompt: WirePrompt, model: String, workspace: bool) -> LlmRequest {
     LlmRequest { model, system, messages, tools: if workspace { tools() } else { vec![] }, ..Default::default() }
 }
 
-type Credentials = (ProviderProfile, BoundSecret, String);
+pub(super) struct Credentials {
+    profile: ProviderProfile,
+    model: String,
+    first: Option<BoundSecret>,
+}
 
 pub(super) type Context = (Option<StickyPrefix>, Option<ContextSnapshot>, Option<String>, Option<String>);
 
@@ -85,14 +89,20 @@ impl<B> State<B> {
 }
 
 impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
-    fn credentials(&self, s: &mut State<B>) -> Result<Credentials> {
-        let file = self.home.join("providers.toml");
-        let mut config = if file.try_exists()? { ProvidersConfig::load(file)? } else { ProvidersConfig::default() };
-        let name = &s.config.active_provider;
-        let profile = config.providers.remove(name).ok_or(Invalid)?;
+    pub(super) fn credentials(&self, s: &mut State<B>, target: &ModelTarget) -> Result<Credentials> {
+        let ModelTarget { provider, model } = target;
+        let profile = self.providers()?.providers.remove(provider).ok_or(Invalid)?;
         profile.validate_transport()?;
-        let secret = s.keys.resolve_for_request(name, &profile.base_url)?;
-        Ok((profile, secret, s.config.active_model.clone()))
+        if model.is_empty()
+            || model.len() > 512
+            || model.chars().any(|c| c.is_control() || c.is_whitespace())
+            || (profile.wire == ProviderWire::GoogleGenAi && model.contains(['/', '\\', '?', '#', '%']))
+            || profile.extra_body.get("model").is_some_and(|v| v != model)
+        {
+            return Err(Invalid);
+        }
+        let first = Some(s.keys.resolve_for_request(provider, &profile.base_url)?);
+        Ok(Credentials { profile, model: model.clone(), first })
     }
 
     pub(super) fn start(
@@ -102,17 +112,26 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         text: String,
         items: Option<Vec<String>>,
         peer: Option<PeerInfo>,
+        expected: Option<ModelTarget>,
     ) -> Result<()> {
         s.require_idle(&id)?;
         let tree = self.load(&id)?;
         let root = root(&tree);
-        let credentials = peer.is_none().then(|| self.credentials(s)).transpose()?;
+        let credentials = if peer.is_none() {
+            let target = self.target(s, &id)?;
+            if expected.is_some_and(|seen| seen != target) {
+                return Err(Invalid);
+            }
+            Some(self.credentials(s, &target)?)
+        } else {
+            None
+        };
         let lineage = history(&tree, false)?;
         let notes = lineage.iter().rev().filter(|e| e.entry_type == Kind::Notes).find_map(|e| e.items.clone());
         let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
         let notes = notes.unwrap_or_default();
         let mut user = new_entry(Kind::User, Some(leaf(&tree)?));
-        if let Some((profile, _, model)) = &credentials {
+        if let Some(Credentials { profile, model, .. }) = &credentials {
             user.provider = Some(profile.name.clone());
             user.model = Some(model.clone());
         }
@@ -245,7 +264,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                     StreamModel { prompt, .. } | CompactContext { prompt } => {
                         let compact = state.phase == LoopBeatKind::Compacting;
                         stream = (!compact).then(|| tree::format_entry_id(rand::random()));
-                        let call = self.model(&job, prompt, credentials.take(), stream.as_deref());
+                        let call = self.model(&job, prompt, credentials.as_mut().ok_or(Invalid)?, stream.as_deref());
                         let mut cancel = job.cancel.clone();
                         let result = tokio::select! {
                             biased;
@@ -489,18 +508,30 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         self: &Arc<Self>,
         job: &Turn,
         prompt: WirePrompt,
-        credentials: Option<Credentials>,
+        credentials: &mut Credentials,
         entry: Option<&str>,
     ) -> Result<ModelOutcome> {
-        let (profile, secret, model) = match credentials {
-            Some(c) => c,
+        // Pin the wire and model across tools and compaction, but recheck the bound secret on each call.
+        let profile = credentials.profile.clone();
+        let secret = match credentials.first.take() {
+            Some(key) => key,
             None => {
                 let this = self.clone();
-                tokio::task::spawn_blocking(move || this.credentials(&mut this.state.lock().unwrap()))
-                    .await
-                    .map_err(|_| Invalid)??
+                let (name, url) = (profile.name.clone(), profile.base_url.clone());
+                let wire = profile.wire;
+                tokio::task::spawn_blocking(move || {
+                    let live = this.providers()?.providers.remove(&name).ok_or(Invalid)?;
+                    live.validate_transport()?;
+                    if live.base_url != url || live.wire != wire {
+                        return Err(HostMismatch);
+                    }
+                    this.state.lock().unwrap().keys.resolve_for_request(&name, &url)
+                })
+                .await
+                .map_err(|_| Invalid)??
             }
         };
+        let model = credentials.model.clone();
         let request = request(prompt, model, job.root.is_some() && entry.is_some());
         let (tx, events) = mpsc::channel(64);
         let (_, out) =

@@ -148,6 +148,20 @@ for (const scheme of ['light', 'dark']) {
   );
   await page.close();
 
+  // Session model switcher in the idle composer, with an unsent draft.
+  page = await openDesk(context, 1120, 700);
+  await page.getByTestId('confirm-approve-btn').click();
+  await page.getByTestId('composer-textarea').fill(
+    locale === 'zh' ? '再检查一次刷新令牌的过期逻辑。' : 'Double-check how refresh tokens expire.',
+  );
+  await page.getByTestId('model-trigger').click();
+  const menu = page.getByTestId('model-picker');
+  await menu.getByText('OpenAI', { exact: true }).click();
+  await menu.getByText('gpt-6.3-astra', { exact: true }).hover();
+  await page.getByTestId('desk-toast').waitFor({ state: 'hidden' });
+  await save('models', scheme, await page.screenshot());
+  await page.close();
+
   // 2 · Open the single 380px Porthole drawer: full view, loop crop, context crop, rules, branches
   page = await openDesk(context, 1120, 740);
   await page.getByTestId('toggle-porthole').click();

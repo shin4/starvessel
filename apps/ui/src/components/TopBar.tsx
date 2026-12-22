@@ -1,5 +1,4 @@
 import type { ContextSnapshot, SessionSummary } from '../core/client';
-import { modelLabel } from '../core/client';
 import { useT } from '../i18n';
 import { formatTokensCompact, splitContextWindow } from './context-ruler';
 
@@ -15,7 +14,7 @@ export interface TopBarProps {
 }
 
 /**
- * Single 48px hairline header: session title, workspace binding, model,
+ * Single 48px hairline header: session title, workspace binding,
  * collapsed Porthole pill (micro context bar + ⌘.), and ⌘K.
  */
 export function TopBar({
@@ -67,12 +66,6 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
-        {session.id && !portholeOpen && (
-          <span title={modelLabel(session)} className="sv-mono text-xs truncate max-w-[240px] pr-1" style={{ color: 'var(--sv-ink-subtle)' }}>
-            {modelLabel(session)}
-          </span>
-        )}
-
         <button
           type="button"
           data-testid="toggle-porthole"

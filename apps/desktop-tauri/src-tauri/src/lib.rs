@@ -13,10 +13,11 @@ use tauri::{async_runtime, Emitter, Manager, State};
 async fn sv_rpc(bridge: State<'_, DaemonBridge>, command: Value) -> Result<Value, String> {
     match command["kind"].as_str() {
         Some(
-            "list_sessions" | "create_session" | "open_session" | "fork_session" | "undo_turn"
-            | "search_sessions" | "delete_session" | "send_message" | "steer" | "follow_up"
-            | "set_notes" | "cancel_run" | "resolve_confirm" | "set_trust_mode" | "subscribe"
-            | "unsubscribe" | "list_rules" | "save_rule" | "list_peers" | "delegate_peer",
+            "list_model_options" | "set_session_model" | "list_sessions" | "create_session"
+            | "open_session" | "fork_session" | "undo_turn" | "search_sessions" | "delete_session"
+            | "send_message" | "steer" | "follow_up" | "set_notes" | "cancel_run"
+            | "resolve_confirm" | "set_trust_mode" | "subscribe" | "unsubscribe" | "list_rules"
+            | "save_rule" | "list_peers" | "delegate_peer",
         ) => bridge.rpc(command).await,
         _ => Err("不支持的请求".into()),
     }

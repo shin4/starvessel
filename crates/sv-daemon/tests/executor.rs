@@ -465,3 +465,41 @@ async fn undo_reports_external_exec_and_peer_writes_without_reverting_them() {
         assert!(workspace.join(file).is_file());
     }
 }
+
+#[tokio::test]
+async fn session_model_survives_restart_and_can_be_reset_or_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (exec, _) = fixture(tmp.path());
+    let row = call(&exec, CreateSession { workspace: None }).await;
+    let id = row["id"].as_str().unwrap();
+    let path = std::path::Path::new(row["jsonlPath"].as_str().unwrap()).with_extension("model.json");
+    let target = sv_types::ModelTarget { provider: "openai".into(), model: "gpt-6.3-astra".into() };
+    let change = SetSessionModel { session_id: id.into(), target: Some(target.clone()) };
+    assert!(matches!(exec.dispatch(PrivilegedStdio, change.clone()).await, Err(DaemonError::Keychain)));
+    assert!(!path.exists());
+    let set_key =
+        KeychainSet { provider: "openai".into(), api_key: TEST_KEY.into(), allowed_host: "api.openai.com".into() };
+    call(&exec, set_key.clone()).await;
+    call(&exec, change.clone()).await;
+    assert_eq!(serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(), json!(target));
+    drop(exec);
+    let (exec, mut calls) = fixture(tmp.path());
+    call(&exec, set_key).await;
+    let rows = call(&exec, ListSessions).await;
+    assert_eq!(rows[0]["provider"], "openai");
+    assert_eq!(rows[0]["model"], target.model);
+    call(&exec, send(id)).await;
+    calls.recv().await.unwrap().send(done(vec![])).await.unwrap();
+    wait_idle(&exec, id).await;
+    call(&exec, key("api.deepseek.com")).await;
+    fs::write(&path, b"{").unwrap();
+    assert!(exec.dispatch(PrivilegedStdio, send(id)).await.is_err());
+    assert_eq!(call(&exec, ListSessions).await[0]["model"], "");
+    call(&exec, SetSessionModel { session_id: id.into(), target: None }).await;
+    assert!(!path.exists());
+    assert_eq!(call(&exec, ListSessions).await[0]["model"], "deepseek-flash");
+    assert_eq!(call(&exec, OpenSession { session_id: id.into() }).await[1]["provider"], "openai");
+    call(&exec, change).await;
+    call(&exec, DeleteSession { session_id: id.into() }).await;
+    assert!(!path.exists());
+}

@@ -41,13 +41,13 @@ bytes = "1"
 # Workspace file tools, search, diff & atomic temp files
 ignore = "0.4"
 grep-searcher = ">=0.1.14, <=0.1.18"
-grep-regex = ">=0.1.13, <=0.1.14"
+grep-regex = ">=0.1.13, <=0.1.15"
 similar = "3"
 tempfile = "3"
 
 # Route-A process supervision, Windows Named Pipe SDDL & OS keychain
 libc = "0.2"
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",

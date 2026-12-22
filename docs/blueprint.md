@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **9,947 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **872 LOC** + React 19 / Vite UI **12,487 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,101 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **873 LOC** + React 19 / Vite UI **12,940 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -115,6 +115,7 @@ flowchart TD
 ├── sessions/
 │   ├── 7f3a9c12.jsonl         # 唯一事实源（v1 架构，相对路径，随机 8-hex ID）
 │   ├── 7f3a9c12.jsonl.corrupt # 尾行断电裁剪前的原始残片留底（永不静默丢字节）
+│   ├── 7f3a9c12.model.json    # 可选的会话目标，仅 provider / model，跟随默认或删除会话时清除
 │   ├── 7f3a9c12.blobs/        # >32 KiB 长输出与图片溢出区
 │   └── 7f3a9c12.undo/         # 按轮次保存的原文件轻备份 + manifest.json
 ├── cache/index.json                    # 100% 可丢弃的头尾增量索引缓存
@@ -292,6 +293,10 @@ stateDiagram-v2
 舷窗中的缓存比例由上一次模型用量的 `cached_read` 和本地估算的上下文总量计算。切换历史轮次只切换轮次条目，尚未还原历史缓存快照。前缀保持稳定，实际命中仍取决于服务商。
 
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
+
+**会话级模型切换**。点击输入区发送按钮旁的模型名，或在命令面板选择「切换模型」。左列为内置与用户级配置合并后的服务商，右列为本地建议、默认值和会话使用记录，也可手输 ID。不会远程探测模型或账号权限。运行中、等待确认时禁止切换。设置页只管理密钥，不改变选择。
+
+仅桌面私有 stdio 开放 `list_model_options`（默认目标及服务商 ID、主机端口、协议）和 `set_session_model`（目标为空时跟随默认）。校验传输与绑定后，sv-runtime 原子保存会话选择。分叉共享选择，历史不改写。发送时桌面传入 `expected`，目标不一致则拒绝。工具循环与压缩沿用本轮模型和服务商，每次请求复核地址、协议和密钥绑定。损坏的选择文件阻止发送，可通过重新选择恢复。
 
 默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
 
