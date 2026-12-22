@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,249 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,039 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,491 LOC**（纯同步心脏 `sv-core` 锁定 **2,200 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,039 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -71,7 +71,7 @@ flowchart TD
     end
 
     subgraph AsyncPlane["受控异步 I/O 平面 (实现 LlmPort 与 RuntimePort)"]
-      LLM["3. sv-llm (~1,500 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
+      LLM["3. sv-llm (~1,700 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
       RT["4. sv-runtime (~2,500 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL / Peers)"]
     end
   end
@@ -263,7 +263,7 @@ stateDiagram-v2
 
     Assembling --> Reasoning: 4 桶上下文装配就绪
     Reasoning --> Checking: 提出工具调用 (附带 PathFacts 预检)
-    Reasoning --> Assembling: 输出长度截断 (整批工具转报错重来)
+    Reasoning --> Assembling: 输出长度截断或工具参数无效 (整批工具转报错重来)
     Reasoning --> Compacting: 上下文溢出 (首次自动精简重试)
     Reasoning --> Settling: 纯文本回复完成
     Reasoning --> Done: 用户停止或模型报错
@@ -305,7 +305,7 @@ stateDiagram-v2
 
 默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
 
-结合本仓库钉死 `pi-ai@1.4.0`（2026-12 一手实测快照：42 厂商、28+ `OpenAICompletionsCompat` 开关）与开源多协议网关 `yetone/magpie` 源码分析的实证教训（零官方 SDK、4 协议手写 HTTP/SSE、跨厂商思考签名 400、Prompt Cache 字节脆弱性、慢思考 SSE 断流），`sv-llm`（~1,500 LOC）内置 **4 项关键护盾**：
+结合本仓库钉死 `pi-ai@1.4.0`（2026-12 一手实测快照：42 厂商、28+ `OpenAICompletionsCompat` 开关）与开源多协议网关 `yetone/magpie` 源码分析的实证教训（零官方 SDK、4 协议手写 HTTP/SSE、跨厂商思考签名 400、Prompt Cache 字节脆弱性、慢思考 SSE 断流），`sv-llm`（~1,700 LOC）内置 **5 项关键护盾**：
 
 1. **零官方 SDK + 4 套参数化 SSE 驱动**：`openai_chat`（28+ 开关 `CompatProfile` 覆盖 DeepSeek/GLM/Kimi/Qwen/MiniMax/小米/OpenRouter/Ollama/vLLM）、`openai_responses`、`anthropic_messages`、`google_genai`（离线 Golden SSE 夹具 <1s 回归）。
 2. **`ThoughtBlock` 跨厂商防 HTTP 400 机制**：
@@ -314,7 +314,12 @@ stateDiagram-v2
 3. **Claude 精细缓存策略 + 模型级字段覆写 + 双超时看门狗**：
    - `providers.toml` 支持 Anthropic `cache_mode = "auto_hybrid" | "explicit" | "off"`、`cache_ttl = "5m" | "1h"`，以及通用 `extra_body` / `extra_headers` 模型级覆盖，适配中继站与新参数无需发版。
    - 严格区分 **TCP 建连/首字节超时** 与 **深度思考静默期 SSE 空闲看门狗**，防止 DeepSeek-R1 / Claude Extended Thinking / OpenAI o 系列慢推理被误杀。
-4. **与专业本地网关（如 `yetone/magpie`）零代码无缝互补**：StarVessel v2 绝不自建消费级订阅池化或 PTY 模拟；若用户本机已运行 `magpie`（`127.0.0.1:3425`），只需在 `~/.starvessel/providers.toml` 增加 4 行配置（首次经 `#1` 确认新 Host 绑定）即可直连复用其订阅池与 Failover！
+4. **按处置方式归类错误，容忍常见格式偏差**：
+   - `failure.rs` 把 HTTP 与流内错误归为四类：上下文超限、额度用完、限流或暂时不可用、其他。只匹配厂商原文，不保存、不展示。厂商差异仍放在 `providers.toml`，这里只处理各厂商共用的逻辑。
+   - 上下文超限走首次自动精简。限流、5xx 和连接失败由 `sv-daemon` 重试，最多 3 次，遵守 `x-should-retry` 与 `Retry-After`，状态栏显示等待秒数，可随时停止。已显示文字、额度用完、首字节超时或要求等待超过 60 秒时不重试。
+   - 工具参数中未转义的控制字符和多余反斜杠会自动修复，不补写缺失内容。仍无效时整批不执行，并请模型重新调用，最多 2 次。缺少 `index` 的并行调用按 ID 区分。
+   - Anthropic `max_tokens` 默认 32,000（Claude 3 为 4,096），可用 `extra_body = { max_tokens = 64000 }` 覆盖。
+5. **与专业本地网关（如 `yetone/magpie`）零代码无缝互补**：StarVessel v2 绝不自建消费级订阅池化或 PTY 模拟；若用户本机已运行 `magpie`（`127.0.0.1:3425`），只需在 `~/.starvessel/providers.toml` 增加 4 行配置（首次经 `#1` 确认新 Host 绑定）即可直连复用其订阅池与 Failover！
 
 ```toml
 # ~/.starvessel/providers.toml（内置主流预设，支持用户 4-6 行自由扩展）

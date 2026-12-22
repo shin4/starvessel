@@ -30,6 +30,17 @@ pub(crate) struct State {
 }
 
 impl State {
+    /// Find the call a delta without `index` belongs to. A new ID starts a new call.
+    pub fn slot(&self, pos: usize, alone: bool, id: &str) -> usize {
+        let last = self.calls.last_key_value().map(|(&i, _)| i);
+        if id.is_empty() {
+            // A lone fragment continues the latest call.
+            return last.filter(|_| alone).unwrap_or(pos);
+        }
+        let same = self.calls.iter().find(|(_, c)| c.id == id);
+        same.map_or(last.map_or(0, |i| i + 1), |(&i, _)| i)
+    }
+
     pub fn end_tool(&mut self, i: usize) {
         if let Some(call) = self.calls.get_mut(&i).filter(|c| c.args.is_empty()) {
             call.args = "{}".into();
@@ -161,8 +172,9 @@ impl State {
                 if call.args.trim().is_empty() && self.compat.allow_empty_tool_arguments {
                     call.args = "{}".into();
                 }
-                let args: Value =
-                    serde_json::from_str(&call.args).map_err(|_| LlmError::InvalidToolCall)?;
+                let args: Value = serde_json::from_str(&call.args)
+                    .or_else(|_| serde_json::from_str(&repair(&call.args)))
+                    .map_err(|_| LlmError::InvalidToolCall)?;
                 if !args.is_object() || call.id.is_empty() || call.name.is_empty() {
                     return Err(LlmError::InvalidToolCall);
                 }
@@ -186,6 +198,42 @@ impl State {
         });
         Ok(())
     }
+}
+
+/// An error reported inside a stream has no HTTP status or headers.
+pub(crate) fn provider_error(data: &Value) -> LlmError {
+    crate::failure::classify(None, &Default::default(), &data.to_string())
+}
+
+/// Escape what models leave raw inside JSON strings: control characters and stray backslashes.
+/// Never guess at missing text, so a truncated call still fails.
+fn repair(json: &str) -> String {
+    let mut out = String::with_capacity(json.len() + 16);
+    let mut quoted = false;
+    let mut chars = json.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => quoted = !quoted,
+            '\\' if quoted => {
+                let rest = chars.as_str().as_bytes();
+                let valid = match rest.first() {
+                    Some(b'u') => rest.len() > 4 && rest[1..5].iter().all(u8::is_ascii_hexdigit),
+                    Some(next) => b"\"\\/bfnrt".contains(next),
+                    None => false,
+                };
+                out.push('\\');
+                out.push(if valid { chars.next().unwrap() } else { '\\' });
+                continue;
+            }
+            c if quoted && c < ' ' => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
 }
 
 pub(crate) fn decode<'a>(
@@ -224,7 +272,7 @@ pub(crate) fn decode<'a>(
                             data["type"] = Value::String(event.event);
                         }
                         if data["type"] == "error" || !data["error"].is_null() {
-                            return Err(LlmError::Provider);
+                            return Err(provider_error(&data));
                         }
                         frame(&mut s, &data)?;
                     }

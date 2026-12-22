@@ -1,6 +1,16 @@
 use super::*;
 wire!(AnthropicMessages);
 
+// Required by the API, and shared with thinking. Every Claude 4 or later model accepts this much.
+// Override with `extra_body.max_tokens`.
+fn default_max_tokens(model: &str) -> u32 {
+    if model.contains("claude-3") {
+        4096
+    } else {
+        32_000
+    }
+}
+
 pub(super) fn body(p: &ProviderProfile, r: &LlmRequest) -> Value {
     let mut messages: Vec<Value> = Vec::new();
     for m in &r.messages {
@@ -40,7 +50,7 @@ pub(super) fn body(p: &ProviderProfile, r: &LlmRequest) -> Value {
             }
         }
     }
-    let mut b = json!({"model":r.model,"max_tokens":r.max_tokens.unwrap_or(4096),"stream":true,"messages":messages});
+    let mut b = json!({"model":r.model,"max_tokens":r.max_tokens.unwrap_or_else(|| default_max_tokens(&r.model)),"stream":true,"messages":messages});
     optional(&mut b, "temperature", r.temperature);
     if let Some(t) = &r.thinking {
         b["thinking"] = if t.enabled {
