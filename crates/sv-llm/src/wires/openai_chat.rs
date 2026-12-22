@@ -237,6 +237,7 @@ pub(crate) fn frame(s: &mut State, v: &Value) -> Result<(), LlmError> {
     if let Some(reason) = choice["finish_reason"].as_str() {
         s.finish(reason);
     }
+    s.usage(&choice["usage"]);
     s.usage(&v["usage"]);
     Ok(())
 }
