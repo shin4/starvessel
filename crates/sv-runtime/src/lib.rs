@@ -2,6 +2,8 @@
 //! Call blocking filesystem operations off the async loop.
 
 pub mod diff;
+#[cfg(target_os = "macos")]
+mod login_path;
 pub mod path_facts;
 pub mod peer;
 pub mod process;
@@ -9,6 +11,8 @@ pub mod storage;
 pub mod tools;
 pub mod undo;
 
+#[cfg(target_os = "macos")]
+pub use login_path::adopt_login_path;
 pub use peer::{discover_local_peers, AgentPeer, CancelOutcome, HandoffSpec, PeerSessionHandle};
 pub use process::{
     build_scrubbed_env, probe_default_shell, resolve_windows_shell_from, run_exec,

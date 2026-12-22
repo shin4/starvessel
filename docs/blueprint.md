@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,101 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **873 LOC** + React 19 / Vite UI **12,940 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,249 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **873 LOC** + React 19 / Vite UI **12,940 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -169,6 +169,7 @@ flowchart TD
    - **Unix + Windows 双端高危命令提醒清单**：Unix 覆盖 `rm -rf`、`sudo`、`git push --force`、修改 `~/.ssh`/`~/.starvessel/`；Windows 同步覆盖 **`Remove-Item -Recurse -Force`、`rd /s /q`、`del /s /q`、`reg delete`、`icacls`、`schtasks`**。
    - **Windows Shell 探测序**：按 **`pwsh` → `powershell.exe` → `cmd.exe`** 探测（可在 `config.toml` 指定覆盖）。
    - **克制的环境变量清洗**：默认继承开发者本机 `PATH`/`HOME` 工具链，**永远强制清洗 `STARVESSEL_*` 及 `sv-daemon` 当前加载的 BYOK API 密钥值**；额外通配清洗 `*_TOKEN`/`*_KEY`/`AWS_*` 作为**可选安全开关（默认关闭）**，避免日常 `git push`/`gh`/`npm`/`cargo`/`aws` 莫名 401。
+   - **macOS 登录 shell `PATH`**：从 Finder / Dock 启动时系统只给最小 `PATH`。`sv daemon` 在后台运行一次用户的 `$SHELL -l -i`，只取其中的 `PATH`，供 `exec`、规则 `run` 与外部引擎使用；5 秒内读不到则补上 Homebrew 与 `~/.local/bin`。从终端启动（存在 `TERM`）时沿用终端的 `PATH`。
 
 ### 2.4 双通道 IPC 隔离（`#2`）、生命周期（`#9`）、WebView 基线（`#7`）与桌面壳
 

@@ -2,6 +2,7 @@
 use crate::storage::{SessionStore, BLOB_SPILL_THRESHOLD};
 use crate::{check_id, Result, RuntimeError};
 use sha2::{Digest, Sha256};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -50,8 +51,20 @@ pub fn resolve_windows_shell_from(
     }
 }
 
+fn login_path() -> Option<OsString> {
+    #[cfg(target_os = "macos")]
+    return crate::login_path::adopted();
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+pub(crate) fn unicode_env() -> impl Iterator<Item = (String, String)> {
+    env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+}
+
 pub(crate) fn executable(name: &str) -> Option<PathBuf> {
-    env::split_paths(&env::var_os("PATH").unwrap_or_default())
+    let path = login_path().or_else(|| env::var_os("PATH"));
+    env::split_paths(&path.unwrap_or_default())
         .filter(|p| p.is_absolute())
         .map(|dir| dir.join(name))
         .find_map(|path| {
@@ -120,8 +133,11 @@ pub(crate) fn prepare(
     secrets: &[String],
     wildcard: bool,
 ) -> Result<()> {
-    let vars =
-        env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
+    let mut vars: Vec<_> = unicode_env().collect();
+    if let Some(path) = login_path().and_then(|path| path.into_string().ok()) {
+        vars.retain(|(key, _)| key != "PATH");
+        vars.push(("PATH".into(), path));
+    }
     cmd.current_dir(root.canonicalize()?)
         .env_clear()
         .envs(build_scrubbed_env(vars, secrets, wildcard));
