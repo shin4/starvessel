@@ -1,5 +1,6 @@
 //! Four outbound SSE wires. Only the transport sees the host-bound credential.
 pub mod config;
+mod failure;
 mod stream;
 pub mod thought;
 pub mod types;
@@ -71,12 +72,22 @@ impl LlmClient {
         p.validate_transport()?;
         let post = self.prepare(p, r, api_key, allowed_host)?;
         let deadline = Instant::now() + Duration::from_secs(p.connect_timeout_secs);
-        let response = timeout_at(deadline, self.0.execute(post))
+        let mut response = timeout_at(deadline, self.0.execute(post))
             .await
             .map_err(|_| LlmError::ConnectTimeout)?
             .map_err(|_| LlmError::Transport)?;
         if !response.status().is_success() {
-            return Err(LlmError::Http(response.status().as_u16()));
+            // Enough of the body to name the cause. A body that stalls must not hide the status.
+            let mut body = Vec::new();
+            while body.len() < 16 * 1024 {
+                match timeout_at(deadline, response.chunk()).await {
+                    Ok(Ok(Some(bytes))) => body.extend_from_slice(&bytes),
+                    _ => break,
+                }
+            }
+            let status = Some(response.status().as_u16());
+            let body = String::from_utf8_lossy(&body);
+            return Err(failure::classify(status, response.headers(), &body));
         }
         // The first body byte shares the original deadline with DNS, TLS and headers.
         let bytes = watchdog_stream(

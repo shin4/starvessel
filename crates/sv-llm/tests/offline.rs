@@ -5,6 +5,7 @@ use sv_llm::{LlmStreamEvent::*, *};
 
 mod cases {
     use super::*;
+    mod failure;
     mod golden;
     mod requests;
     mod watchdog;

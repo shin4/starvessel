@@ -316,17 +316,17 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 10,249 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 10,491 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
 | [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 866 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
-| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,195 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
-| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,540 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
+| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,200 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
+| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,710 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,287 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,361 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,428 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 1,103 LOC | 4 ファイルで差し替え可能なシェル層 |
 | [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,039 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 39/39 + Playwright 28/28 |
 

@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 pub use sv_types::{OpaqueThought, ProviderWire, ThoughtBlock, TokenUsage, ToolCallItem};
 
 pub type Headers = BTreeMap<String, String>;
@@ -84,7 +84,7 @@ pub enum LlmStreamEvent {
 }
 
 // Never retain raw provider responses, URLs, headers, TOML or transport errors.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum LlmError {
     #[error("模型服务配置无效")]
     Config,
@@ -100,6 +100,15 @@ pub enum LlmError {
     Transport,
     #[error("模型服务返回 HTTP {0}")]
     Http(u16),
+    #[error("模型服务限流或暂时不可用{}，请稍后再试", .status.map_or(String::new(), |s| format!("（HTTP {s}）")))]
+    Busy {
+        status: Option<u16>,
+        retry_after: Option<Duration>,
+    },
+    #[error("模型服务额度已用完，请检查余额或套餐")]
+    QuotaExceeded,
+    #[error("上下文超出模型上限")]
+    ContextOverflow,
     #[error("模型服务返回错误")]
     Provider,
     #[error("响应流格式无效")]

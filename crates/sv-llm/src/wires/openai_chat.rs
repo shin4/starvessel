@@ -218,9 +218,13 @@ pub(crate) fn frame(s: &mut State, v: &Value) -> Result<(), LlmError> {
     } else {
         s.text(text);
     }
+    let alone = items(&d["tool_calls"]).count() == 1;
     for (pos, call) in items(&d["tool_calls"]).enumerate() {
         let f = &call["function"];
-        let i = call["index"].as_u64().map_or(pos, |n| n as usize);
+        let id = string(&call["id"]);
+        let i = call["index"]
+            .as_u64()
+            .map_or_else(|| s.slot(pos, alone, id), |n| n as usize);
         let args = &f["arguments"];
         let object = args.is_object();
         let raw = if object {
@@ -228,7 +232,7 @@ pub(crate) fn frame(s: &mut State, v: &Value) -> Result<(), LlmError> {
         } else {
             string(args).to_owned()
         };
-        s.tool(i, string(&call["id"]), string(&f["name"]), &raw, object);
+        s.tool(i, id, string(&f["name"]), &raw, object);
     }
     if let Some(reason) = choice["finish_reason"].as_str() {
         s.finish(reason);

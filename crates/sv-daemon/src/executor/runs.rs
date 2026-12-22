@@ -4,8 +4,8 @@ use std::mem::take;
 use sv_core::context::{PromptMessage, StickyPrefix, WirePrompt};
 use sv_core::loop_fsm::{Effect::*, *};
 use sv_llm::{
-    FinishReason as WireFinish, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile, SystemSegment,
-    ToolDefinition,
+    FinishReason as WireFinish, LlmError, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile,
+    SystemSegment, ToolDefinition,
 };
 use sv_runtime::{HandoffSpec, RuleRunSpec, ToolDispatchRequest, ToolExecution};
 use tokio::task::JoinSet;
@@ -264,7 +264,16 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                     StreamModel { prompt, .. } | CompactContext { prompt } => {
                         let compact = state.phase == LoopBeatKind::Compacting;
                         stream = (!compact).then(|| tree::format_entry_id(rand::random()));
-                        let call = self.model(&job, prompt, credentials.as_mut().ok_or(Invalid)?, stream.as_deref());
+                        let beat = LoopBeat {
+                            state: state.phase,
+                            stage: state.stage,
+                            headline: if compact { "精简历史" } else { "模型思考" }.into(),
+                            turn_index: state.turn_index,
+                            step_index: state.step_index,
+                            rationale: None,
+                        };
+                        let credentials = credentials.as_mut().ok_or(Invalid)?;
+                        let call = self.model(&job, prompt, credentials, stream.as_deref(), beat);
                         let mut cancel = job.cancel.clone();
                         let result = tokio::select! {
                             biased;
@@ -272,7 +281,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                             result = call => result,
                         };
                         let m = result.unwrap_or_else(|e| ModelOutcome {
-                            finish_reason: FinishReason::Error(e.to_string()),
+                            finish_reason: match e {
+                                Llm(LlmError::ContextOverflow) => FinishReason::ContextOverflow,
+                                Llm(LlmError::InvalidToolCall) => FinishReason::InvalidToolCall,
+                                e => FinishReason::Error(e.to_string()),
+                            },
                             ..Default::default()
                         });
                         let stopped = m.finish_reason == FinishReason::Stop && !m.truncated_tool_calls;
@@ -510,6 +523,37 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         prompt: WirePrompt,
         credentials: &mut Credentials,
         entry: Option<&str>,
+        beat: LoopBeat,
+    ) -> Result<ModelOutcome> {
+        let request = request(prompt, credentials.model.clone(), job.root.is_some() && entry.is_some());
+        for attempt in 1.. {
+            // Text already on screen must not be written twice.
+            let mut shown = false;
+            let error = match self.attempt(job, request.clone(), credentials, entry, &mut shown).await {
+                Err(Llm(e)) if !shown => e,
+                result => return result,
+            };
+            let Some(delay) = retry_delay(&error, attempt) else { return Err(Llm(error)) };
+            let seconds = delay.as_secs_f64().ceil();
+            let headline = format!("模型服务暂不可用，{seconds} 秒后重试（{attempt}/{MAX_RETRIES}）");
+            let show = |beat| {
+                let session_id = job.id.clone();
+                self.state.lock().unwrap().emit(ServerEvent::LoopBeat { session_id, beat });
+            };
+            show(LoopBeat { headline, ..beat.clone() });
+            tokio::time::sleep(delay).await;
+            show(beat.clone());
+        }
+        unreachable!()
+    }
+
+    async fn attempt(
+        self: &Arc<Self>,
+        job: &Turn,
+        request: LlmRequest,
+        credentials: &mut Credentials,
+        entry: Option<&str>,
+        shown: &mut bool,
     ) -> Result<ModelOutcome> {
         // Pin the wire and model across tools and compaction, but recheck the bound secret on each call.
         let profile = credentials.profile.clone();
@@ -531,15 +575,21 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 .map_err(|_| Invalid)??
             }
         };
-        let model = credentials.model.clone();
-        let request = request(prompt, model, job.root.is_some() && entry.is_some());
         let (tx, events) = mpsc::channel(64);
-        let (_, out) =
-            tokio::try_join!(self.llm.stream_chat(profile, request, secret, tx), self.consume(&job.id, entry, events))?;
+        let (_, out) = tokio::try_join!(
+            self.llm.stream_chat(profile, request, secret, tx),
+            self.consume(&job.id, entry, events, shown)
+        )?;
         Ok(out)
     }
 
-    async fn consume(&self, id: &str, entry: Option<&str>, mut events: mpsc::Receiver<Event>) -> Result<ModelOutcome> {
+    async fn consume(
+        &self,
+        id: &str,
+        entry: Option<&str>,
+        mut events: mpsc::Receiver<Event>,
+        shown: &mut bool,
+    ) -> Result<ModelOutcome> {
         let (mut text, mut last_usage) = (String::new(), None);
         let mut chunk = String::new();
         let mut thinking_channel = false;
@@ -561,7 +611,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                     flush(&mut chunk, thinking_channel);
                     continue;
                 }
-                event = events.recv() => event.ok_or(sv_llm::LlmError::UnexpectedEof)?,
+                event = events.recv() => event.ok_or(LlmError::UnexpectedEof)?,
             };
             let (thinking, part) = match event {
                 Event::TextDelta(part) => {
@@ -584,6 +634,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             if entry.is_none() {
                 continue;
             }
+            *shown = true;
             if thinking != thinking_channel {
                 flush(&mut chunk, thinking_channel);
             }
@@ -596,6 +647,20 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
     }
 }
 
+const MAX_RETRIES: u32 = 3;
+
+/// Retry only what passes on its own. Timeouts are not retried: each one already took the full wait.
+fn retry_delay(error: &LlmError, attempt: u32) -> Option<Duration> {
+    let asked = match error {
+        LlmError::Busy { retry_after, .. } => *retry_after,
+        LlmError::Transport => None,
+        _ => return None,
+    };
+    let backoff = || Duration::from_secs(1 << (attempt - 1)).mul_f64(1.0 - rand::random::<f64>() * 0.25);
+    // A longer wait is the user's call.
+    Some(asked.unwrap_or_else(backoff)).filter(|d| attempt <= MAX_RETRIES && *d <= Duration::from_secs(60))
+}
+
 fn finish(reason: WireFinish) -> FinishReason {
     match reason {
         WireFinish::Stop => FinishReason::Stop,
@@ -603,9 +668,11 @@ fn finish(reason: WireFinish) -> FinishReason {
         WireFinish::ToolCalls => FinishReason::ToolCalls,
         WireFinish::ContentFilter => FinishReason::ContentFilter,
         WireFinish::Other(reason) => match reason.to_ascii_lowercase().as_str() {
-            "context_overflow" | "context_length_exceeded" | "context_window_exceeded" | "contextoverflow" => {
-                FinishReason::ContextOverflow
-            }
+            "context_overflow"
+            | "context_length_exceeded"
+            | "context_window_exceeded"
+            | "model_context_window_exceeded"
+            | "contextoverflow" => FinishReason::ContextOverflow,
             _ => FinishReason::Error("模型异常结束".into()),
         },
     }

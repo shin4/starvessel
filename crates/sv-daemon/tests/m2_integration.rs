@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 use std::{
+    collections::VecDeque,
     fs,
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -12,7 +13,7 @@ use sv_daemon::{
     ChannelPrivilege::*,
     DaemonError, EffectExecutor, LiveRuntimePort, LlmPort, Result, RuntimePort,
 };
-use sv_llm::{FinishReason as Finish, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile};
+use sv_llm::{FinishReason as Finish, LlmError, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile};
 use sv_runtime::{storage::SessionStore, HandoffSpec, RuleRunOutput, RuleRunSpec, ToolDispatchRequest, ToolExecution};
 use sv_types::{Command::*, *};
 use tokio::{
@@ -23,7 +24,8 @@ use tokio::{
 const KEY: &str = "local-test-fixture-key";
 const WAIT: Duration = Duration::from_secs(10);
 type Stream = mpsc::Sender<Event>;
-struct Model(mpsc::UnboundedSender<(LlmRequest, Stream)>);
+type Failures = Arc<Mutex<VecDeque<LlmError>>>;
+struct Model(mpsc::UnboundedSender<(LlmRequest, Stream)>, Failures);
 
 impl LlmPort for Model {
     async fn stream_chat(
@@ -34,8 +36,9 @@ impl LlmPort for Model {
         output: Stream,
     ) -> Result<()> {
         assert_eq!(profile.base_url, "https://fixture.invalid:8443/v1");
+        let failure = self.1.lock().unwrap().pop_front();
         self.0.send((request, output)).unwrap();
-        Ok(())
+        failure.map_or(Ok(()), |e| Err(e.into()))
     }
 }
 
@@ -115,6 +118,7 @@ struct Desk {
     requests: mpsc::UnboundedReceiver<(LlmRequest, Stream)>,
     events: broadcast::Receiver<(u64, ServerEvent)>,
     order: Arc<Mutex<Vec<String>>>,
+    failures: Failures,
     id: String,
 }
 impl Desk {
@@ -132,9 +136,11 @@ impl Desk {
         setup(&home, &root);
         let (tx, requests) = mpsc::unbounded_channel();
         let order = Arc::new(Mutex::new(vec![]));
+        let failures = Failures::default();
         let runtime =
             Runtime { live: LiveRuntimePort(SessionStore::new(&home)), overlap: Barrier::new(2), order: order.clone() };
-        let exec = EffectExecutor::new(&home, Model(tx), runtime, MemorySecretBackend::default()).unwrap();
+        let exec =
+            EffectExecutor::new(&home, Model(tx, failures.clone()), runtime, MemorySecretBackend::default()).unwrap();
         let cmd = |cmd| exec.dispatch(PrivilegedStdio, cmd);
         cmd(KeychainSet {
             provider: "deepseek".into(),
@@ -147,7 +153,7 @@ impl Desk {
         let id = row["id"].as_str().unwrap().to_string();
         cmd(SetTrustMode { session_id: id.clone(), mode, scope: TrustScope::Session }).await.unwrap();
         let events = exec.events();
-        Self { _tmp: tmp, root, home, exec, requests, events, order, id }
+        Self { _tmp: tmp, root, home, exec, requests, events, order, failures, id }
     }
     async fn call(&self, cmd: Command) -> Value {
         self.exec.dispatch(PrivilegedStdio, cmd).await.unwrap().result
@@ -361,6 +367,98 @@ async fn truncated_batches_are_never_dispatched_and_overflow_compacts_once() {
     assert_eq!(d.finish().await.0.rationale.as_deref(), Some("上下文超出上限"));
     assert!(d.requests.is_empty());
     assert!(d.entries().await.iter().all(|e| e.tool_calls.is_none()));
+}
+
+fn busy(wait: Duration) -> LlmError {
+    LlmError::Busy { status: Some(429), retry_after: Some(wait) }
+}
+
+#[tokio::test]
+async fn busy_provider_is_retried_visibly_with_the_same_request() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    let brief = Duration::from_millis(5);
+    d.failures.lock().unwrap().extend([busy(brief), busy(brief)]);
+    d.start().await;
+    let (first, _) = d.next().await;
+    let (second, _) = d.next().await;
+    let (third, tx) = d.next().await;
+    let profile = &sv_llm::ProvidersConfig::default().providers["deepseek"];
+    let body = |r| sv_llm::build_request(profile, r).unwrap().body;
+    assert_eq!(body(&first), body(&second));
+    assert_eq!(body(&first), body(&third));
+    answer(tx, "好了", vec![]).await;
+    let mut headlines = vec![];
+    loop {
+        if let ServerEvent::LoopBeat { beat, .. } = d.event().await {
+            if beat.state == LoopBeatKind::Done {
+                assert_eq!(beat.rationale, None);
+                break;
+            }
+            headlines.push(beat.headline);
+        }
+    }
+    let retries = headlines.iter().filter(|h| h.contains("后重试")).count();
+    assert_eq!(retries, 2, "{headlines:?}");
+    assert_eq!(d.entries().await.last().unwrap().text.as_deref(), Some("好了"));
+}
+
+#[tokio::test]
+async fn retries_stop_at_the_limit_a_long_wait_or_a_lasting_error() {
+    let brief = Duration::from_millis(1);
+    for (failures, requests, text) in [
+        (vec![busy(brief); 5], 4, "模型服务限流或暂时不可用（HTTP 429），请稍后再试"),
+        (vec![busy(Duration::from_secs(61))], 1, "模型服务限流或暂时不可用（HTTP 429），请稍后再试"),
+        (vec![LlmError::QuotaExceeded], 1, "模型服务额度已用完，请检查余额或套餐"),
+        (vec![LlmError::ConnectTimeout], 1, "连接或等待首字节超时"),
+    ] {
+        let mut d = Desk::new(TrustMode::Ask).await;
+        d.failures.lock().unwrap().extend(failures);
+        d.start().await;
+        assert_eq!(d.finish().await.0.rationale.as_deref(), Some(text));
+        assert_eq!(d.requests.len(), requests, "{text}");
+    }
+}
+
+#[tokio::test]
+async fn waiting_to_retry_can_be_cancelled() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.failures.lock().unwrap().push_back(busy(Duration::from_secs(50)));
+    d.start().await;
+    d.next().await;
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    assert!(d.requests.is_empty());
+}
+
+#[tokio::test]
+async fn provider_overflow_error_compacts_and_continues() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    fs::write(d.root.join("data"), "x").unwrap();
+    d.start().await;
+    let (_, tx) = d.next().await;
+    d.failures.lock().unwrap().push_back(LlmError::ContextOverflow);
+    answer(tx, "", vec![tool("r", "read", json!({"path":"data"}))]).await;
+    d.next().await;
+    let (compact, tx) = d.next().await;
+    assert!(matches!(compact.messages.last(),Some(LlmMessage::User(s)) if s.contains("精简")));
+    answer(tx, "摘要", vec![]).await;
+    let (_, tx) = d.next().await;
+    answer(tx, "完成", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+}
+
+#[tokio::test]
+async fn malformed_tool_call_is_reported_to_the_model_then_gives_up() {
+    let mut d = Desk::new(TrustMode::Trust).await;
+    d.failures.lock().unwrap().extend(vec![LlmError::InvalidToolCall; 3]);
+    d.start().await;
+    d.next().await;
+    for _ in 0..2 {
+        let (retry, _) = d.next().await;
+        assert!(matches!(retry.messages.last(),Some(LlmMessage::User(s)) if s.contains("有效的 JSON")));
+    }
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("工具连续失败"));
+    assert!(d.order.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

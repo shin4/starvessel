@@ -1,4 +1,5 @@
 use super::*;
+use crate::stream::provider_error;
 wire!(OpenAiResponses);
 
 pub(super) fn body(p: &ProviderProfile, r: &LlmRequest) -> Value {
@@ -122,7 +123,7 @@ pub(crate) fn frame(s: &mut State, v: &Value) -> Result<(), LlmError> {
             }
             s.done = true;
         }
-        "response.failed" | "response.cancelled" => return Err(LlmError::Provider),
+        "response.failed" | "response.cancelled" => return Err(provider_error(&v["response"])),
         _ => {}
     }
     Ok(())

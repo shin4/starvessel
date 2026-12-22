@@ -19,12 +19,15 @@ config! {
         stuck_repeat_threshold: u32 = 3, max_length_retries: u32 = 2,
     }
 }
+const CUT_OFF: &str = "输出被截断，整批工具均未执行。请缩短回复并拆分调用。";
+const BAD_CALL: &str = "工具调用不是有效的 JSON，均未执行。请检查转义后重新调用。";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum FinishReason {
     #[default]
     Stop,
     ToolCalls,
     Length,
+    InvalidToolCall,
     ContextOverflow,
     ContentFilter,
     Error(String),
@@ -558,18 +561,20 @@ impl StepOutput {
             Error(error) => return self.finish(StopReason::Error(error)),
             ContentFilter => return self.finish(StopReason::ContentFilter),
             ContextOverflow => {
-                if s.overflow_compacted_this_turn {
+                if std::mem::replace(&mut s.overflow_compacted_this_turn, true) {
                     return self.finish(StopReason::ContextOverflow);
                 }
-                s.overflow_compacted_this_turn = true;
                 return self.compact();
             }
-            reason if reason == Length || m.truncated_tool_calls => {
+            reason if matches!(reason, Length | InvalidToolCall) || m.truncated_tool_calls => {
+                let (msg, stop) = match reason {
+                    InvalidToolCall => (BAD_CALL, StopReason::Stuck),
+                    _ => (CUT_OFF, StopReason::LengthLimit),
+                };
                 if s.length_retries >= s.config.max_length_retries {
-                    return self.finish(StopReason::LengthLimit);
+                    return self.finish(stop);
                 }
                 s.length_retries += 1;
-                let msg = "输出被截断，整批工具均未执行。请缩短回复并拆分调用。";
                 self.events.push(LoopEvent::Notice(msg.into()));
                 s.append(Entry::User, Some(msg.into()));
                 return self.assemble();
