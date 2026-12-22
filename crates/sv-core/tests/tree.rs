@@ -213,6 +213,13 @@ fn m0_4_fork_and_repairs_are_branch_local() {
     let result = &fork.entries[4];
     assert_eq!(result.entry_type, ToolResult);
     assert_eq!(repair.result_id, result.id);
+    assert_eq!(result.synthetic, Some(true));
+    use sv_core::context::{cut_index, select_compaction_slice};
+    let plan = select_compaction_slice(&fork.entries, 1).unwrap();
+    assert_eq!(plan.compacted_up_to_id, "e_c7192b01");
+    assert_eq!(cut_index(&fork.entries, &plan.compacted_up_to_id), Some(5));
+    assert_eq!(cut_index(&fork.entries, &result.id), None);
+    assert_eq!(cut_index(&complete.entries, &plan.compacted_up_to_id), None);
     assert!(is_valid_entry_id(&result.id));
     assert!(tree.get(&result.id).is_none());
     assert_eq!(result.parent.as_deref(), Some("e_c7192b01"));
@@ -231,6 +238,7 @@ fn m0_4_fork_and_repairs_are_branch_local() {
     );
     let partial = tree.project_lineage("e_a305f819").unwrap();
     assert_eq!(partial.repairs.len(), 2);
+    assert_eq!(cut_index(&partial.entries, "e_a305f819"), Some(5));
     assert_eq!(partial.entries[3].call_id.as_deref(), Some("tc_1"));
     assert_eq!(partial.entries[4].call_id.as_deref(), Some("tc_2"));
     assert_eq!(

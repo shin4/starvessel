@@ -230,19 +230,19 @@ fn cut(entries: &[SessionEntry], keep: usize) -> Option<usize> {
 }
 #[derive(Debug)]
 pub struct CompactionPlan {
-    pub kept_tail_start: usize,
+    pub compacted_up_to_id: String,
     pub compaction_prompt: WirePrompt,
 }
 pub fn select_compaction_slice(lineage: &[SessionEntry], keep: usize) -> Option<CompactionPlan> {
-    let kept_tail_start = cut(lineage, keep)?;
-    let older = &lineage[..kept_tail_start];
+    let older = &lineage[..cut(lineage, keep)?];
+    let anchor = older.iter().rfind(|e| e.synthetic != Some(true))?;
     let mut compaction_prompt = WirePrompt::default();
     compaction_prompt.project(older, None);
     compaction_prompt.messages.push(PromptMessage::User(
         "请精简以上记录，保留目标、约束、已完成的操作、错误和待办。不要执行工具。".into(),
     ));
     Some(CompactionPlan {
-        kept_tail_start,
+        compacted_up_to_id: anchor.id.clone(),
         compaction_prompt,
     })
 }
@@ -256,11 +256,12 @@ fn preview(s: &str) -> String {
 }
 
 pub fn cut_index(entries: &[SessionEntry], id: &str) -> Option<usize> {
-    let offset = entries.iter().position(|e| e.id == id)? + 1;
-    (!entries
-        .get(offset)
-        .is_some_and(|e| e.entry_type == ToolResult))
-    .then_some(offset)
+    let anchor = |e: &SessionEntry| e.id == id && e.synthetic != Some(true);
+    let mut end = entries.iter().position(anchor)? + 1;
+    while entries.get(end).is_some_and(|e| e.synthetic == Some(true)) {
+        end += 1;
+    }
+    (!entries.get(end).is_some_and(|e| e.entry_type == ToolResult)).then_some(end)
 }
 
 pub fn assemble_context(input: &ContextBuildInput) -> ContextView {

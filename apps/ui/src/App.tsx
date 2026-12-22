@@ -71,6 +71,10 @@ function localizedEmptyContext(t: Messages['app']): ContextSnapshot {
   };
 }
 
+function lastDurableId(entries: SessionEntry[]) {
+  return entries.findLast((e) => e.type !== 'meta' && !e.synthetic)?.id ?? null;
+}
+
 const IDLE_BEAT: LoopBeat = {
   turnIndex: 1,
   stepIndex: 1,
@@ -299,6 +303,7 @@ export function App({ clientOverride }: AppProps) {
             return [
               ...prev,
               {
+                synthetic: true,
                 id: `e_peer_${ev.update.trackId}`,
                 parent: prev[prev.length - 1]?.id ?? null,
                 ts: Math.floor(Date.now() / 1000),
@@ -358,8 +363,7 @@ export function App({ clientOverride }: AppProps) {
           setSelectedTurnIndex(1);
           setPendingConfirm(null);
         }
-        const lastEntryId = list.findLast((e) => e.type !== 'meta')?.id ?? null;
-        const unsub = await client.subscribe(activeSessionId, lastEntryId, handleEvent);
+        const unsub = await client.subscribe(activeSessionId, lastDurableId(list), handleEvent);
         if (!alive) {
           unsub();
           return;
@@ -446,8 +450,8 @@ export function App({ clientOverride }: AppProps) {
   );
 
   const handleForkCurrent = useCallback(() => {
-    const last = entries[entries.length - 1];
-    if (last) void handleForkFromEntry(last.id);
+    const id = lastDurableId(entries);
+    if (id) void handleForkFromEntry(id);
   }, [entries, handleForkFromEntry]);
 
   const ime = useImeTextarea({
@@ -686,6 +690,7 @@ export function App({ clientOverride }: AppProps) {
       await client.setNotes(activeSessionId, notes);
       setEntries((prev) => {
         const newNotesEntry: SessionEntry = {
+          synthetic: true,
           id: `e_notes_${Date.now().toString(16)}`,
           parent: prev[prev.length - 1]?.id ?? null,
           ts: Math.floor(Date.now() / 1000),

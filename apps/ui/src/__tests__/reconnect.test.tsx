@@ -1,9 +1,40 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { SessionEntry } from '../core/bindings';
 import { App } from '../App';
 import { createFixtureClient } from '../core/fixture-client';
 
 describe('Lost daemon', () => {
+  it('resubscribes and forks at the last durable entry after cancellation', async () => {
+    const fixture = createFixtureClient();
+    const entries: SessionEntry[] = [
+      { type: 'user', id: 'question', ts: 1, parent: null, text: '开始' },
+      { type: 'assistant', id: 'answer', ts: 2, parent: 'question', text: '处理中' },
+      { type: 'tool_result', id: 'temporary', ts: 2, parent: 'answer', synthetic: true },
+      { type: 'meta', id: 'receipt', ts: 3, parent: 'answer', queued_kind: 'follow_up', text: '已取消' },
+    ];
+    const subscribe = vi.fn(fixture.subscribe);
+    const forkSession = vi.fn(async () => entries[0]!);
+    const client = { ...fixture, openSession: async () => entries, subscribe, forkSession };
+    render(<App clientOverride={client} />);
+    await waitFor(() => expect(subscribe).toHaveBeenCalledWith(expect.any(String), 'answer', expect.any(Function)));
+    const [sessionId, , emit] = subscribe.mock.calls[0];
+    const fork = () => fireEvent.keyDown(window, { key: 'F', shiftKey: true, ctrlKey: true });
+    fork();
+    expect(forkSession).toHaveBeenLastCalledWith(sessionId, 'answer');
+    act(() => {
+      emit({ kind: 'delta', sessionId, delta: { kind: 'text_delta', entryId: 'partial', chunk: '片段' } });
+      emit({ kind: 'delta', sessionId, delta: { kind: 'stream_done', entryId: 'partial' } });
+    });
+    fork();
+    expect(forkSession).toHaveBeenCalledTimes(2);
+    expect(forkSession).toHaveBeenLastCalledWith(sessionId, 'answer');
+    const entry: SessionEntry = { type: 'assistant', id: 'partial', ts: 4, parent: 'answer', text: '完成' };
+    act(() => emit({ kind: 'delta', sessionId, delta: { kind: 'entry_added', entry } }));
+    fork();
+    expect(forkSession).toHaveBeenLastCalledWith(sessionId, 'partial');
+  });
+
   it('keeps the draft, then reopens and resubscribes after a retry', async () => {
     const fixture = createFixtureClient();
     let disconnect = () => {};

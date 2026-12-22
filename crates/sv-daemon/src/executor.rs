@@ -49,6 +49,7 @@ struct Run {
     // Receipts are off-chain until the kernel consumes them.
     queued: VecDeque<SessionEntry>,
     peer: Option<PeerTrackUpdate>,
+    peer_target: Option<ModelTarget>,
     // Only note edits may need to wait for a tool pair.
     deferred: Vec<SessionEntry>,
     outstanding: usize,

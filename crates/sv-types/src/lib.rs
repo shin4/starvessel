@@ -447,6 +447,7 @@ sparse_record! {
         pub duration_ms: Option<u64>,
         pub blob: Option<String>,
         pub interrupted: Option<bool>,
+        pub synthetic: Option<bool>,
         pub uncertain: Option<bool>,
         pub context: Option<EntryContext>,
         pub usage: Option<TokenUsage>,

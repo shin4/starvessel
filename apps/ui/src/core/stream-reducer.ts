@@ -194,6 +194,7 @@ export function applyStreamDelta(
         const merged: SessionEntry = {
           ...existing,
           ...incoming,
+          synthetic: incoming.synthetic,
           turn_index: incoming.turn_index ?? existing.turn_index,
           // Live `exec` streams chunks as `text_delta` into a synthetic placeholder, then commits
           // a durable `tool_result` with `output`/`summary` and NO `text` and NO `stream_done`.
@@ -241,6 +242,7 @@ export function applyStreamDelta(
       const liveTurn = nextTurnIndexForLiveEntry(prev);
       const placeholder: SessionEntry = {
         id: delta.entryId,
+        synthetic: true,
         parent: prev[prev.length - 1]?.id ?? null,
         ts: nowSec,
         type: 'assistant',
@@ -271,6 +273,7 @@ export function applyStreamDelta(
       const liveTurn = nextTurnIndexForLiveEntry(prev);
       const placeholder: SessionEntry = {
         id: delta.entryId,
+        synthetic: true,
         parent: prev[prev.length - 1]?.id ?? null,
         ts: nowSec,
         type: 'assistant',

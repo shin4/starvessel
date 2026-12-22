@@ -545,7 +545,7 @@ impl StepOutput {
         if let Some(summary) = &s.compaction_summary {
             prompt.segment(summary.clone(), false);
         }
-        s.pending.cut = Some(tail[plan.kept_tail_start - 1].id.clone());
+        s.pending.cut = Some(plan.compacted_up_to_id);
         self.beat(Compacting);
         self.effects.push(CompactContext { prompt });
     }

@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,691 LOC**（纯同步心脏 `sv-core` 锁定 **2,197 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,173 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,732 LOC**（纯同步心脏 `sv-core` 锁定 **2,200 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,218 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -136,9 +136,9 @@ flowchart TD
 
 **回放顺序与精简恢复**
 
-- 插话和续做先以链外 `meta` 保存原文和 `queued_kind`。内核消费时，daemon 按 `step()` 返回的追加范围顺序写入正式记录，用 `input_id` 关联原文。规则反馈、截断和工具参数解析失败的重试提示也按原位写入 `feedback`，投影给模型时使用用户角色。
+- 插话和续做先以链外 `meta` 保存原文和 `queued_kind`。内核消费时，daemon 按 `step()` 返回的追加范围顺序写入正式记录，用 `input_id` 关联原文。搜索按这个 ID 合并排队记录和正式记录，优先返回正式记录，未消费的输入仍可检索。规则反馈、截断和工具参数解析失败的重试提示也按原位写入 `feedback`，投影给模型时使用用户角色。
 - 取消时为未消费输入追加取消标记。断电后仍无消费或取消记录的输入显示为中断。两种情况都只允许用户手动放回输入框，重启时不会执行。分叉不会让已消费输入重新出现。
-- 常规模型请求前，链外 `meta.checkpoint` 记录冻结前缀、尾部增量锚点、精简摘要和切点的持久 ID。恢复时校验检查点属于当前分支，切点在锚点之前或与之重合，且不拆开工具调用和结果。分叉后重新建立检查点。旧会话缺少有效检查点时只回放可用历史。
+- 常规模型请求前，链外 `meta.checkpoint` 记录冻结前缀、尾部增量锚点、精简摘要和切点的持久 ID。恢复时校验检查点属于当前分支，切点在锚点之前或与之重合，且不拆开工具调用和结果。加载时补齐的工具结果标记为 `synthetic: true`，仅存在于投影中。精简切点取同组最后一条落盘记录，恢复时跳过紧随其后的临时结果。重连和从当前位置分叉均跳过临时结果和链外记录。分叉后重新建立检查点。旧会话缺少有效检查点时只回放可用历史。
 
 **8 项 JSONL v1 健壮性纪律 + 6 条文件护栏（单一解析归属：`sv-core::tree` 纯解析，`sv-runtime::storage` 纯文件 I/O）**：
 1. **单写者排他锁**：`daemon.lock`（`File::try_lock_exclusive`）确保仅 `sv-daemon` 按会话串行追加写盘。
@@ -309,7 +309,7 @@ stateDiagram-v2
 
 仅桌面私有 stdio 开放 `list_model_options`（默认目标及服务商 ID、主机端口、协议）和 `set_session_model`（目标为空时跟随默认）。校验传输与绑定后，sv-runtime 原子保存会话选择。分叉共享选择，历史不改写。发送时桌面传入 `expected`，目标不一致则拒绝。工具循环与压缩沿用本轮模型和服务商，每次请求复核地址、协议和密钥绑定。损坏的选择文件阻止发送，可通过重新选择恢复。
 
-默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
+默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。Peer 完成后，只有委派前的上一轮服务商明确且与当前一致、委派期间模型目标未变时才自动发送排队续做。其余情况保留为「未发送」，由用户放回输入框后按普通发送流程确认。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
 
 结合本仓库钉死 `pi-ai@1.4.0`（2026-12 一手实测快照：42 厂商、28+ `OpenAICompletionsCompat` 开关）与开源多协议网关 `yetone/magpie` 源码分析的实证教训（零官方 SDK、4 协议手写 HTTP/SSE、跨厂商思考签名 400、Prompt Cache 字节脆弱性、慢思考 SSE 断流），`sv-llm`（~1,700 LOC）内置 **5 项关键护盾**：
 

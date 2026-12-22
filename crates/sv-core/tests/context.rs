@@ -521,7 +521,7 @@ fn safe_cut_keeps_pairs_and_summary_is_not_a_causal_entry() {
     let original = h.clone();
     assert!(select_compaction_slice(&h[..6], 1).is_none());
     let plan = select_compaction_slice(&h, 2).unwrap();
-    assert_eq!(plan.kept_tail_start, 6);
+    assert_eq!(plan.compacted_up_to_id, h[5].id);
     let messages = plan.compaction_prompt.messages;
     assert_eq!(messages.len(), 5);
     assert!(matches!(&messages[3],PromptMessage::ToolResult{call_id, ..} if call_id=="f"));

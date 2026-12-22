@@ -166,6 +166,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             None
         };
         let lineage = history(&tree, false)?;
+        // Peer delegation never confirms a destination for sending the session history.
+        let peer_target = peer.as_ref().and_then(|_| {
+            let previous = lineage.iter().rfind(|e| e.entry_type == Kind::User)?.provider.as_ref()?;
+            self.target(s, &id).ok().filter(|target| &target.provider == previous)
+        });
         let notes = lineage.iter().rev().filter(|e| e.entry_type == Kind::Notes).find_map(|e| e.items.clone());
         let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
         let notes = notes.unwrap_or_default();
@@ -217,6 +222,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             tail: turn,
             queued: VecDeque::new(),
             peer: None,
+            peer_target,
             deferred: vec![],
             outstanding: 0,
             buffer: VecDeque::new(),
@@ -439,6 +445,14 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             let settled = matches!(event, Input::ModelDone(_) | Input::Cancel);
             let confirming_in_ask =
                 matches!(event, Input::ConfirmResolved { .. }) && state.config.trust_mode == TrustMode::Ask;
+            if matches!(event, Input::PeerEvent(PeerEvent::Completed { .. })) && !state.follow_up_queue.is_empty() {
+                let s = self.state.lock().unwrap();
+                let pinned = s.runs[id].peer_target.as_ref();
+                if pinned.is_none() || self.target(&s, id).ok().as_ref() != pinned {
+                    // Leave the receipts unsent for the normal destination confirmation flow.
+                    state.follow_up_queue.clear();
+                }
+            }
             out = step(state, event);
             if let (Some(p), [LoopEvent::PeerLog(chunks)]) = (&mut peer, out.events.as_mut_slice()) {
                 p.drain_log(chunks);
@@ -484,6 +498,9 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                         return Err(Invalid);
                     }
                     let target = self.target(s, id)?;
+                    if run.peer_target.as_ref() != Some(&target) {
+                        return Err(Invalid);
+                    }
                     *credentials = Some(self.credentials(s, &target)?);
                 }
             }
