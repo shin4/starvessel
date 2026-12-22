@@ -5,12 +5,13 @@ use std::{
     env, io,
     path::Path,
     process::Stdio,
+    sync::Arc,
     time::Duration,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{ChildStdin, ChildStdout, Command},
-    sync::{mpsc, oneshot, watch},
+    sync::{mpsc, oneshot, watch, Notify},
     time::{interval, sleep, timeout},
 };
 
@@ -21,6 +22,8 @@ const OFFLINE: &str = "星舟服务未连接";
 pub struct DaemonBridge {
     requests: mpsc::Sender<Request>,
     stop: watch::Sender<()>,
+    online: watch::Sender<bool>,
+    retry: Arc<Notify>,
 }
 
 fn daemon_command() -> Command {
@@ -47,40 +50,80 @@ fn daemon_command() -> Command {
 }
 
 impl DaemonBridge {
-    pub fn start(scope: SharedScope, emit: impl Fn(Value) + Send + 'static) -> Self {
+    pub fn start(scope: SharedScope, emit: impl Fn(Value) + Send + Sync + 'static) -> Self {
         Self::spawn(daemon_command(), scope, emit)
     }
 
     fn spawn(
         mut command: Command,
         scope: SharedScope,
-        emit: impl Fn(Value) + Send + 'static,
+        emit: impl Fn(Value) + Send + Sync + 'static,
     ) -> Self {
         let (requests, mut rx) = mpsc::channel(64);
         let (stop, mut stopping) = watch::channel(());
+        let online = watch::Sender::new(true);
+        let retry = Arc::new(Notify::new());
+        let bridge = Self {
+            requests,
+            stop,
+            online: online.clone(),
+            retry: retry.clone(),
+        };
         tauri::async_runtime::spawn(async move {
-            let Ok(mut child) = command
+            command
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
-                .kill_on_drop(true)
-                .spawn()
-            else {
-                eprintln!("无法启动星舟服务，请检查 SV_DAEMON_BIN");
-                return;
-            };
-            let input = child.stdin.take().unwrap();
-            let output = child.stdout.take().unwrap();
-            // Dropping the last bridge also wakes changed(). Cancel I/O before waiting for EOF.
-            tokio::select! {
-                _ = stopping.changed() => {}
-                _ = serve(input, output, &mut rx, &scope, emit) => eprintln!("{OFFLINE}"),
-            }
-            *scope.write().unwrap() = AssetScope::default();
-            if timeout(Duration::from_secs(1), child.wait()).await.is_err() {
-                let _ = child.kill().await;
+                .kill_on_drop(true);
+            loop {
+                if let Ok(mut child) = command.spawn() {
+                    let input = child.stdin.take().unwrap();
+                    let output = child.stdout.take().unwrap();
+                    // Dropping the last bridge also wakes changed(). Cancel I/O before waiting for EOF.
+                    let stopped = tokio::select! {
+                        _ = stopping.changed() => true,
+                        _ = serve(input, output, &mut rx, &scope, &emit) => false,
+                    };
+                    *scope.write().unwrap() = AssetScope::default();
+                    if !stopped {
+                        eprintln!("{OFFLINE}");
+                        online.send_replace(false);
+                    }
+                    // The next daemon needs this one's lock.
+                    if timeout(Duration::from_secs(1), child.wait()).await.is_err() {
+                        let _ = child.kill().await;
+                    }
+                    if stopped {
+                        return;
+                    }
+                } else {
+                    eprintln!("无法启动星舟服务，请检查 SV_DAEMON_BIN");
+                    online.send_replace(false);
+                }
+                // Fail requests until the user retries, so a daemon that cannot start never loops.
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = stopping.changed() => return,
+                        _ = retry.notified() => break,
+                        request = rx.recv() => if request.is_none() { return },
+                    }
+                }
+                online.send_replace(true);
             }
         });
-        Self { requests, stop }
+        bridge
+    }
+
+    /// False from the moment the daemon is lost until the user retries.
+    pub fn online(&self) -> watch::Receiver<bool> {
+        self.online.subscribe()
+    }
+
+    /// Start a new daemon if the last one is gone. Requests sent after this wait for it.
+    pub fn reconnect(&self) {
+        if !*self.online.borrow() {
+            self.retry.notify_one();
+        }
     }
 
     pub async fn rpc(&self, command: Value) -> Reply {
@@ -142,7 +185,7 @@ async fn serve(
     output: ChildStdout,
     requests: &mut mpsc::Receiver<Request>,
     scope: &SharedScope,
-    emit: impl Fn(Value),
+    emit: &impl Fn(Value),
 ) -> io::Result<()> {
     let mut lines = BufReader::new(output).lines();
     let hello = json!({"kind": "hello", "proto_version": 1, "build_id": env!("CARGO_PKG_VERSION")});
@@ -195,7 +238,7 @@ async fn serve(
                         let _ = reply.send(result);
                     }
                 } else if let Some(event) = frame.get_mut("event") {
-                    dispatch(event.take(), &mut delta, &emit);
+                    dispatch(event.take(), &mut delta, emit);
                 } else if let Some(roots) = frame.get("assetScope") {
                     *scope.write().unwrap() = AssetScope::from_daemon(roots);
                 }
@@ -292,5 +335,41 @@ mod tests {
             "cancel busy\nsettled\nclosed\n"
         );
         assert!(bridge.active_sessions().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn reconnect_starts_a_new_daemon() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut mock = Command::new("node");
+        mock.arg("tests/quit.cjs")
+            .env("SV_QUIT_LOG", temp.path().join("log"));
+        let bridge = DaemonBridge::spawn(mock, SharedScope::default(), |_| {});
+        let mut online = bridge.online();
+        let list = || bridge.rpc(json!({"kind": "list_sessions"}));
+        // Pressing retry while connected must not queue a restart.
+        bridge.reconnect();
+        for _ in 0..2 {
+            assert!(list().await.is_ok());
+            let crash = bridge.rpc(json!({"kind": "crash"})).await;
+            assert_eq!(crash.unwrap_err(), OFFLINE);
+            online.wait_for(|online| !online).await.unwrap();
+            assert_eq!(list().await.unwrap_err(), OFFLINE);
+            bridge.reconnect();
+        }
+        assert!(list().await.is_ok());
+        bridge.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn missing_daemon_stays_offline_and_quits() {
+        let mock = Command::new("/nonexistent/sv");
+        let bridge = DaemonBridge::spawn(mock, SharedScope::default(), |_| {});
+        for _ in 0..2 {
+            assert_eq!(bridge.rpc(json!({})).await.unwrap_err(), OFFLINE);
+            bridge.reconnect();
+        }
+        timeout(Duration::from_secs(1), bridge.shutdown())
+            .await
+            .unwrap();
     }
 }

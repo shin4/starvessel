@@ -9,6 +9,10 @@ export interface DeskError {
   detail?: string;
 }
 
+export function offlineError(): DeskError {
+  return { kind: 'offline', message: getT().errors.offline };
+}
+
 /**
  * Classifies real `sv-daemon` / Tauri host error strings into actionable UI feedback in the active locale.
  * The daemon reports errors in Chinese, so the matching below stays on the Chinese source strings.
@@ -49,10 +53,7 @@ export function classifyClientError(err: unknown, fallbackMessage?: string): Des
   }
 
   if (msg.includes('星舟服务未连接') || lower.includes('offline') || lower.includes('broken pipe')) {
-    return {
-      kind: 'offline',
-      message: t.offline,
-    };
+    return offlineError();
   }
 
   if (msg.includes('会话仍在运行') || lower.includes('busy')) {

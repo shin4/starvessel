@@ -327,8 +327,8 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,540 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,287 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
 | [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,361 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
-| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 1,008 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 12,940 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 38/38 + Playwright 28/28 |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 1,103 LOC | 4 ファイルで差し替え可能なシェル層 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,039 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 39/39 + Playwright 28/28 |
 
 </details>
 

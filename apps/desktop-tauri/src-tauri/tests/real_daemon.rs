@@ -20,7 +20,7 @@ pub mod daemon {
         bin: &Path,
         home: &Path,
         scope: SharedScope,
-        emit: impl Fn(Value) + Send + 'static,
+        emit: impl Fn(Value) + Send + Sync + 'static,
     ) -> DaemonBridge {
         #[cfg(unix)]
         let socket = home.join("sv.sock");

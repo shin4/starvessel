@@ -32,6 +32,12 @@ export function createTauriClient(): CoreClient {
   return {
     mode: 'tauri',
 
+    onDisconnect(handler) {
+      const unlisten = listen('sv:offline', () => handler());
+      return () => void unlisten.then((stop) => stop());
+    },
+    reconnect: () => invoke<void>('sv_reconnect'),
+
     listSessions: () => rpc<SessionSummary[]>({ kind: 'list_sessions' }),
     createSession: (workspace) => rpc<SessionSummary>({ kind: 'create_session', workspace }),
     openSession: (sessionId) => rpc<SessionEntry[]>({ kind: 'open_session', session_id: sessionId }),

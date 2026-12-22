@@ -30,7 +30,7 @@ export interface ComposerProps {
   onResolveConfirm: (id: string, decision: ConfirmDecision) => Promise<boolean>;
   onDismissError?: () => void;
   onOpenSettings?: () => void;
-  onRetryRefresh?: () => void;
+  onReconnect?: () => void;
   onOpenNotes?: () => void;
 }
 
@@ -66,7 +66,7 @@ export function Composer({
   onResolveConfirm,
   onDismissError,
   onOpenSettings,
-  onRetryRefresh,
+  onReconnect,
   onOpenNotes,
 }: ComposerProps) {
   const t = useT().composer;
@@ -164,19 +164,21 @@ export function Composer({
                   {deskError.kind === 'host_mismatch' ? t.reauthorizeHost : t.goSetKey}
                 </button>
               )}
-              {deskError.kind === 'offline' && onRetryRefresh && (
+              {deskError.kind === 'offline' && onReconnect && (
                 <button
                   type="button"
+                  data-testid="error-reconnect-btn"
                   className="sv-btn sv-btn-line"
                   onClick={() => {
                     onDismissError?.();
-                    onRetryRefresh();
+                    onReconnect();
                   }}
                 >
                   {t.retryConnection}
                 </button>
               )}
-              {onDismissError && (
+              {/* Sending stays disabled while offline. Keep the way back visible. */}
+              {onDismissError && deskError.kind !== 'offline' && (
                 <button
                   type="button"
                   className="sv-btn sv-btn-ghost sv-btn-icon"

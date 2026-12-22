@@ -21,6 +21,7 @@ import { L as fixtureText } from './core/fixture-client';
 import {
   applyStreamDelta,
   classifyClientError,
+  offlineError,
   getLatestNotes,
   isAbnormalDoneBeat,
   type DeskError,
@@ -98,6 +99,7 @@ export function App({ clientOverride }: AppProps) {
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const destinationDialog = useRef<HTMLDialogElement>(null);
   const [openedId, setOpenedId] = useState('');
+  const [connection, setConnection] = useState(0);
   const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const t = useT().app;
@@ -201,6 +203,33 @@ export function App({ clientOverride }: AppProps) {
   useEffect(() => {
     void refreshSessionsAndRules();
   }, [refreshSessionsAndRules]);
+
+  // A lost daemon takes its runs with it. Keep the transcript and draft on screen.
+  useEffect(
+    () =>
+      client.onDisconnect(() => {
+        setOpenedId('');
+        setStreamingEntryId(null);
+        setPendingConfirm(null);
+        setConfirmError(null);
+        setBeat(IDLE_BEAT);
+        setSessions((prev) => prev.map((s) => ({ ...s, active: false, needsAttention: false })));
+        setDeskError(offlineError());
+      }),
+    [client],
+  );
+
+  const reconnect = useCallback(async () => {
+    try {
+      await client.reconnect();
+    } catch (err: unknown) {
+      setDeskError(classifyClientError(err, getT().app.errors.listSessions));
+      return;
+    }
+    // Reopening the session replays its history and subscribes to the new daemon.
+    setConnection((n) => n + 1);
+    void refreshSessionsAndRules();
+  }, [client, refreshSessionsAndRules]);
 
   // Open session entries & subscribe to live ServerEvent stream
   useEffect(() => {
@@ -341,7 +370,7 @@ export function App({ clientOverride }: AppProps) {
       alive = false;
       unsubscribe?.();
     };
-  }, [activeSessionId, client, fixture, notify]);
+  }, [activeSessionId, client, connection, fixture, notify]);
 
   const previousTurn = useMemo(() => {
     // A live fork leaves the old branch visible. Follow its branch point back to the previous turn.
@@ -881,7 +910,7 @@ export function App({ clientOverride }: AppProps) {
             onResolveConfirm={handleResolveConfirm}
             onDismissError={() => setDeskError(null)}
             onOpenSettings={() => { setSettingsProvider(activeSession.provider); setSettingsOpen(true); }}
-            onRetryRefresh={() => void refreshSessionsAndRules()}
+            onReconnect={() => void reconnect()}
             onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
           />
         </main>
