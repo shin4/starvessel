@@ -79,6 +79,11 @@ export type {
 export interface CoreClient {
   readonly mode: 'tauri' | 'fixture';
 
+  /** Called when the local daemon is lost. Nothing works until `reconnect()`. */
+  onDisconnect(handler: () => void): () => void;
+  /** Starts a new daemon if the last one is gone. Later calls wait for it. */
+  reconnect(): Promise<void>;
+
   listSessions(): Promise<SessionSummary[]>;
   createSession(workspace: string | null): Promise<SessionSummary>;
   openSession(sessionId: string): Promise<SessionEntry[]>;

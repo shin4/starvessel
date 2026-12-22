@@ -666,6 +666,9 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
   return {
     mode: 'fixture',
 
+    onDisconnect: () => () => {},
+    async reconnect() {},
+
     async listSessions() {
       return structuredClone(sessions);
     },

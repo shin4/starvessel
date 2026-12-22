@@ -32,6 +32,11 @@ async fn sv_rpc(bridge: State<'_, DaemonBridge>, command: Value) -> Result<Value
     }
 }
 
+#[tauri::command]
+fn sv_reconnect(bridge: State<'_, DaemonBridge>) {
+    bridge.reconnect();
+}
+
 fn request_quit(app: &AppHandle) {
     if app.state::<Quitting>().0.swap(true, Ordering::SeqCst) {
         return;
@@ -110,9 +115,19 @@ pub fn run() {
         .manage(scope.clone())
         .setup(move |app| {
             let handle = app.handle().clone();
-            app.manage(DaemonBridge::start(scope, move |event| {
+            let bridge = DaemonBridge::start(scope, move |event| {
                 let _ = handle.emit("sv:event", event);
-            }));
+            });
+            let mut online = bridge.online();
+            app.manage(bridge);
+            let handle = app.handle().clone();
+            async_runtime::spawn(async move {
+                while online.changed().await.is_ok() {
+                    if !*online.borrow_and_update() {
+                        let _ = handle.emit("sv:offline", ());
+                    }
+                }
+            });
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("sv-asset", |ctx, request, responder| {
@@ -126,6 +141,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             sv_rpc,
+            sv_reconnect,
             host_pick_folder,
             host_open_external,
             host_reveal_path,
