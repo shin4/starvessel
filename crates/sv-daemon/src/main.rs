@@ -185,6 +185,8 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Action::Daemon { stdio: _, home, external_socket, idle_secs } => {
+            #[cfg(target_os = "macos")]
+            sv_runtime::adopt_login_path();
             let home = home.unwrap_or(default_home);
             let lock = DaemonLock::acquire(&home)?;
             let server = ExternalServer::bind(lock, &external_socket.unwrap_or_else(|| default_socket(&home)))?;
