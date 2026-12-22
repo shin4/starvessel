@@ -47,7 +47,7 @@ tempfile = "3"
 
 # Route-A process supervision, Windows Named Pipe SDDL & OS keychain
 libc = "0.2"
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
