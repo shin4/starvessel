@@ -97,7 +97,7 @@ fn assert_prefix(earlier: &ContextView, later: &ContextView) {
     assert!(a.system().eq(b.system()));
     assert!(prompt_bytes(b).starts_with(&prompt_bytes(a)));
     assert!(b.messages.starts_with(&a.messages));
-    assert_eq!(b.system_deltas, later.system_deltas);
+    assert!(b.system_deltas.starts_with(&a.system_deltas));
 }
 
 fn turns() -> Vec<SessionEntry> {
@@ -116,19 +116,16 @@ fn turns() -> Vec<SessionEntry> {
 #[test]
 fn prefix_never_changes_deltas_are_idempotent_even_after_reverting() {
     let a = view("系统\nA", &[rule("x", "甲")], &["原文"], None);
-    assert!(a.system_deltas.is_empty());
-    assert_eq!(a.sticky_prefix.initial_rule_ids, ["x"]);
-    assert_eq!(a.sticky_prefix.initial_notes, ["原文"]);
+    assert!(a.wire_prompt.system_deltas.is_empty());
     assert_eq!(a.wire_prompt.system_segments.len(), 2);
     assert!(a.wire_prompt.system_segments.iter().all(|s| s.cacheable));
     let next = [rule("x", "乙"), rule("y", "丙")];
     let b = view("系统 B", &next, &["新增"], Some(&a));
     assert_eq!(b.snapshot.buckets[1].detail_count, Some(3));
-    let delta = b.system_deltas.join("\n");
+    let delta = b.wire_prompt.system_deltas.join("\n");
     for value in ["乙", "丙", "新增", "原文", "系统 B"] {
         assert!(delta.contains(value));
     }
-    assert_eq!(b.wire_prompt.system_deltas, b.system_deltas);
     assert!(b
         .snapshot
         .turn_deltas
@@ -138,8 +135,11 @@ fn prefix_never_changes_deltas_are_idempotent_even_after_reverting() {
     assert_eq!(b.sticky_prefix, c.sticky_prefix);
     assert!(c.snapshot.turn_deltas.is_empty());
     let d = view("系统\nA", &[rule("x", "甲")], &["原文"], Some(&c));
-    assert!(d.system_deltas.starts_with(&b.system_deltas));
-    assert!(d.system_deltas.len() > b.system_deltas.len());
+    assert!(d
+        .wire_prompt
+        .system_deltas
+        .starts_with(&b.wire_prompt.system_deltas));
+    assert!(d.wire_prompt.system_deltas.len() > b.wire_prompt.system_deltas.len());
     assert_eq!(d.snapshot.buckets[1].detail_count, Some(2));
     for v in [&b, &c, &d] {
         assert_prefix(&a, v);
@@ -147,7 +147,8 @@ fn prefix_never_changes_deltas_are_idempotent_even_after_reverting() {
         assert_eq!(
             v.snapshot.total_tokens,
             a.snapshot.total_tokens
-                + v.system_deltas
+                + v.wire_prompt
+                    .system_deltas
                     .iter()
                     .map(|s| estimate_tokens(s))
                     .sum::<u64>()
@@ -181,7 +182,7 @@ fn four_turns_preserve_every_sent_byte_including_the_reply_and_delta() {
     let a = run(&h[..1], "甲", "旧", None);
     let b = run(&h[..3], "甲", "旧", Some(&a));
     assert_prefix(&a, &b);
-    assert!(b.system_deltas.is_empty());
+    assert!(b.wire_prompt.system_deltas.is_empty());
     let mut with_reply = b.wire_prompt.clone();
     with_reply.messages.push(PromptMessage::Assistant {
         text: h[3].text.clone().unwrap(),
@@ -192,7 +193,7 @@ fn four_turns_preserve_every_sent_byte_including_the_reply_and_delta() {
     assert_prefix(&b, &c);
     assert!(prompt_bytes(&c.wire_prompt).starts_with(&prompt_bytes(&with_reply)));
     assert_eq!(
-        c.system_deltas,
+        c.wire_prompt.system_deltas,
         [
             "更新规则 x：乙",
             "让 AI 记住（移除）：旧",
@@ -202,7 +203,7 @@ fn four_turns_preserve_every_sent_byte_including_the_reply_and_delta() {
     assert_eq!(
         c.wire_prompt.messages[4..],
         [
-            PromptMessage::User(c.system_deltas.join("\n")),
+            PromptMessage::User(c.wire_prompt.system_deltas.join("\n")),
             PromptMessage::User(h[4].text.clone().unwrap()),
         ]
     );
@@ -214,7 +215,8 @@ fn four_turns_preserve_every_sent_byte_including_the_reply_and_delta() {
     assert_eq!(
         c.entry_context.buckets[1],
         baseline.entry_context.buckets[1]
-            + c.system_deltas
+            + c.wire_prompt
+                .system_deltas
                 .iter()
                 .map(|s| estimate_tokens(s))
                 .sum::<u64>()
@@ -225,7 +227,7 @@ fn four_turns_preserve_every_sent_byte_including_the_reply_and_delta() {
     let d = run(&h, "乙", "新", Some(&c));
     assert_prefix(&c, &d);
     assert_eq!(d.wire_prompt.messages.len(), 8);
-    assert_eq!(c.system_deltas, d.system_deltas);
+    assert_eq!(c.wire_prompt.system_deltas, d.wire_prompt.system_deltas);
 }
 
 #[test]
@@ -315,66 +317,67 @@ fn compaction_freezes_current_state_then_accepts_new_edits_in_the_tail() {
         },
     );
     assert_prefix(&a, &b);
-    for sliced in [false, true] {
-        let input = |end| ContextBuildInput {
-            base_system: "新系统",
-            compaction_summary: Some("进度一"),
-            compacted_before_id: (!sliced).then_some(h[2].id.as_str()),
-            lineage: &h[if sliced { 2 } else { 0 }..end],
-            ..Default::default()
-        };
-        let compact = build(&active, &["保留甲", "保留乙"], Some(&b), input(3));
-        assert!(compact.system_deltas.is_empty());
-        assert_eq!(
-            compact.wire_prompt.messages,
-            [PromptMessage::User(h[2].text.clone().unwrap())]
-        );
-        let system = &compact.wire_prompt.system_segments;
-        assert_eq!(system[..2], a.wire_prompt.system_segments);
-        assert_eq!(system.len(), 3);
-        let recap = &system[2];
-        assert!(!recap.cacheable);
-        assert!(recap.text.starts_with("此前摘要：进度一"));
-        for text in ["新系统", "保留规则", "保留甲", "保留乙"] {
-            assert!(recap.text.contains(text), "{recap:?}");
-        }
-        assert!(!recap.text.contains("最初") && !recap.text.contains("旧规则"));
-        let edit = build(&active, &["保留乙", "新条目"], Some(&compact), input(5));
-        assert_prefix(&compact, &edit);
-        assert_eq!(
-            edit.system_deltas,
-            ["让 AI 记住（移除）：保留甲", "让 AI 记住（新增）：新条目"]
-        );
-        assert_eq!(
-            edit.wire_prompt.messages[2..],
-            [
-                PromptMessage::User(edit.system_deltas.join("\n")),
-                PromptMessage::User(h[4].text.clone().unwrap()),
-            ]
-        );
-        let next = build(&active, &["保留乙", "新条目"], Some(&edit), input(7));
-        assert_prefix(&edit, &next);
-        let again = build(
-            &active,
-            &["保留乙", "新条目"],
-            Some(&next),
-            ContextBuildInput {
-                compaction_summary: Some("进度二"),
-                compacted_before_id: None,
-                lineage: &h[6..],
-                ..input(7)
-            },
-        );
-        assert!(again.system_deltas.is_empty());
-        let text = &again.wire_prompt.system_segments[2].text;
-        assert!(text.contains("保留乙") && text.contains("新条目") && !text.contains("保留甲"));
+    let input = |end| ContextBuildInput {
+        base_system: "新系统",
+        compaction_summary: Some("进度一"),
+        compacted_up_to_id: Some(&h[1].id),
+        lineage: &h[..end],
+        ..Default::default()
+    };
+    let compact = build(&active, &["保留甲", "保留乙"], Some(&b), input(3));
+    assert!(compact.wire_prompt.system_deltas.is_empty());
+    assert_eq!(
+        compact.wire_prompt.messages,
+        [PromptMessage::User(h[2].text.clone().unwrap())]
+    );
+    let system = &compact.wire_prompt.system_segments;
+    assert_eq!(system[..2], a.wire_prompt.system_segments);
+    assert_eq!(system.len(), 3);
+    let recap = &system[2];
+    assert!(!recap.cacheable);
+    assert!(recap.text.starts_with("此前摘要：进度一"));
+    for text in ["新系统", "保留规则", "保留甲", "保留乙"] {
+        assert!(recap.text.contains(text), "{recap:?}");
     }
+    assert!(!recap.text.contains("最初") && !recap.text.contains("旧规则"));
+    let edit = build(&active, &["保留乙", "新条目"], Some(&compact), input(5));
+    assert_prefix(&compact, &edit);
+    assert_eq!(
+        edit.wire_prompt.system_deltas,
+        ["让 AI 记住（移除）：保留甲", "让 AI 记住（新增）：新条目"]
+    );
+    assert_eq!(
+        edit.wire_prompt.messages[2..],
+        [
+            PromptMessage::User(edit.wire_prompt.system_deltas.join("\n")),
+            PromptMessage::User(h[4].text.clone().unwrap()),
+        ]
+    );
+    let next = build(&active, &["保留乙", "新条目"], Some(&edit), input(7));
+    assert_prefix(&edit, &next);
+    let again = build(
+        &active,
+        &["保留乙", "新条目"],
+        Some(&next),
+        ContextBuildInput {
+            compaction_summary: Some("进度二"),
+            compacted_up_to_id: Some(&h[5].id),
+            ..input(7)
+        },
+    );
+    assert!(again.wire_prompt.system_deltas.is_empty());
+    let text = &again.wire_prompt.system_segments[2].text;
+    assert!(text.contains("保留乙") && text.contains("新条目") && !text.contains("保留甲"));
 }
 
 #[test]
 fn compaction_shifts_retained_batches_by_projected_messages_only() {
     let mut h = turns();
     h.splice(0..0, history().drain(..2));
+    // The two synthetic sources both number their entries from zero.
+    for (i, e) in h.iter_mut().enumerate() {
+        e.id = format!("e_{i:08x}");
+    }
     let input = |end| ContextBuildInput {
         lineage: &h[..end],
         ..Default::default()
@@ -383,12 +386,12 @@ fn compaction_shifts_retained_batches_by_projected_messages_only() {
     let b = build(&[], &["甲"], Some(&a), input(5));
     let c = build(&[], &["甲", "乙"], Some(&b), input(7));
     let compact = |end| ContextBuildInput {
-        compacted_before_id: Some(&h[4].id),
+        compacted_up_to_id: Some(&h[3].id),
         compaction_summary: Some("已完成"),
         ..input(end)
     };
     let d = build(&[], &["甲", "乙"], Some(&c), compact(7));
-    assert_eq!(d.system_deltas, ["让 AI 记住（新增）：乙"]);
+    assert_eq!(d.wire_prompt.system_deltas, ["让 AI 记住（新增）：乙"]);
     assert_eq!(d.wire_prompt.messages, c.wire_prompt.messages[3..]);
     let e = build(&[], &["甲", "乙"], Some(&d), compact(9));
     assert_prefix(&d, &e);
@@ -399,17 +402,20 @@ fn compaction_shifts_retained_batches_by_projected_messages_only() {
 fn emptied_initial_state_is_explicit_in_the_empty_tail_summary() {
     let a = view("系统", &[rule("x", "不再生效")], &["旧条目"], None);
     let b = view("系统", &[], &[], Some(&a));
+    let h = turns();
     let c = build(
         &[],
         &[],
         Some(&b),
         ContextBuildInput {
             base_system: "系统",
+            lineage: &h[..1],
+            compacted_up_to_id: Some(&h[0].id),
             compaction_summary: Some("已结束"),
             ..Default::default()
         },
     );
-    assert!(c.system_deltas.is_empty());
+    assert!(c.wire_prompt.system_deltas.is_empty());
     assert_eq!(c.wire_prompt.system_segments, a.wire_prompt.system_segments);
     let [PromptMessage::User(recap)] = &c.wire_prompt.messages[..] else {
         panic!()
@@ -516,7 +522,6 @@ fn safe_cut_keeps_pairs_and_summary_is_not_a_causal_entry() {
     assert!(select_compaction_slice(&h[..6], 1).is_none());
     let plan = select_compaction_slice(&h, 2).unwrap();
     assert_eq!(plan.kept_tail_start, 6);
-    assert_eq!(plan.older_entries, h[2..6]);
     let messages = plan.compaction_prompt.messages;
     assert_eq!(messages.len(), 5);
     assert!(matches!(&messages[3],PromptMessage::ToolResult{call_id, ..} if call_id=="f"));
@@ -529,7 +534,7 @@ fn safe_cut_keeps_pairs_and_summary_is_not_a_causal_entry() {
         lineage: &h,
         previous_snapshot: Some(&before.snapshot),
         compaction_summary: Some("查过了"),
-        compacted_before_id: Some(&h[6].id),
+        compacted_up_to_id: Some(&h[5].id),
         ..Default::default()
     });
     assert_eq!(v.wire_prompt.messages.len(), 2);
@@ -548,7 +553,7 @@ fn safe_cut_keeps_pairs_and_summary_is_not_a_causal_entry() {
         let stale = assemble_context(&ContextBuildInput {
             lineage: &h,
             compaction_summary: Some("无效"),
-            compacted_before_id: Some(invalid),
+            compacted_up_to_id: Some(invalid),
             ..Default::default()
         });
         assert_eq!(before.wire_prompt, stale.wire_prompt);

@@ -96,7 +96,7 @@
 </picture>
 </p>
 
-- **実行中の割り込みとキュー**：脱線するのをただ待ってやり直す必要はありません。<kbd>Enter</kbd> で現在のステップ完了後すぐに割り込んで軌道修正、<kbd>⌘</kbd> <kbd>Enter</kbd> で次の作業をキューに追加、<kbd>Esc</kbd> <kbd>Esc</kbd> で穏やかに緊急停止し、子プロセスツリーを片付けます。
+- **実行中の割り込みとキュー**：脱線するのをただ待ってやり直す必要はありません。<kbd>Enter</kbd> で現在のステップ完了後すぐに割り込んで軌道修正、<kbd>⌘</kbd> <kbd>Enter</kbd> で次の作業をキューに追加、<kbd>Esc</kbd> <kbd>Esc</kbd> で穏やかに緊急停止し、子プロセスツリーを片付けます。キャンセルや中断で未送信のまま残った指示は、手動で入力欄に戻せます。自動送信はされません。
 - **CJK 入力メソッド（IME）への干渉ゼロ**：メイン入力欄はネイティブの `<textarea>` を堅持し（`contenteditable` は不使用）、`isComposing` + `keyCode === 229` + 50ms のデバウンスを重ねています。変換中は確認バーが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりすることはありません。
 - **正直な変更と取り消し**：StarVessel 自身が変更するファイルは、書き込み前に `.undo/` へ自動バックアップされ、ファイル単位の Diff とワンクリックの取り消しに対応します。`exec` コマンドや外部 Agent がディスク上で変更したファイルは、ターン終了後に「外部変更 · 取り消し不可」としてありのまま一覧表示し、`git diff` でのレビューへ案内します。何でも元に戻せるふりは決してしません。
 - **外部 Agent** の検出結果は設定画面で確認できます。バックエンドは Codex と ACP への委任に対応していますが、デスクトップの入力欄からはまだ委任できません。図のサブトラックはデモデータです。
@@ -318,19 +318,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 10,493 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 10,691 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 866 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
-| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,200 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 60 件を 0.00 秒で実行 |
+| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 894 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
+| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,197 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 59 件を 0.00 秒で実行 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,712 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,287 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,428 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,601 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 1,103 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,039 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 39/39 + Playwright 28/28 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,173 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 40/40 + Playwright 28/28 |
 
 </details>
 

@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,493 LOC**（纯同步心脏 `sv-core` 锁定 **2,200 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,039 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,691 LOC**（纯同步心脏 `sv-core` 锁定 **2,197 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,173 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -134,6 +134,12 @@ flowchart TD
 {"id":"e_f82b119c","parent":"e_c7192b01","ts":1766041290,"type":"user","text":"换个思路：改用无锁原子版本号校验"}
 ```
 
+**回放顺序与精简恢复**
+
+- 插话和续做先以链外 `meta` 保存原文和 `queued_kind`。内核消费时，daemon 按 `step()` 返回的追加范围顺序写入正式记录，用 `input_id` 关联原文。规则反馈、截断和工具参数解析失败的重试提示也按原位写入 `feedback`，投影给模型时使用用户角色。
+- 取消时为未消费输入追加取消标记。断电后仍无消费或取消记录的输入显示为中断。两种情况都只允许用户手动放回输入框，重启时不会执行。分叉不会让已消费输入重新出现。
+- 常规模型请求前，链外 `meta.checkpoint` 记录冻结前缀、尾部增量锚点、精简摘要和切点的持久 ID。恢复时校验检查点属于当前分支，切点在锚点之前或与之重合，且不拆开工具调用和结果。分叉后重新建立检查点。旧会话缺少有效检查点时只回放可用历史。
+
 **8 项 JSONL v1 健壮性纪律 + 6 条文件护栏（单一解析归属：`sv-core::tree` 纯解析，`sv-runtime::storage` 纯文件 I/O）**：
 1. **单写者排他锁**：`daemon.lock`（`File::try_lock_exclusive`）确保仅 `sv-daemon` 按会话串行追加写盘。
 2. **断电自愈与零静默丢字节**：加载时若末行半截截断，先把原始残片备份到 `<id>.jsonl.corrupt` 再裁剪到最后一个 `\n`；若中间行有手改笔误，跳过并提示行号，**且将其指向缺失 `parent` 的子节点自动重挂（Orphan Re-parenting）到最近有效祖先并记 `reparented_from`**，绝不断树。
@@ -181,7 +187,7 @@ flowchart TD
    - **如实披露双 OS 钥匙串差异**：macOS Keychain 按代码签名身份实施条目级 ACL（故 M0-1 必测签名身份与 Keychain 访问）；Windows 凭据管理器（`CredReadW`）按用户登录会话隔离，**避免将已保存密钥回传 WebView，但无法防同用户下恶意未沙箱 `exec` 进程主动调用 Win32 API 窃密**。
 3. **握手、断线在途补齐与空闲退出（`#9`）**：
    - 首帧执行 `hello { proto_version, build_id }` 握手，应用升级遇版本不匹配时旧进程优雅排空退出、新宿主无缝拉起。
-   - `sv-daemon` 在内存中为活跃 Turn 维护环形 `StreamDelta` 缓冲与挂起的 `ConfirmRequest`；UI 重连 `subscribe(afterEntryId)` 时按序补发「JSONL 增量 → 在途流缓冲 → 挂起确认卡」，杜绝刷新丢流或丢审批卡。
+   - `sv-daemon` 在内存中为活跃 Turn 维护环形 `StreamDelta` 缓冲与挂起的 `ConfirmRequest`；UI 重连 `subscribe(afterEntryId)` 时按序补发「JSONL 增量 → 活跃 Peer 快照 → 在途流缓冲 → 挂起确认卡」。日常日志通过 `peer_log` 按轨道 ID 和分片偏移量追加，每批最多 32 个连续分片。订阅快照和终态记录包含完整日志。
    - 父宿主 `--stdio` 断开且无活跃 Run/外部客户端时，宽限 **30 秒**后自动优雅退出并释放 `daemon.lock`。
    - **断线后手动重连**：daemon 意外退出时，桌面壳推送 `sv:offline`，界面保留对话与草稿、停止发送并显示「重试连接」。点击后 `CoreClient.reconnect()` 启动新 daemon，界面重新打开会话并订阅。不自动重启，避免无法启动时反复循环；中断的 Run 按 JSONL 恢复规则显示为已中断。
    - **运行中退出先询问**：⌘Q、关窗口时若有活跃 Run（含等待确认），桌面壳弹出原生对话框「继续运行 / 停止并退出」；没有活跃 Run 时直接退出。每次退出都先取消全部 Run 并等待命令终止（最多 5 秒），再关闭 daemon，避免 macOS 上留下孤儿进程。从 Dock 退出、注销或关机时系统不给询问机会，仅执行清理。
@@ -523,9 +529,10 @@ sequenceDiagram
 
   User->>Host: 运行中按 Enter 插话 (Steer)
   Host->>Daemon: 经父子私有 --stdio 通道发送 steer (hello 已握手)
-  Daemon->>RT: 追加写入 sessions/*.jsonl (单写者锁保护)
+  Daemon->>RT: 将插话原文作为链外 meta 追加到 sessions/*.jsonl
   Daemon->>Core: 当前动作结束后驱动 step() 消费插话并重装 4 桶上下文
-  Core-->>Daemon: 返回 StreamModel Effect 与 ContextSnapshot
+  Core-->>Daemon: 返回有序追加范围、StreamModel Effect 与 ContextSnapshot
+  Daemon->>RT: 按消费顺序落盘正式记录及上下文检查点
   Daemon->>Daemon: 校验 Host 绑定后经 sv-llm 读取 keyring 流式推理 (ThoughtBlock)
   Daemon->>RT: 对模型提议目标路径预解析 PathFacts (canonical/symlink)
   Daemon->>Core: 喂回模型响应与 PathFacts 执行 before_tool 与 TrustMode 检查

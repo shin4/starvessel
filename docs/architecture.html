@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">10,493 LOC Rust · 5 Crates · 历史实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">10,691 LOC Rust · 5 Crates · 历史实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
             </div>
           </div>
         </div>
@@ -522,7 +522,7 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '13,039 LOC TS/CSS · 39 单测 · 28 E2E',
+          loc: '13,173 LOC TS/CSS · 40 单测 · 28 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
@@ -569,10 +569,10 @@
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · 866 LOC',
+          sub: 'ts-rs 单源生成 · 894 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '866 LOC Rust（ts-export 可选特性）',
+          loc: '894 LOC Rust（ts-export 可选特性）',
           milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
@@ -600,8 +600,8 @@ pub struct PathFacts {
           sub: '5 阶段 Loop · 4 桶上下文 · 5 槽规则',
           band: '第二层 · Crate #2 (纯同步 Sans-I/O)',
           accentVar: 'var(--primary)',
-          loc: '2,200 / 2,200 LOC（CI 锁边界）',
-          milestone: 'v2.0 已落地 · 60/60 纯单测 0.00s',
+          loc: '2,197 / 2,200 LOC（CI 锁边界）',
+          milestone: 'v2.0 已落地 · 59/59 纯单测 0.00s',
           x: 358, y: 202, w: 292, h: 68,
           role: '100% 纯同步 Sans-I/O 状态机心脏：CI 门禁禁止 tokio/reqwest/libc/windows-sys/keyring/tauri，以确定性纯函数驱动循环、零击穿缓存上下文与规则。',
           highlights: [
@@ -626,7 +626,7 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,428 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,601 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
@@ -634,7 +634,7 @@ pub fn step(
             { title: '端口化 EffectExecutor (~600 LOC)', desc: '对 LlmPort 与 RuntimePort 参数化，支持 tokio::time::pause() 确定性测试流取消、Steer 竞态、30ms 帧合并与重连回放。' },
             { title: '双通道 IPC（移除 interprocess 依赖）', desc: '父宿主私有 --stdio 独占特权；外部通道改用原生 tokio::net::UnixListener (~20 LOC) 与 Windows ServerOptions + ~45 LOC SDDL，仅限只读/steer/cancel。' },
             { title: '钥匙串诚实边界 + base_url 主机绑定', desc: '密钥绑定目标 Host，更换主机或端口须重新授权；诚实说明 macOS Keychain 绑代码签名身份，Windows CredReadW 属同用户会话隔离（防配置/WebView 泄露，不防恶意同用户 exec）。' },
-            { title: 'hello 握手、重连回放与 30s 空闲退出', desc: '首帧校验 proto_version/build_id；内存保留在途流环形缓冲与挂起确认卡供重连补齐；父管道断开且空闲 30s 自动释放锁退出。' }
+            { title: 'hello 握手、重连回放与 30s 空闲退出', desc: '首帧校验 proto_version/build_id；peer_log 按轨道和偏移量追加分片，重连时补发活跃 Peer 的状态与完整日志、在途流和挂起确认卡；父管道断开且空闲 30s 自动释放锁退出。' }
           ],
           snippetTitle: '单一二进制入口与双通道职责',
           snippet:
@@ -681,7 +681,7 @@ sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
           x: 504, y: 404, w: 242, h: 68,
           role: '全人类可读的纯文本目录：版本化 JSONL v1 会话树、相对路径、断电留底自愈与 1–2 字中文精准检索。',
           highlights: [
-            { title: '健壮 JSONL v1 规范（#5 全吸收）', desc: '首行 "v":1、随机 8-hex ID（e_7f3a9c12）、工作区相对路径、context_summary 移出因果 parent 链（内嵌于 assistant 或独立 meta 行）。' },
+            { title: '健壮 JSONL v1 规范（#5 全吸收）', desc: '首行 "v":1、随机 8-hex ID（e_7f3a9c12）、工作区相对路径、链外 meta 保存排队输入和上下文检查点。重启时校验分支与切点，再恢复冻结前缀、增量和摘要。' },
             { title: '断电自愈与零静默丢字节', desc: '裁剪半截尾行前先保留原始残片至 .corrupt；损坏中间行跳过并自动孤儿重挂（reparented_from）；未配对 tool_call 加载时补齐 interrupted/uncertain 占位防 HTTP 400。' },
             { title: '安全原子写 + 并行中文搜索', desc: 'daemon.lock 单写者锁 + Windows 10/30/80ms 退避原子写；>32 KiB 溢出 .blobs/；并行 grep-searcher + 可见文本字段过滤，1–2 字中文目标 <15–80ms；头尾校验 index.json 目标 <5ms 加载 2,000 会话。' }
           ],
@@ -833,7 +833,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           ],
           inbound: [
             '~30ms 合并推送的 StreamDelta 与结构化事件',
-            '重连三段补齐：JSONL 增量 → 内存环形在途流缓冲 → 挂起 ConfirmRequest'
+            '重连按序补齐 JSONL 增量 → 活跃 Peer 快照 → 在途流缓冲 → 挂起 ConfirmRequest'
           ],
           guardrails: [
             '零 127.0.0.1 TCP 端口，移除 interprocess crate；Win 强制 first_pipe_instance + reject_remote_clients + SDDL DACL。',
@@ -1112,8 +1112,8 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
               focusId: 'e_shell_daemon'
             },
             {
-              title: '3. 单写者锁落盘 JSONL v1（随机 8-hex ID + 相对路径）',
-              desc: 'sv-daemon 经 RuntimePort 在 daemon.lock 保护下将 {"id":"e_7f8a9b0c","type":"steer"} 追加进会话树；断电重连时也会保留未配对恢复能力与 .corrupt 留底。',
+              title: '3. 先保存排队输入',
+              desc: 'sv-daemon 将原文写入因果链外的 meta。取消或中断后，未消费的输入可手动放回输入框，不会自动发送。',
               nodes: ['daemon', 'runtime', 'storage'],
               edges: ['e_daemon_runtime', 'e_runtime_storage'],
               reverseEdges: [],
@@ -1122,7 +1122,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
             },
             {
               title: '4. 纯同步 sv-core 消费插话并重装 4 桶上下文',
-              desc: '当前原子动作结束后，EffectExecutor 调用纯同步 step() 吃进插话队列，重装 4 桶 ContextView（固定头部前缀保留 KV-Cache，变化明细单列本条插话）。',
+              desc: '当前动作结束后，step() 消费插话并重装上下文。EffectExecutor 按内核给出的顺序落盘回复、工具结果、反馈和插话，再保存检查点并请求模型。',
               nodes: ['daemon', 'core'],
               edges: ['e_daemon_core'],
               reverseEdges: [],

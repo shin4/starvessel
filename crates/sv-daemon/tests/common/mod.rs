@@ -80,7 +80,7 @@ pub fn send(id: &str) -> Command {
 }
 pub fn done(calls: Vec<ToolCallItem>) -> Event {
     Event::Done {
-        finish_reason: sv_llm::FinishReason::Stop,
+        finish_reason: if calls.is_empty() { sv_llm::FinishReason::Stop } else { sv_llm::FinishReason::ToolCalls },
         assembled_thought: None,
         usage: None,
         tool_calls: calls,

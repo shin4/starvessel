@@ -50,6 +50,7 @@ impl WirePrompt {
                 Steer => "插话",
                 FollowUp => "续做",
                 User => "对话",
+                Feedback => "执行反馈",
                 Assistant => "回复",
                 ToolResult => {
                     let Some(call_id) = &e.call_id else { continue };
@@ -100,19 +101,7 @@ impl WirePrompt {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StickyPrefix {
-    pub base_system: String,
-    pub initial_rules_and_notes: String,
-    pub initial_rule_ids: Vec<String>,
-    pub initial_notes: Vec<String>,
-    active_system: String,
-    active_rules: Vec<(String, String)>,
-    active_notes: Vec<String>,
-    batches: Vec<(usize, Changes)>,
-    sent_base_msgs: usize,
-    epoch: Option<(String, String)>,
-}
+pub use sv_types::StickyPrefix;
 type Changes = Vec<(ContextBucketKey, String)>;
 // Keep each configuration field and its default together.
 macro_rules! config {
@@ -138,8 +127,8 @@ config! {
         base_system: &'a str = "", before_prompt_rules: &'a [Hook<'a>] = &[],
         pinned_notes: &'a [String] = &[], lineage: &'a [SessionEntry] = &[],
         compaction_summary: Option<&'a str> = None,
-        /// First retained entry. A boundary from a different branch is ignored.
-        compacted_before_id: Option<&'a str> = None, sticky_prefix: Option<&'a StickyPrefix> = None,
+        /// Last summarized entry, always a durable id on the current branch.
+        compacted_up_to_id: Option<&'a str> = None, sticky_prefix: Option<&'a StickyPrefix> = None,
         previous_snapshot: Option<&'a ContextSnapshot> = None,
         last_usage: Option<&'a TokenUsage> = None,
         limit_tokens: u64 = ContextConfig::default().limit_tokens,
@@ -149,92 +138,89 @@ config! {
 #[derive(Debug)]
 pub struct ContextView {
     pub sticky_prefix: StickyPrefix,
-    pub system_deltas: Vec<String>,
     pub snapshot: ContextSnapshot,
     pub entry_context: EntryContext,
     pub needs_compaction: bool,
     pub wire_prompt: WirePrompt,
 }
 
-impl StickyPrefix {
-    fn render(rules: &[(String, String)], notes: &[String]) -> String {
-        let lines = rules.iter().map(|(id, text)| format!("规则 {id}：{text}"));
-        let lines: Vec<_> = lines.chain(notes.iter().cloned()).collect();
-        lines.join("\n")
-    }
-    fn update(input: &ContextBuildInput) -> (Self, Changes) {
-        let rule = |h: &Hook| (h.rule.id.clone(), rule_text(h.rule).to_owned());
-        let rules: Vec<_> = input.before_prompt_rules.iter().map(rule).collect();
-        let (notes, system) = (input.pinned_notes, input.base_system);
-        let mut lines = vec![];
-        let Some(mut p) = input.sticky_prefix.cloned() else {
-            let initial_rules_and_notes = Self::render(&rules, notes);
-            let prefix = crate::tree::with_defaults! {
-                Self {
-                    base_system: system.into(), initial_rules_and_notes,
-                    initial_rule_ids: rules.iter().map(|(id, _)| id.clone()).collect(),
-                    initial_notes: notes.to_vec(), active_notes: notes.to_vec(),
-                    active_system: system.into(), active_rules: rules,
-                }
-                default { batches, sent_base_msgs, epoch }
-            };
-            return (prefix, lines);
+fn render(rules: &[(String, String)], notes: &[String]) -> String {
+    let lines = rules.iter().map(|(id, text)| format!("规则 {id}：{text}"));
+    let lines: Vec<_> = lines.chain(notes.iter().cloned()).collect();
+    lines.join("\n")
+}
+fn update(input: &ContextBuildInput) -> (StickyPrefix, Changes) {
+    let rule = |h: &Hook| (h.rule.id.clone(), rule_text(h.rule).to_owned());
+    let rules: Vec<_> = input.before_prompt_rules.iter().map(rule).collect();
+    let (notes, system) = (input.pinned_notes, input.base_system);
+    let mut lines = vec![];
+    let Some(mut p) = input.sticky_prefix.cloned() else {
+        let initial_rules_and_notes = render(&rules, notes);
+        let prefix = StickyPrefix {
+            base_system: system.into(),
+            initial_rules_and_notes,
+            active_notes: notes.to_vec(),
+            active_system: system.into(),
+            active_rules: rules,
+            ..Default::default()
         };
-        if p.active_system != system {
-            lines.push((System, format!("更新系统设定：{system}")));
-            p.active_system = system.into();
-        }
-        for (id, old) in &p.active_rules {
-            if !rules.iter().any(|(key, _)| key == id) {
-                lines.push((RulesAndNotes, format!("撤销规则 {id}：{old}")));
-            }
-        }
-        for (id, text) in rules.iter().filter(|r| !p.active_rules.contains(r)) {
-            lines.push((RulesAndNotes, format!("更新规则 {id}：{text}")));
-        }
-        for note in p.active_notes.iter().filter(|n| !notes.contains(n)) {
-            lines.push((RulesAndNotes, format!("让 AI 记住（移除）：{note}")));
-        }
-        for note in notes.iter().filter(|n| !p.active_notes.contains(n)) {
-            lines.push((RulesAndNotes, format!("让 AI 记住（新增）：{note}")));
-        }
-        (p.active_notes, p.active_rules) = (notes.to_vec(), rules);
-        (p, lines)
+        return (prefix, lines);
+    };
+    if p.active_system != system {
+        lines.push((System, format!("更新系统设定：{system}")));
+        p.active_system = system.into();
     }
-    fn compact(&mut self, summary: &str, older: Option<&[SessionEntry]>) -> String {
-        if let Some((_, text)) = self.epoch.as_ref().filter(|(s, _)| s == summary) {
-            return text.clone();
+    for (id, old) in &p.active_rules {
+        if !rules.iter().any(|(key, _)| key == id) {
+            lines.push((RulesAndNotes, format!("撤销规则 {id}：{old}")));
         }
-        let visible =
-            |e: &&SessionEntry| content(e) || e.entry_type == ToolResult && e.call_id.is_some();
-        let count = |es: &[SessionEntry]| es.iter().filter(visible).count();
-        let dropped = older.map_or(self.sent_base_msgs, count);
-        self.batches.retain_mut(|(at, _)| {
-            *at = at.saturating_sub(dropped);
-            *at > 0
-        });
-        self.sent_base_msgs = self.sent_base_msgs.saturating_sub(dropped);
-        let mut text = format!("此前摘要：{summary}");
-        if self.active_system != self.base_system {
-            text += &format!("\n更新系统设定：{}", self.active_system);
-        }
-        let active = Self::render(&self.active_rules, &self.active_notes);
-        if !active.is_empty() {
-            text += &format!("\n现行规则和「让 AI 记住」仅限：\n{active}");
-        } else if !self.initial_rules_and_notes.is_empty() {
-            text += "\n规则和「让 AI 记住」已清空。";
-        }
-        self.epoch = Some((summary.into(), text.clone()));
-        text
     }
+    for (id, text) in rules.iter().filter(|r| !p.active_rules.contains(r)) {
+        lines.push((RulesAndNotes, format!("更新规则 {id}：{text}")));
+    }
+    for note in p.active_notes.iter().filter(|n| !notes.contains(n)) {
+        lines.push((RulesAndNotes, format!("让 AI 记住（移除）：{note}")));
+    }
+    for note in notes.iter().filter(|n| !p.active_notes.contains(n)) {
+        lines.push((RulesAndNotes, format!("让 AI 记住（新增）：{note}")));
+    }
+    (p.active_notes, p.active_rules) = (notes.to_vec(), rules);
+    (p, lines)
+}
+fn compact(p: &mut StickyPrefix, summary: &str, older: &[SessionEntry]) -> String {
+    if let Some((_, text)) = p.epoch.as_ref().filter(|(s, _)| s == summary) {
+        return text.clone();
+    }
+    let visible =
+        |e: &&SessionEntry| content(e) || e.entry_type == ToolResult && e.call_id.is_some();
+    let count = older.iter().filter(visible).count();
+    let dropped = count.saturating_sub(p.dropped_messages);
+    p.dropped_messages = count;
+    p.batches.retain_mut(|(at, _)| {
+        *at = at.saturating_sub(dropped);
+        *at > 0
+    });
+    p.sent_base_msgs = p.sent_base_msgs.saturating_sub(dropped);
+    let mut text = format!("此前摘要：{summary}");
+    if p.active_system != p.base_system {
+        text += &format!("\n更新系统设定：{}", p.active_system);
+    }
+    let active = render(&p.active_rules, &p.active_notes);
+    if !active.is_empty() {
+        text += &format!("\n现行规则和「让 AI 记住」仅限：\n{active}");
+    } else if !p.initial_rules_and_notes.is_empty() {
+        text += "\n规则和「让 AI 记住」已清空。";
+    }
+    p.epoch = Some((summary.into(), text.clone()));
+    text
 }
 
 fn content(e: &SessionEntry) -> bool {
-    matches!(e.entry_type, Assistant | User | Steer | FollowUp)
+    matches!(e.entry_type, Assistant | User | Steer | FollowUp | Feedback)
 }
 fn cut(entries: &[SessionEntry], keep: usize) -> Option<usize> {
     let start = |&i: &usize| match entries[i].entry_type {
-        User | FollowUp | Steer => true,
+        User | FollowUp | Steer | Feedback => true,
         Assistant => i > 0 && entries[i - 1].entry_type == ToolResult,
         _ => false,
     };
@@ -244,7 +230,6 @@ fn cut(entries: &[SessionEntry], keep: usize) -> Option<usize> {
 }
 #[derive(Debug)]
 pub struct CompactionPlan {
-    pub older_entries: Vec<SessionEntry>,
     pub kept_tail_start: usize,
     pub compaction_prompt: WirePrompt,
 }
@@ -256,9 +241,7 @@ pub fn select_compaction_slice(lineage: &[SessionEntry], keep: usize) -> Option<
     compaction_prompt.messages.push(PromptMessage::User(
         "请精简以上记录，保留目标、约束、已完成的操作、错误和待办。不要执行工具。".into(),
     ));
-    let content = |e: &&SessionEntry| !matches!(e.entry_type, SessionMeta | Meta | Notes);
     Some(CompactionPlan {
-        older_entries: older.iter().filter(content).cloned().collect(),
         kept_tail_start,
         compaction_prompt,
     })
@@ -272,8 +255,16 @@ fn preview(s: &str) -> String {
     s.chars().take(80).collect()
 }
 
+pub fn cut_index(entries: &[SessionEntry], id: &str) -> Option<usize> {
+    let offset = entries.iter().position(|e| e.id == id)? + 1;
+    (!entries
+        .get(offset)
+        .is_some_and(|e| e.entry_type == ToolResult))
+    .then_some(offset)
+}
+
 pub fn assemble_context(input: &ContextBuildInput) -> ContextView {
-    let (mut p, delta) = StickyPrefix::update(input);
+    let (mut p, delta) = update(input);
     let mut wire = WirePrompt::default();
     let mut buckets = vec![
         bucket(System, "系统设定"),
@@ -294,17 +285,18 @@ pub fn assemble_context(input: &ContextBuildInput) -> ContextView {
     buckets[1].detail_count = Some(buckets[1].preview.len() as u32);
 
     let mut entries = input.lineage;
-    let boundary = input.compacted_before_id.map_or(Some(0), |id| {
-        let keep = |e: &SessionEntry| e.id == id && e.entry_type != ToolResult;
-        entries.iter().position(keep)
-    });
+    let boundary = input
+        .compacted_up_to_id
+        .and_then(|id| cut_index(entries, id));
     if let (Some(summary), Some(start)) = (input.compaction_summary, boundary) {
-        let older = input.compacted_before_id.map(|_| &entries[..start]);
-        let text = p.compact(summary, older);
+        if p.epoch.as_ref().is_none_or(|(s, _)| s != summary) {
+            p.summary_as_message = entries[start..].iter().all(|e| !content(e));
+        }
+        let text = compact(&mut p, summary, &entries[..start]);
         entries = &entries[start..];
         buckets[3].tokens += tokens(&text);
         // A single overflowing request still needs a user message on the wire.
-        if entries.is_empty() {
+        if p.summary_as_message {
             wire.messages.push(PromptMessage::User(text));
         } else {
             wire.segment(text, false);
@@ -372,7 +364,6 @@ pub fn assemble_context(input: &ContextBuildInput) -> ContextView {
     let threshold = limit_tokens as f64 * input.compact_threshold_ratio;
     ContextView {
         sticky_prefix: p,
-        system_deltas: wire.system_deltas.clone(),
         snapshot: ContextSnapshot {
             buckets,
             total_tokens,

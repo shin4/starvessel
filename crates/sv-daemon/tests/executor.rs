@@ -345,11 +345,14 @@ async fn edited_tool_args_recheck_policy_and_restore_exact_target() {
     call(&exec, ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
     let tx = timeout(Duration::from_secs(5), calls.recv()).await.unwrap().unwrap();
     tx.send(done(vec![])).await.unwrap();
+    calls.recv().await.unwrap().send(done(vec![])).await.unwrap();
     wait_idle(&exec, id).await;
     let entries = call(&exec, OpenSession { session_id: id.into() }).await;
     assert_eq!(entries[3]["type"], "tool_result");
     assert_eq!(entries[3]["ok"], true);
-    assert_eq!(entries[4]["type"], "follow_up");
+    assert_eq!(entries[4]["type"], "assistant");
+    assert_eq!(entries[5]["type"], "follow_up");
+    assert_eq!(entries[5]["text"], "继续");
     assert_eq!(fs::read_to_string(&path).unwrap(), "edited");
     assert!(!workspace.join("a").exists());
     let report = call(&exec, UndoTurn { session_id: id.into(), turn_entry_id: turn }).await;
@@ -452,13 +455,15 @@ async fn undo_reports_external_exec_and_peer_writes_without_reverting_them() {
             }]))
             .await
             .unwrap();
+            model.recv().await.unwrap().send(done(vec![])).await.unwrap();
         } else {
             call(&exec, DelegatePeer { session_id: id.into(), peer_id: "fixture".into(), task: "写文件".into() }).await;
         }
         wait_idle(&exec, id).await;
         let entries = call(&exec, OpenSession { session_id: id.into() }).await;
         let entries = entries.as_array().unwrap();
-        assert_eq!(entries.last().unwrap()["changes"][0]["source"], source, "{entries:?}");
+        let record = &entries[entries.len() - if source == "external_exec" { 2 } else { 1 }];
+        assert_eq!(record["changes"][0]["source"], source, "{entries:?}");
         let turn = entries.iter().rfind(|e| e["type"] == "user").unwrap()["id"].as_str().unwrap();
         let report = call(&exec, UndoTurn { session_id: id.into(), turn_entry_id: turn.into() }).await;
         assert_eq!(report, json!({"restoredFiles":[],"skippedExternal":[file]}));

@@ -142,6 +142,7 @@ fn server_events_keep_camel_case_around_jsonl_entries() {
         json!({"kind":"hook_applied","sessionId":"s","hook":hook}),
         json!({"kind":"confirm_needed","sessionId":"s","req":req}),
         json!({"kind":"peer_track","sessionId":"s","update":track}),
+        json!({"kind":"peer_log","sessionId":"s","trackId":"t","offset":0,"chunks":["日志"]}),
     ] {
         round_trip::<ServerEvent>(event);
     }
@@ -163,12 +164,12 @@ fn server_events_keep_camel_case_around_jsonl_entries() {
 fn export_bindings() {
     let rendered = render_typescript_bindings();
     assert_eq!(rendered, render_typescript_bindings());
-    let names = "Command ConfirmDecision ConfirmRequest ContextBucketItem ContextBucketKey
+    let names = "Command ConfirmDecision ConfirmRequest ContextBucketItem ContextBucketKey ContextCheckpoint
         ContextDeltaItem ContextSnapshot EntryContext FileChangeItem FileChangeSource HelloHandshake
         HookApplied HookKind KeychainStatus LoopBeat LoopBeatKind LoopStage ModelOptions ModelProvider ModelTarget OpaqueThought PathFacts
         PeerDriver PeerEvent PeerInfo PeerTrackStatus PeerTrackUpdate PeerUsage ProviderWire Rule
         RuleActionKind RuleOnNonZero RuleScope RuleSlot SearchHit ServerEvent SessionEntry
-        SessionEntryType SessionSummary StreamDelta ThoughtBlock TokenUsage ToolCallItem TrustMode
+        SessionEntryType SessionSummary StickyPrefix StreamDelta ThoughtBlock TokenUsage ToolCallItem TrustMode
         TrustScope UndoReport DaemonCommand";
     let exports = rendered
         .lines()

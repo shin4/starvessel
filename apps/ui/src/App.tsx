@@ -26,6 +26,7 @@ import {
   isAbnormalDoneBeat,
   type DeskError,
 } from './core/stream-reducer';
+import { PeerLog } from './core/peer-log';
 import { useFpsMeter } from './hooks/useFpsMeter';
 import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
@@ -100,6 +101,7 @@ export function App({ clientOverride }: AppProps) {
   const destinationDialog = useRef<HTMLDialogElement>(null);
   const [openedId, setOpenedId] = useState('');
   const [connection, setConnection] = useState(0);
+  const peerLog = useMemo(() => new PeerLog(), [activeSessionId, connection]);
   const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const t = useT().app;
@@ -185,7 +187,8 @@ export function App({ clientOverride }: AppProps) {
     beat.state === 'assembling' ||
     beat.state === 'compacting' ||
     beat.state === 'reasoning' ||
-    beat.state === 'acting';
+    beat.state === 'acting' ||
+    entries.some((e) => e.peer_track?.status === 'running' && peerLog.has(e.peer_track.trackId));
 
   const modelLocked = !hasSessions || openedId !== activeSessionId || isRunning || Boolean(pendingConfirm)
     || !['idle', 'done'].includes(beat.state);
@@ -281,7 +284,11 @@ export function App({ clientOverride }: AppProps) {
           setConfirmError(null);
           setPendingConfirm(ev.req);
           break;
+        case 'peer_log':
+          ev.chunks.forEach((text, i) => peerLog.append(ev.trackId, ev.offset + i, text));
+          break;
         case 'peer_track':
+          peerLog.snapshot(ev.update.trackId, ev.update.logs);
           setEntries((prev) => {
             const exists = prev.some((e) => e.peer_track?.trackId === ev.update.trackId);
             if (exists) {
@@ -351,7 +358,7 @@ export function App({ clientOverride }: AppProps) {
           setSelectedTurnIndex(1);
           setPendingConfirm(null);
         }
-        const lastEntryId = list.length > 0 ? list[list.length - 1].id : null;
+        const lastEntryId = list.findLast((e) => e.type !== 'meta')?.id ?? null;
         const unsub = await client.subscribe(activeSessionId, lastEntryId, handleEvent);
         if (!alive) {
           unsub();
@@ -370,7 +377,7 @@ export function App({ clientOverride }: AppProps) {
       alive = false;
       unsubscribe?.();
     };
-  }, [activeSessionId, client, connection, fixture, notify]);
+  }, [activeSessionId, client, connection, fixture, notify, peerLog]);
 
   const previousTurn = useMemo(() => {
     // A live fork leaves the old branch visible. Follow its branch point back to the previous turn.
@@ -855,6 +862,8 @@ export function App({ clientOverride }: AppProps) {
               onSelectTurn={setSelectedTurnIndex}
               onForkFromEntry={(id) => void handleForkFromEntry(id)}
               onUndoTurn={(id) => void handleUndoTurn(id)}
+              peerLog={peerLog}
+              onRecoverInput={(text) => setDraft((prev) => prev ? prev + '\n' + text : text)}
               onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
               onOpenDiff={setDiffChange}
               onUpdateNotes={(notes) => void handleUpdateNotes(notes)}

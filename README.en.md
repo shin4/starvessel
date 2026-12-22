@@ -96,7 +96,7 @@ When the model wants to call a tool, the call passes the rules first, then you. 
 </picture>
 </p>
 
-- **Steer and queue while it runs**: no need to watch it drift and start over — press <kbd>Enter</kbd> to steer as soon as the current step finishes, <kbd>⌘</kbd> <kbd>Enter</kbd> to queue the next step, and <kbd>Esc</kbd> <kbd>Esc</kbd> to stop gracefully and clean up the child process tree.
+- **Steer and queue while it runs**: no need to watch it drift and start over — press <kbd>Enter</kbd> to steer as soon as the current step finishes, <kbd>⌘</kbd> <kbd>Enter</kbd> to queue the next step, and <kbd>Esc</kbd> <kbd>Esc</kbd> to stop gracefully and clean up the child process tree. If you cancel or the run is interrupted, you can put unsent instructions back in the composer. They are never sent automatically.
 - **Zero interference with CJK input methods (IME)**: the main input is a native `<textarea>` (never `contenteditable`), layered with `isComposing` + `keyCode === 229` + a 50ms debounce; while you are composing in Pinyin or Wubi, the confirmation bar drops to a 40px light strip and never steals focus or swallows characters.
 - **Honest changes and undo**: files StarVessel edits itself are backed up to `.undo/` before writing, with per-file diff and one-click undo; files changed on disk by `exec` commands or external Agents are listed plainly after the turn as "external change · cannot be undone", pointing you to `git diff` — it never pretends it can restore everything.
 - **External agents** detected on your machine appear in Settings. The backend supports Codex and ACP delegation. The desktop composer does not yet initiate handoffs. The sub-track shown here uses demo data.
@@ -318,19 +318,19 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (10,493 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (10,691 LOC of Rust in total)</summary>
 
 <br>
 
 | Module | Responsibility | Measured size | Hard CI invariant |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 866 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
-| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,200 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
+| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 894 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
+| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,197 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 59 unit tests in 0.00s |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,712 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,287 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,428 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,601 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 1,103 LOC | A 4-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 13,039 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 39/39 + Playwright 28/28 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 13,173 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 40/40 + Playwright 28/28 |
 
 </details>
 

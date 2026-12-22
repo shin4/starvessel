@@ -17,6 +17,7 @@ import {
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
 import { getT, useT } from '../i18n';
+import type { PeerLog } from '../core/peer-log';
 import { MarkdownBlocks } from './MarkdownBlocks';
 
 export interface TurnStreamProps {
@@ -33,6 +34,8 @@ export interface TurnStreamProps {
   onSelectTurn: (turnIndex: number) => void;
   onForkFromEntry: (entryId: string) => void;
   onUndoTurn: (entryId: string) => void;
+  onRecoverInput?: (text: string) => void;
+  peerLog?: PeerLog;
   onSaveSteerAsRule: (text: string) => void;
   onOpenDiff: (change: FileChangeItem) => void;
   onUpdateNotes: (notes: string[]) => void;
@@ -132,11 +135,28 @@ function HookRows({ entryId, hooks }: { entryId: string; hooks: HookApplied[] })
   );
 }
 
+// The live list is append-only. Avoid copying and rendering all earlier fragments per chunk.
+function LivePeerLines({ log, trackId }: { log: PeerLog; trackId: string }) {
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const node = list.current!;
+    node.replaceChildren();
+    return log.listen(trackId, (text) => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      node.append(item);
+    });
+  }, [log, trackId]);
+  return <ul ref={list} className="m-0 mt-1 p-0 list-none sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }} />;
+}
+
 /** External collaborator sub-track: dashed rules mark work StarVessel does not control. */
 function PeerSubTrackCard({
   track,
+  log,
   onAction,
 }: {
+  log?: PeerLog;
   track: PeerTrackUpdate;
   onAction: (track: PeerTrackUpdate, action: 'confirm' | 'stop') => void;
 }) {
@@ -206,11 +226,11 @@ function PeerSubTrackCard({
               <span>{t.usage(formatPeerUsage(track.usage))}</span>
               <span className="sv-mono">{track.handoffDir}</span>
             </div>
-            <ul className="m-0 mt-1 p-0 list-none sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-              {track.logs.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
+            {live && log && log.has(track.trackId) ? <LivePeerLines log={log} trackId={track.trackId} /> : (
+              <ul className="m-0 mt-1 p-0 list-none sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
+                {track.logs.map((line, i) => <li key={i}>{line}</li>)}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -323,6 +343,8 @@ export function TurnStream({
   onForkFromEntry,
   onUndoTurn,
   onSaveSteerAsRule,
+  onRecoverInput,
+  peerLog,
   onOpenDiff,
   onUpdateNotes,
   onPeerAction,
@@ -350,7 +372,7 @@ export function TurnStream({
   const renderBlocks = useMemo<RenderBlock[]>(() => {
     const visible = entries.filter((e) => {
       if (e.type === 'session_meta' || e.type === 'notes') return false;
-      if (e.type === 'meta') return Boolean(e.hook_applied && e.hook_applied.length > 0);
+      if (e.type === 'meta') return Boolean(e.queued_kind || e.hook_applied?.length);
       return true;
     });
     const blocks: RenderBlock[] = [];
@@ -828,20 +850,29 @@ export function TurnStream({
                 );
               }
 
-              if (entry.type === 'steer' || entry.type === 'follow_up') {
+              const unsent = entry.type === 'meta' && entry.queued_kind;
+              const feedback = entry.type === 'feedback';
+              if (unsent || feedback || entry.type === 'steer' || entry.type === 'follow_up') {
                 return (
                   <li key={entry.id} className="sv-turn-row mt-3">
                     <span aria-hidden="true" />
                     <div className="sv-steps">
                       <div className="sv-step">
                         <span className="sv-step-kind" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-                          {entry.type === 'steer' ? t.kindSteer : t.kindQueued}
+                          {unsent ? (entry.interrupted ? t.interruptedInput : t.cancelledInput)
+                            : feedback ? t.kindHint : entry.type === 'steer' ? t.kindSteer : t.kindQueued}
                         </span>
                         <span className="sv-step-body">{entry.text}</span>
                         <span className="sv-step-side">
-                          <button type="button" className="sv-link" onClick={() => onSaveSteerAsRule(entry.text ?? '')}>
-                            {t.saveAsRule}
-                          </button>
+                          {unsent ? (
+                            <button type="button" className="sv-link" onClick={() => onRecoverInput?.(entry.text ?? '')}>
+                              {t.recoverInput}
+                            </button>
+                          ) : !feedback && (
+                            <button type="button" className="sv-link" onClick={() => onSaveSteerAsRule(entry.text ?? '')}>
+                              {t.saveAsRule}
+                            </button>
+                          )}
                         </span>
                       </div>
                     </div>
@@ -1000,7 +1031,7 @@ export function TurnStream({
                     )}
 
                     {/* External collaborator sub-track — ALWAYS directly visible */}
-                    {entry.peer_track && <PeerSubTrackCard track={entry.peer_track} onAction={onPeerAction} />}
+                    {entry.peer_track && <PeerSubTrackCard log={peerLog} track={entry.peer_track} onAction={onPeerAction} />}
 
                     {isStreamingThis && (
                       <div className="flex items-center gap-2 pt-3 text-[13px]" style={{ color: 'var(--sv-ink-subtle)' }}>
