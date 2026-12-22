@@ -316,7 +316,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (10,491 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (10,493 LOC of Rust in total)</summary>
 
 <br>
 
@@ -324,7 +324,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | :-- | :-- | --: | :-- |
 | [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 866 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,200 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
-| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,710 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
+| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,712 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,287 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
 | [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,428 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 1,103 LOC | A 4-file, swappable shell |

@@ -457,3 +457,29 @@ async fn terminal_status_is_authoritative_and_never_reexecutes_a_snapshot() {
         LlmError::UnexpectedEof
     );
 }
+
+#[tokio::test]
+async fn kimi_cached_tokens_are_read_from_either_usage_location() {
+    let usage = json!({"prompt_tokens":100,"completion_tokens":5,"cached_tokens":80});
+    let stop = json!({"index":0,"delta":{},"finish_reason":"stop"});
+    let mut in_choice = stop.clone();
+    in_choice["usage"] = usage.clone();
+    for frames in [
+        // A null top-level usage must not hide the one inside the choice.
+        vec![json!({"choices":[in_choice],"usage":null})],
+        vec![
+            json!({"choices":[in_choice]}),
+            json!({"choices":[],"usage":usage}),
+        ],
+        vec![
+            json!({"choices":[stop]}),
+            json!({"choices":[],"usage":usage}),
+        ],
+    ] {
+        let events = replay(&profile("kimi"), &sse(&frames), 7).await.unwrap();
+        let Some(Done { usage: Some(u), .. }) = events.last() else {
+            panic!("no usage")
+        };
+        assert_eq!((u.input, u.output, u.cached_read), (100, 5, Some(80)));
+    }
+}

@@ -131,6 +131,7 @@ impl State {
             "/input_tokens_details/cached_tokens",
             "/cache_read_input_tokens",
             "/cachedContentTokenCount",
+            "/cached_tokens",
         ])
         .or(usage.cached_read);
         usage.cached_write = u["cache_creation_input_tokens"]
