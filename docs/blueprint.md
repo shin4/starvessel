@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,249 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **873 LOC** + React 19 / Vite UI **12,940 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,249 LOC**（纯同步心脏 `sv-core` 锁定 **2,195 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,008 LOC** + React 19 / Vite UI **12,940 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -183,6 +183,7 @@ flowchart TD
    - 首帧执行 `hello { proto_version, build_id }` 握手，应用升级遇版本不匹配时旧进程优雅排空退出、新宿主无缝拉起。
    - `sv-daemon` 在内存中为活跃 Turn 维护环形 `StreamDelta` 缓冲与挂起的 `ConfirmRequest`；UI 重连 `subscribe(afterEntryId)` 时按序补发「JSONL 增量 → 在途流缓冲 → 挂起确认卡」，杜绝刷新丢流或丢审批卡。
    - 父宿主 `--stdio` 断开且无活跃 Run/外部客户端时，宽限 **30 秒**后自动优雅退出并释放 `daemon.lock`。
+   - **运行中退出先询问**：⌘Q、关窗口时若有活跃 Run（含等待确认），桌面壳弹出原生对话框「继续运行 / 停止并退出」；没有活跃 Run 时直接退出。每次退出都先取消全部 Run 并等待命令终止（最多 5 秒），再关闭 daemon，避免 macOS 上留下孤儿进程。从 Dock 退出、注销或关机时系统不给询问机会，仅执行清理。
 4. **唯一前端边界 `CoreClient`（~150 LOC，`ts-rs` 导出 `bindings.ts`）**：
 
 ```ts
