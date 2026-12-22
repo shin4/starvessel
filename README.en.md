@@ -37,6 +37,8 @@ What went into the context this turn, how much the cache saved, how tools and ru
 
 ## Follow one turn
 
+**How do you truly understand your Agent and take control of it? Start by seeing how a single turn runs.**
+
 You say one sentence; behind the scenes the Harness does four things, then goes back to the model with the tool results for another round of thinking. That is the Agent loop. Every picture below is a real piece of the interface.
 
 <p align="center">
