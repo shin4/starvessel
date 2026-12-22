@@ -12,7 +12,7 @@ StarVessel v2 is a **100% local-first BYOK desktop Agent Harness** for **develop
 
 ## 5-Crate Rust Core & Decoupled Desktop Topology
 
-Keep the Rust workspace lean with strict dependency direction. Measured `src/` size is **10,249 LOC** across the 5 crates (original target ~8k–9k), plus an 872 LOC Tauri shell and a ~12.5k LOC React 19 / Vite UI (about 1.3k of it the zh/en dictionaries). New Rust code should replace or tighten existing code before it grows the total.
+Keep the Rust workspace lean with strict dependency direction. Measured `src/` size is **10,249 LOC** across the 5 crates (original target ~8k–9k), plus a 1,008 LOC Tauri shell and a ~12.5k LOC React 19 / Vite UI (about 1.3k of it the zh/en dictionaries). New Rust code should replace or tighten existing code before it grows the total.
 
 1. `crates/sv-types` (833 LOC): Sole contract source of truth (`serde` + `ts-rs` → `apps/ui/src/core/bindings.ts`). Never bind `sv-types` to `tauri-specta`. `bindings.ts` is generated — never hand-edit it; run `bash scripts/export-bindings.sh` after any contract change (CI fails on drift).
 2. `crates/sv-core` (2,195 / **2,200 LOC budget**): **100% pure-sync Sans-I/O kernel** (`loop_fsm`, `context`, `tree`, `rules`). **Hard CI invariant**: `cargo tree -p sv-core` MUST NEVER include `tokio`, `reqwest`, `libc`, `windows-sys`, `keyring`, or `tauri`. Unit tests must run deterministically in <1.5s. The budget is nearly full: adding to `sv-core/src` requires removing an equal amount, and I/O or async concerns belong in `sv-runtime`/`sv-daemon`.

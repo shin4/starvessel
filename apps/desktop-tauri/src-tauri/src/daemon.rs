@@ -1,11 +1,17 @@
 use crate::asset::{AssetScope, SharedScope};
 use serde_json::{json, Value};
-use std::{collections::HashMap, env, io, path::Path, process::Stdio, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    env, io,
+    path::Path,
+    process::Stdio,
+    time::Duration,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{ChildStdin, ChildStdout, Command},
     sync::{mpsc, oneshot, watch},
-    time::{interval, timeout},
+    time::{interval, sleep, timeout},
 };
 
 type Reply = Result<Value, String>;
@@ -86,7 +92,40 @@ impl DaemonBridge {
         rx.await.map_err(|_| OFFLINE)?
     }
 
+    /// Sessions with a run in progress, including one waiting for a decision.
+    pub async fn active_sessions(&self) -> Vec<String> {
+        let list = self.rpc(json!({"kind": "list_sessions"}));
+        let Ok(Ok(rows)) = timeout(Duration::from_secs(2), list).await else {
+            return Vec::new();
+        };
+        let rows = rows.as_array().into_iter().flatten();
+        rows.filter(|row| row["active"] == true)
+            .filter_map(|row| row["id"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// Killing the daemon mid-run orphans its commands on macOS, so let runs settle first.
+    async fn stop_runs(&self) {
+        let mut cancelled = HashSet::new();
+        loop {
+            let active = self.active_sessions().await;
+            if active.is_empty() {
+                return;
+            }
+            for id in active {
+                if cancelled.insert(id.clone()) {
+                    let _ = self
+                        .rpc(json!({"kind": "cancel_run", "session_id": id}))
+                        .await;
+                }
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    }
+
     pub async fn shutdown(&self) {
+        // Commands get two seconds between SIGTERM and SIGKILL.
+        let _ = timeout(Duration::from_secs(5), self.stop_runs()).await;
         let _ = self.stop.send(());
         self.requests.closed().await;
     }
@@ -237,5 +276,21 @@ mod tests {
         assert!(workspace.path().join("closed").exists());
         assert_eq!(status(), 403);
         assert!(bridge.rpc(json!({})).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn shutdown_waits_for_cancelled_runs() {
+        let temp = tempfile::tempdir().unwrap();
+        let log = temp.path().join("log");
+        let mut mock = Command::new("node");
+        mock.arg("tests/quit.cjs").env("SV_QUIT_LOG", &log);
+        let bridge = DaemonBridge::spawn(mock, SharedScope::default(), |_| {});
+        assert_eq!(bridge.active_sessions().await, ["busy"]);
+        bridge.shutdown().await;
+        assert_eq!(
+            std::fs::read_to_string(log).unwrap(),
+            "cancel busy\nsettled\nclosed\n"
+        );
+        assert!(bridge.active_sessions().await.is_empty());
     }
 }
