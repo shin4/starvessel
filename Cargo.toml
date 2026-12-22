@@ -41,7 +41,7 @@ bytes = "1"
 # Workspace file tools, search, diff & atomic temp files
 ignore = "0.4"
 grep-searcher = ">=0.1.14, <=0.1.18"
-grep-regex = ">=0.1.13, <=0.1.14"
+grep-regex = ">=0.1.13, <=0.1.15"
 similar = "2"
 tempfile = "3"
 
