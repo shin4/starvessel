@@ -30,6 +30,7 @@ import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
 import { getT, useT, type Messages } from './i18n';
 import { CommandPalette } from './components/CommandPalette';
+import { ModelPicker } from './components/ModelPicker';
 import { Composer } from './components/Composer';
 import { DiffDialog } from './components/DiffDialog';
 import { EmptyDeskState } from './components/EmptyDeskState';
@@ -125,6 +126,9 @@ export function App({ clientOverride }: AppProps) {
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('spike') === '1',
   );
   const [commandOpen, setCommandOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [savingModel, setSavingModel] = useState(false);
+  const [settingsProvider, setSettingsProvider] = useState<string>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [diffChange, setDiffChange] = useState<FileChangeItem | null>(null);
   const [draft, setDraft] = useState('');
@@ -180,6 +184,10 @@ export function App({ clientOverride }: AppProps) {
     beat.state === 'compacting' ||
     beat.state === 'reasoning' ||
     beat.state === 'acting';
+
+  const modelLocked = !hasSessions || openedId !== activeSessionId || isRunning || Boolean(pendingConfirm)
+    || !['idle', 'done'].includes(beat.state);
+  useEffect(() => { setModelOpen(false); }, [activeSessionId, modelLocked]);
 
   const filamentState: 'idle' | 'active' | 'paused' = isRunning
     ? 'active'
@@ -346,7 +354,7 @@ export function App({ clientOverride }: AppProps) {
   }, [entries]);
   const sendDraft = useCallback((confirmed: boolean) => {
     const trimmed = draft.trim();
-    if (!trimmed || !activeSessionId || openedId !== activeSessionId) return;
+    if (savingModel || !trimmed || !activeSessionId || openedId !== activeSessionId) return;
     if (!isRunning && !confirmed && previousTurn && previousTurn.provider !== activeSession.provider) {
       destinationDialog.current?.showModal();
       return;
@@ -363,12 +371,13 @@ export function App({ clientOverride }: AppProps) {
           setDeskError(classifyClientError(err, getT().app.errors.steer));
         });
     } else {
-      void client.sendMessage(activeSessionId, trimmed).catch((err: unknown) => {
+      const expected = { provider: activeSession.provider ?? '', model: activeSession.model };
+      void client.sendMessage(activeSessionId, trimmed, undefined, expected).catch((err: unknown) => {
         setDraft(trimmed);
         setDeskError(classifyClientError(err, getT().app.errors.send));
       });
     }
-  }, [activeSessionId, openedId, activeSession.provider, previousTurn, client, draft, isRunning, notify]);
+  }, [activeSessionId, openedId, activeSession.provider, activeSession.model, savingModel, previousTurn, client, draft, isRunning, notify]);
   const handleSendOrSteer = useCallback(() => sendDraft(false), [sendDraft]);
 
   const handleFollowUp = useCallback(() => {
@@ -828,12 +837,29 @@ export function App({ clientOverride }: AppProps) {
           )}
 
           <Composer
+            modelPicker={hasSessions && (
+              <ModelPicker key={activeSession.id} client={client} session={activeSession} entries={entries}
+                open={modelOpen} locked={modelLocked || ime.isComposing} saving={savingModel} settingsOpen={settingsOpen}
+                onOpen={setModelOpen}
+                onSettings={(id) => { setSettingsProvider(id); setSettingsOpen(true); }}
+                onSelect={async (target) => {
+                  setSavingModel(true);
+                  try {
+                    const next = await client.setSessionModel(activeSession.id, target);
+                    setSessions((rows) => rows.map((row) => row.id === activeSession.id ? { ...row, ...next } : row));
+                    setDeskError(null);
+                  } finally {
+                    setSavingModel(false);
+                  }
+                }}
+              />
+            )}
             draft={draft}
             onDraftChange={setDraft}
             isRunning={isRunning}
             hasMessages={entries.some((e) => e.type === 'user')}
             notesCount={getLatestNotes(entries).length}
-            disabled={!hasSessions || openedId !== activeSessionId}
+            disabled={savingModel || !hasSessions || openedId !== activeSessionId}
             trustMode={activeSession.trustMode}
             pendingConfirm={pendingConfirm}
             confirmError={confirmError}
@@ -854,7 +880,7 @@ export function App({ clientOverride }: AppProps) {
             }}
             onResolveConfirm={handleResolveConfirm}
             onDismissError={() => setDeskError(null)}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={() => { setSettingsProvider(activeSession.provider); setSettingsOpen(true); }}
             onRetryRefresh={() => void refreshSessionsAndRules()}
             onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
           />
@@ -922,6 +948,7 @@ export function App({ clientOverride }: AppProps) {
         onToggleSpike={() => setSpikeOpen((v) => !v)}
         onCreateWorkspaceSession={() => void handleCreateSession(true)}
         onCreateChatSession={() => void handleCreateSession(false)}
+        onSwitchModel={modelLocked || savingModel ? undefined : () => setModelOpen(true)}
         onForkCurrent={handleForkCurrent}
         onOpenRules={() => {
           setPortholeOpen(true);
@@ -932,7 +959,8 @@ export function App({ clientOverride }: AppProps) {
 
       <SettingsDialog
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        initialProvider={settingsProvider}
+        onClose={() => { setSettingsOpen(false); setSettingsProvider(undefined); }}
         client={client}
         themePreference={themePreference}
         onSetTheme={setTheme}

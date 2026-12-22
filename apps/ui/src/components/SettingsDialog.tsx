@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { providerName } from '../core/models';
 import { X } from 'lucide-react';
 import type { CoreClient, KeychainStatus, PeerInfo } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
@@ -8,6 +9,7 @@ import { StarVesselMark } from './StarVesselMark';
 
 export interface SettingsDialogProps {
   open: boolean;
+  initialProvider?: string;
   onClose: () => void;
   client: CoreClient;
   themePreference: ThemePreference;
@@ -55,6 +57,7 @@ export function isValidAllowedHost(raw: string): boolean {
  */
 export function SettingsDialog({
   open,
+  initialProvider,
   onClose,
   client,
   themePreference,
@@ -67,6 +70,7 @@ export function SettingsDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   useDialogLightDismiss(dialogRef);
 
+  const [presets, setPresets] = useState(PROVIDER_PRESETS);
   const [selectedProvider, setSelectedProvider] = useState<string>(PROVIDER_PRESETS[0].id);
   const [statuses, setStatuses] = useState<Record<string, KeychainStatus>>({});
   const [peers, setPeers] = useState<PeerInfo[]>([]);
@@ -75,10 +79,26 @@ export function SettingsDialog({
   const [hostError, setHostError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const request = useRef(0);
+  const [loading, setLoading] = useState(true);
   const refreshData = useCallback(async () => {
+    const token = ++request.current;
+    setLoading(true);
+    const options = await client.listModelOptions().catch(() => null);
+    if (token !== request.current) return;
+    const next = new Map(PROVIDER_PRESETS.map((p) => [p.id, p]));
+    for (const { id, host, wire } of options?.providers ?? []) {
+      next.set(id, { id, label: id === 'local-magpie' ? null : providerName(id), defaultHost: host, wireLabel: wire });
+    }
+    const providers = [...next.values()];
+    setPresets(providers);
+    const preset = next.get(initialProvider ?? selectedProvider) ?? providers[0];
+    setSelectedProvider(preset.id);
+    setAllowedHostInput(preset.defaultHost);
+    setLoading(false);
     const [statusEntries, peerList] = await Promise.all([
       Promise.all(
-        PROVIDER_PRESETS.map(async (p) => {
+        providers.map(async (p) => {
           try {
             const st = await client.host.keychain.status(p.id);
             return [p.id, st] as const;
@@ -89,9 +109,10 @@ export function SettingsDialog({
       ),
       client.listPeers().catch(() => [] as PeerInfo[]),
     ]);
+    if (token !== request.current) return;
     setStatuses(Object.fromEntries(statusEntries));
     setPeers(peerList);
-  }, [client]);
+  }, [client, initialProvider, selectedProvider]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -108,7 +129,7 @@ export function SettingsDialog({
 
   const handleSelectProvider = (providerId: string) => {
     setSelectedProvider(providerId);
-    const preset = PROVIDER_PRESETS.find((p) => p.id === providerId);
+    const preset = presets.find((p) => p.id === providerId);
     setAllowedHostInput(preset?.defaultHost ?? '');
     setApiKeyInput('');
     setHostError(null);
@@ -144,7 +165,7 @@ export function SettingsDialog({
     onNotify(t.cleared(providerId));
   };
 
-  const activePreset = PROVIDER_PRESETS.find((p) => p.id === selectedProvider) ?? PROVIDER_PRESETS[0];
+  const activePreset = presets.find((p) => p.id === selectedProvider) ?? PROVIDER_PRESETS[0];
   const activeStatus = statuses[selectedProvider];
   const hasForbiddenGet = 'get' in client.host.keychain;
 
@@ -163,6 +184,7 @@ export function SettingsDialog({
       aria-labelledby="sv-settings-title"
       closedby="any"
       onClose={() => {
+        request.current++;
         if (dialogRef.current) dialogRef.current.returnValue = '';
         setApiKeyInput('');
         onClose();
@@ -238,13 +260,14 @@ export function SettingsDialog({
                     <span>{t.colHostKey}</span>
                     <span className="text-right">{t.colAction}</span>
                   </div>
-                  {PROVIDER_PRESETS.map((preset) => {
+                  {presets.map((preset) => {
                     const st = statuses[preset.id];
                     const isSelected = preset.id === selectedProvider;
                     return (
                       <button
                         key={preset.id}
                         type="button"
+                        disabled={loading || saving}
                         data-testid={`provider-btn-${preset.id}`}
                         data-selected={isSelected ? 'true' : 'false'}
                         aria-pressed={isSelected}
@@ -279,6 +302,7 @@ export function SettingsDialog({
                       </label>
                       <input
                         id="sv-keychain-apikey"
+                        disabled={loading || saving}
                         data-testid="keychain-apikey-input"
                         type="password"
                         autoComplete="off"
@@ -294,6 +318,7 @@ export function SettingsDialog({
                       </label>
                       <input
                         id="sv-keychain-host"
+                        disabled={loading || saving}
                         data-testid="keychain-host-input"
                         type="text"
                         value={allowedHostInput}
@@ -318,6 +343,7 @@ export function SettingsDialog({
                     {activeStatus?.configured && (
                       <button
                         type="button"
+                        disabled={loading || saving}
                         data-testid="keychain-delete-btn"
                         className="sv-btn sv-btn-ghost"
                         onClick={() => void handleDeleteKey(selectedProvider)}
@@ -329,7 +355,7 @@ export function SettingsDialog({
                       type="submit"
                       data-testid="keychain-save-btn"
                       className="sv-btn sv-btn-ink"
-                      disabled={saving || !apiKeyInput.trim() || !allowedHostInput.trim()}
+                      disabled={loading || saving || !apiKeyInput.trim() || !allowedHostInput.trim()}
                     >
                       {t.saveKey}
                     </button>

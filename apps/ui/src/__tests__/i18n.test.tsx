@@ -27,7 +27,7 @@ const SESSION: SessionSummary = {
   id: 'sess_test',
   title: 'Refactor auth refresh',
   workspace: null,
-  model: 'deepseek-v4.1-flash',
+  model: 'deepseek-flash',
   trustMode: 'ask',
   updatedAt: 1766041320,
   jsonlPath: '~/.starvessel/sessions/test.jsonl',

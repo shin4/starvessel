@@ -1,6 +1,7 @@
 import type { Messages } from '../types';
 
 export const commandPalette: Messages['commandPalette'] = {
+  switchModel: 'Switch model',
   closePorthole: 'Close Porthole',
   openPorthole: 'Open Porthole (loop and context)',
   toLightTheme: 'Switch to Paper Light',

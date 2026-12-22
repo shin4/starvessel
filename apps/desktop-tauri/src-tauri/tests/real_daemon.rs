@@ -173,6 +173,27 @@ async fn real_sv_daemon_stdio_e2e() {
     let undo = rpc(json!({"kind":"undo_turn","session_id":id,"turn_entry_id":note_id})).await;
     assert_eq!(undo, json!({"restoredFiles":[],"skippedExternal":[]}));
 
+    let options = rpc(json!({"kind":"list_model_options"})).await;
+    assert_eq!(
+        options["default"],
+        json!({"provider":"deepseek","model":"deepseek-flash"})
+    );
+    assert!(options["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| *p == json!({"id":"deepseek","host":"api.deepseek.com","wire":"openai_chat"})));
+    let change = json!({"kind":"set_session_model","session_id":id,
+        "target":{"provider":"deepseek","model":"deepseek-v4-pro"}});
+    assert_eq!(
+        bridge.rpc(change).await.unwrap_err(),
+        "密钥未配置或无法访问钥匙串"
+    );
+    assert_eq!(
+        rpc(json!({"kind":"list_sessions"})).await[0]["model"],
+        "deepseek-flash"
+    );
+
     let status = json!({"kind":"keychain_status","provider":"deepseek"});
     assert_eq!(rpc(status.clone()).await, json!({"configured":false}));
     let send = json!({"kind":"send_message","session_id":id,"text":"你好","attachments":[]});

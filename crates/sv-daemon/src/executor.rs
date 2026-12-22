@@ -199,6 +199,13 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         self.activity.send_modify(|n| *n += 1);
         Activity(self.activity.clone())
     }
+    fn providers(&self) -> Result<sv_llm::ProvidersConfig> {
+        let file = self.home.join("providers.toml");
+        Ok(if file.try_exists()? { sv_llm::ProvidersConfig::load(file)? } else { Default::default() })
+    }
+    fn target(&self, s: &State<B>, id: &str) -> Result<ModelTarget> {
+        Ok(self.rt.storage().session_model(id)?.unwrap_or_else(|| s.config.default_target()))
+    }
     fn path(&self, id: &str) -> PathBuf {
         self.rt.storage().sessions_dir().join(format!("{id}.jsonl"))
     }
@@ -270,8 +277,17 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 let mut rows = store.load_or_refresh_index()?;
                 for row in &mut rows {
                     // The index describes history. The desktop needs the next request's destination.
-                    row.provider = Some(s.config.active_provider.clone());
-                    row.model.clone_from(&s.config.active_model);
+                    match self.target(s, &row.id) {
+                        Ok(target) => {
+                            row.provider = Some(target.provider);
+                            row.model = target.model;
+                        }
+                        // One unreadable override must not hide other sessions or silently redirect requests.
+                        Err(_) => {
+                            row.provider = None;
+                            row.model.clear();
+                        }
+                    }
                     row.trust_mode = s.mode(&row.id, row.workspace.as_deref());
                     row.active = Some(s.runs.contains_key(&row.id));
                     row.needs_attention = Some(s.pending.values().any(|p| p.req.session_id == row.id));
@@ -334,7 +350,31 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 s.pending.retain(|_, p| p.req.session_id != id);
                 reply.asset_scope = Some(AssetScopeUpdate::default());
             }
-            SendMessage { session_id, text, attachments } => self.start(s, session_id, text, attachments, None)?,
+            ListModelOptions => {
+                let providers = self
+                    .providers()?
+                    .providers
+                    .into_iter()
+                    .map(|(id, p)| {
+                        let host = sv_llm::validate_host_binding(&p.base_url, None)
+                            .map(|url| url.authority().to_owned())
+                            .unwrap_or_default();
+                        ModelProvider { id, host, wire: p.wire }
+                    })
+                    .collect();
+                reply.result = json!(ModelOptions { default: s.config.default_target(), providers });
+            }
+            SetSessionModel { session_id: id, target } => {
+                self.require_session(&id)?;
+                s.require_idle(&id)?;
+                let next = target.clone().unwrap_or_else(|| s.config.default_target());
+                self.credentials(s, &next)?;
+                store.set_session_model(&id, target.as_ref())?;
+                reply.result = json!(next);
+            }
+            SendMessage { session_id, text, attachments, expected } => {
+                self.start(s, session_id, text, attachments, None, expected)?;
+            }
             Steer { ref session_id, ref text } | FollowUp { ref session_id, ref text } => {
                 let (kind, cmd) = match command {
                     Steer { .. } => (Kind::Steer, Input::Steer(text.clone())),
@@ -404,7 +444,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             ListPeers => reply.result = json!(self.rt.peers()),
             DelegatePeer { session_id: id, peer_id, task } => {
                 let peer = self.rt.peers().into_iter().find(|p| p.id == peer_id && p.available).ok_or(NotFound)?;
-                self.start(s, id, task, None, Some(peer))?;
+                self.start(s, id, task, None, Some(peer), None)?;
             }
             KeychainStatus { provider } => reply.result = json!(s.keys.status(&provider)?),
             KeychainSet { provider, api_key, allowed_host } => s.keys.set(&provider, &api_key, &allowed_host)?,

@@ -46,13 +46,14 @@ export function L(zh: string, en: string): string {
   return getLocale() === 'zh' ? zh : en;
 }
 
+const defaultModel = { provider: 'deepseek', model: 'deepseek-flash' };
+
 const INITIAL_SESSIONS: SessionSummary[] = [
   {
     id: 'sess_7f3a9c',
     title: L('重构 JWT 刷新逻辑', 'Refactor JWT refresh logic'),
     workspace: '/Users/me/api-srv',
-    provider: 'deepseek',
-    model: 'deepseek-flash',
+    ...defaultModel,
     trustMode: 'workspace',
     updatedAt: 1766041320,
     jsonlPath: '~/.starvessel/sessions/2026-12-18_7f3a9c.jsonl',
@@ -64,8 +65,7 @@ const INITIAL_SESSIONS: SessionSummary[] = [
     id: 'sess_2b9e41',
     title: L('排查 WebView2 中文输入法候选窗', 'Debug the WebView2 IME candidate window'),
     workspace: '/Users/me/starvessel-v2',
-    provider: 'deepseek',
-    model: 'deepseek-flash',
+    ...defaultModel,
     trustMode: 'ask',
     updatedAt: 1766039100,
     jsonlPath: '~/.starvessel/sessions/2026-12-18_2b9e41.jsonl',
@@ -75,8 +75,7 @@ const INITIAL_SESSIONS: SessionSummary[] = [
     id: 'sess_9d11f0',
     title: L('梳理 Rust Sans-I/O 边界清单', 'Map the Rust Sans-I/O boundary'),
     workspace: null,
-    provider: 'deepseek',
-    model: 'deepseek-flash',
+    ...defaultModel,
     trustMode: 'ask',
     updatedAt: 1766034200,
     jsonlPath: '~/.starvessel/sessions/2026-12-18_9d11f0.jsonl',
@@ -127,7 +126,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       parent: 'e_4b81d0a3',
       ts: 1766041210,
       type: 'user',
-      provider: 'deepseek',
+      ...defaultModel,
       turn_index: 1,
       text: L('排查 src/auth.rs 并发刷新 token 时的竞态并重构，顺便把刷新锁改成单飞 (singleflight) 避免雪崩。', 'Find the race in src/auth.rs when tokens refresh concurrently and refactor it. While you are there, turn the refresh lock into a singleflight so it cannot stampede.'),
     },
@@ -189,7 +188,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       parent: 'e_a305f819',
       ts: 1766041260,
       type: 'user',
-      provider: 'deepseek',
+      ...defaultModel,
       turn_index: 2,
       text: L('补齐并发单测并验证错误码兼容。', 'Add the concurrency unit tests and verify error-code compatibility.'),
     },
@@ -218,7 +217,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       parent: 'e_d04e662a',
       ts: 1766041300,
       type: 'user',
-      provider: 'deepseek',
+      ...defaultModel,
       turn_index: 3,
       text: L('接口契约确认好了，让 @Codex 按第 3 节方案把支付路由一起重构吧。', 'The API contract is settled. Have @Codex refactor the payment routes too, following the plan in section 3.'),
     },
@@ -266,6 +265,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766039020,
       type: 'user',
       provider: 'anthropic',
+      model: 'claude-sonnet-5-5',
       turn_index: 1,
       text: L('检查 Windows 搜狗拼音在无边框窗口下候选窗定位是否漂移。', 'Check whether the Sogou Pinyin candidate window drifts in a frameless window on Windows.'),
     },
@@ -513,9 +513,16 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       ? []
       : [
           ['deepseek', { hint: 'sk-···9f2a (api.deepseek.com)', allowedHost: 'api.deepseek.com' }],
+          ['openai', { hint: 'sk-···6f3a (api.openai.com)', allowedHost: 'api.openai.com' }],
           ['anthropic', { hint: 'sk-ant-···4c1e (api.anthropic.com)', allowedHost: 'api.anthropic.com' }],
         ],
   );
+
+  const destination = (id: string) => {
+    const row = sessions.find((s) => s.id === id);
+    if (!row?.provider) throw new Error('会话已失效');
+    return { provider: row.provider, model: row.model };
+  };
 
   let stressTimer: ReturnType<typeof setInterval> | null = null;
   let pendingConfirm: ConfirmRequest | null = options.emptyInitial ? null : structuredClone(INITIAL_CONFIRM);
@@ -672,8 +679,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         id,
         title,
         workspace,
-        provider: 'deepseek',
-        model: 'deepseek-flash',
+        ...defaultModel,
         trustMode: 'ask',
         updatedAt: Math.floor(Date.now() / 1000),
         jsonlPath: `~/.starvessel/sessions/2026-12-18_${id.slice(5)}.jsonl`,
@@ -704,7 +710,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         parent: fromEntryId,
         ts: Math.floor(Date.now() / 1000),
         type: 'user',
-        provider: 'deepseek',
+        ...destination(sessionId),
         turn_index: Math.max(1, ...list.map((e) => e.turn_index ?? 0)) + 1,
         text: L('换个思路：改用无锁原子版本号校验，对比 singleflight 方案。', 'Try another approach: use a lock-free atomic version check and compare it with the singleflight plan.'),
         branch_label: L('分支 B · 原子版本号', 'Branch B · atomic version'),
@@ -766,7 +772,36 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       delete entriesBySession[sessionId];
     },
 
-    async sendMessage(sessionId, text) {
+    async listModelOptions() {
+      return {
+        default: { ...defaultModel },
+        providers: [
+          { id: 'deepseek', host: 'api.deepseek.com', wire: 'openai_chat' },
+          { id: 'openai', host: 'api.openai.com', wire: 'openai_responses' },
+          { id: 'anthropic', host: 'api.anthropic.com', wire: 'anthropic_messages' },
+          { id: 'google', host: 'generativelanguage.googleapis.com', wire: 'google_genai' },
+          { id: 'qwen', host: 'dashscope.aliyuncs.com', wire: 'openai_chat' },
+        ],
+      };
+    },
+
+    async setSessionModel(sessionId, target) {
+      const next = target ?? defaultModel;
+      const row = sessions.find((s) => s.id === sessionId);
+      if (!row || pendingConfirm?.sessionId === sessionId) throw new Error('会话不可切换');
+      const key = keychainStore.get(next.provider);
+      if (!key) throw new Error('密钥未配置或无法访问钥匙串');
+      const provider = (await this.listModelOptions()).providers.find((p) => p.id === next.provider);
+      if (provider?.host !== key.allowedHost) throw new Error('模型服务主机或端口已变化，请重新授权');
+      Object.assign(row, next);
+      return { ...next };
+    },
+
+    async sendMessage(sessionId, text, _attachments, expected) {
+      const target = destination(sessionId);
+      if (expected && (target.model !== expected.model || target.provider !== expected.provider)) {
+        throw new Error('模型已变化');
+      }
       if (text.includes('__HOST_MISMATCH__')) {
         throw new Error('模型服务主机或端口已变化，请重新授权');
       }
@@ -781,7 +816,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         parent: last?.id ?? null,
         ts: Math.floor(Date.now() / 1000),
         type: 'user',
-        provider: 'deepseek',
+        ...destination(sessionId),
         turn_index: nextTurn,
         text,
       };
@@ -971,6 +1006,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       }
 
       pendingConfirm = null;
+      sessions = sessions.map((s) => s.id === sessionId ? { ...s, active: false, needsAttention: false } : s);
       if (decision.kind === 'approve' || decision.kind === 'edit_and_approve') {
         if (decision.kind === 'approve' && decision.upgradeTrustMode) {
           sessions = sessions.map((s) =>
@@ -1170,7 +1206,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       },
       getInitialContext: () => structuredClone(INITIAL_CONTEXT),
       getInitialBeat: (sessionId) =>
-        sessionId === 'sess_7f3a9c'
+        sessionId === 'sess_7f3a9c' && pendingConfirm
           ? structuredClone(INITIAL_BEAT)
           : {
               turnIndex: 1,

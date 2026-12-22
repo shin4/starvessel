@@ -27,12 +27,12 @@
   <!-- Tauri Shell Box -->
   <rect x="534" y="58" width="380" height="56" rx="4" fill="#14171C" stroke="rgba(244,243,239,0.34)" stroke-width="1.3"/>
   <text x="552" y="81" class="sans" font-size="14" font-weight="600" fill="#F4F3EF">Thin shell host</text>
-  <text x="668" y="81" class="mono" font-size="11.5" fill="#8B8F99">apps/desktop-tauri · 872 LOC</text>
+  <text x="668" y="81" class="mono" font-size="11.5" fill="#8B8F99">apps/desktop-tauri · 873 LOC</text>
   <text x="552" y="101" class="sans" font-size="11.5" fill="#9DA1AC">Strict CSP · scoped sv-asset:// · private --stdio pipe</text>
 
   <!-- Layer 2 Band -->
   <rect x="28" y="172" width="904" height="114" rx="8" fill="#101216" stroke="rgba(255,255,255,0.09)"/>
-  <text x="46" y="195" class="mono" font-size="11" font-weight="600" fill="#7E828E" letter-spacing="0.08em">02 · 5-CRATE RUST KERNEL (9,947 LOC)</text>
+  <text x="46" y="195" class="mono" font-size="11" font-weight="600" fill="#7E828E" letter-spacing="0.08em">02 · 5-CRATE RUST KERNEL (10,101 LOC)</text>
 
   <!-- Shell -> Daemon Connector -->
   <line x1="764" y1="114" x2="764" y2="205" stroke="#FF5B2E" stroke-width="2"/>
@@ -43,7 +43,7 @@
   <!-- sv-types -->
   <rect x="46" y="208" width="214" height="62" rx="4" fill="#14171C" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
   <text x="62" y="231" class="mono" font-size="13.5" font-weight="600" fill="#F4F3EF">sv-types</text>
-  <text x="192" y="231" class="mono" font-size="11" fill="#7E828E">833 LOC</text>
+  <text x="192" y="231" class="mono" font-size="11" fill="#7E828E">866 LOC</text>
   <text x="62" y="251" class="sans" font-size="11.5" fill="#9DA1AC">Contract source · zero drift</text>
 
   <!-- sv-core -->
@@ -57,7 +57,7 @@
   <rect x="614" y="208" width="300" height="62" rx="4" fill="#14171C" stroke="rgba(244,243,239,0.34)" stroke-width="1.3"/>
   <text x="632" y="231" class="mono" font-size="13.5" font-weight="600" fill="#F4F3EF">sv-daemon</text>
   <text x="720" y="231" class="sans" font-size="12" fill="#9DA1AC">single sv binary</text>
-  <text x="836" y="231" class="mono" font-size="11" fill="#7E828E">2,279 LOC</text>
+  <text x="836" y="231" class="mono" font-size="11" fill="#7E828E">2,359 LOC</text>
   <text x="632" y="251" class="sans" font-size="11.5" fill="#9DA1AC">EffectExecutor · dual-channel IPC · keychain</text>
 
   <!-- Horizontal links -->
@@ -88,6 +88,6 @@
   <rect x="484" y="350" width="430" height="58" rx="4" fill="#14171C" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
   <text x="502" y="373" class="mono" font-size="13.5" font-weight="600" fill="#F4F3EF">sv-runtime</text>
   <text x="594" y="373" class="sans" font-size="12" fill="#9DA1AC">6 tools · Route A · JSONL · peers</text>
-  <text x="836" y="373" class="mono" font-size="11" fill="#7E828E">3,100 LOC</text>
+  <text x="836" y="373" class="mono" font-size="11" fill="#7E828E">3,141 LOC</text>
   <text x="502" y="393" class="sans" font-size="11.5" fill="#9DA1AC">PathFacts · .undo/ · JSONL v1 · CJK search · @Codex / @ACP</text>
 </svg>
