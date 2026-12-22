@@ -236,14 +236,23 @@ pwsh -File scripts/package-windows.ps1
 
 **3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 
-The default is `deepseek` with `deepseek-flash`. Saving a key does not switch models. To switch providers, save the corresponding key in Settings, edit these two top-level fields in `~/.starvessel/config.toml` and restart the app. Use the provider ID from `providers.toml` and a model ID offered by that provider.
+The default is `deepseek / deepseek-flash`. Click **the model next to Send** or choose “Switch model” in the command palette. Pick a provider on the left and select or enter a model ID on the right. Suggestions come from local presets, configuration and session history. The app does not query your account for availability. Use “Manage keys” to add a missing key and return to the picker. Saving a key does not switch models.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/models-dark.png">
+  <img src="docs/assets/en/models-light.png" width="832" alt="Switching the current session’s provider and model next to Send">
+</picture>
+
+The choice persists across restarts and applies to this session and its branches. The model stays locked during a run or pending confirmation. If the previous provider differs or is unknown, the app asks before sending relevant history.
+
+Choose “Use default” to follow the global setting again. To change the default for new sessions and those following it, edit the top-level fields in `~/.starvessel/config.toml` and restart the app.
 
 ```toml
 active_provider = "deepseek"
 active_model = "deepseek-flash"
 ```
 
-Explicit model settings are preserved. If you set `deepseek-reasoner`, update it manually. The top bar and Porthole show the provider and model for the next request. When you resume a conversation and its previous provider differs or is unknown, the desktop app asks before sharing relevant history with the current provider.
+The composer and Porthole show the destination of the next request. Explicit choices are preserved.
 
 <details>
 <summary><b>Or stay in the terminal the whole time</b> (<code>sv run</code> · <code>sv daemon --stdio</code>)</summary>
@@ -307,19 +316,19 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,947 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (10,101 LOC of Rust in total)</summary>
 
 <br>
 
 | Module | Responsibility | Measured size | Hard CI invariant |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 833 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
+| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 866 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,195 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 60 unit tests in 0.00s |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,540 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,100 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,279 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
-| [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 872 LOC | A 4-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,487 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 38/38 + Playwright 24/24 |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search, `codex`/`acp` | 3,141 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,359 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, `sv-asset://`, strict CSP | 873 LOC | A 4-file, swappable shell |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,940 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 38/38 + Playwright 28/28 |
 
 </details>
 
@@ -346,7 +355,7 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
-- [x] **Dual-OS CI and Git history secret scanning**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit (24/24) in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **Dual-OS CI and Git history secret scanning**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit in full, including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signing and notarization results recorded in [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
 - [ ] **v2.0 release wrap-up**: real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 

@@ -153,7 +153,10 @@ impl Desk {
         self.exec.dispatch(PrivilegedStdio, cmd).await.unwrap().result
     }
     async fn start(&self) {
-        self.call(SendMessage { session_id: self.id.clone(), text: "开始".into(), attachments: None }).await;
+        self.call(SendMessage {
+            session_id: self.id.clone(), text: "开始".into(), attachments: None, expected: None
+        })
+        .await;
     }
     async fn next(&mut self) -> (LlmRequest, Stream) {
         timeout(WAIT, self.requests.recv()).await.expect("model not requested").unwrap()
@@ -510,7 +513,7 @@ async fn save_rule_rechecks_paused_and_streaming_writes_without_upgrading_trust(
     let other = d.root.join("src");
     let row = d.call(CreateSession { workspace: Some(other.to_str().unwrap().into()) }).await;
     let session_id = row["id"].as_str().unwrap().to_owned();
-    d.call(SendMessage { session_id, text: "另一个工作区".into(), attachments: None }).await;
+    d.call(SendMessage { session_id, text: "另一个工作区".into(), attachments: None, expected: None }).await;
     let (_, streaming) = d.next().await;
     // Restore the hash-confirmed project rule while this workspace is streaming.
     let dir = other.join(".starvessel/rules");
@@ -987,7 +990,9 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
     let row = send(CreateSession { workspace: None }).await.unwrap().result;
     let session_id = row["id"].as_str().unwrap().to_owned();
     let mut events = exec.events();
-    send(SendMessage { session_id: session_id.clone(), text: "你好".into(), attachments: None }).await.unwrap();
+    send(SendMessage { session_id: session_id.clone(), text: "你好".into(), attachments: None, expected: None })
+        .await
+        .unwrap();
     timeout(WAIT, server).await.unwrap().unwrap();
     let mut text = String::new();
     loop {
@@ -1003,4 +1008,46 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
     assert_eq!(history[1]["model"], "deepseek-flash");
     assert_eq!(history[2]["text"], text);
     assert!(!history.to_string().contains(KEY));
+}
+
+#[tokio::test]
+async fn model_selection_pins_each_tool_round_and_rejects_stale_sends() {
+    let mut d = Desk::new(TrustMode::Workspace).await;
+    let session_id = d.id.clone();
+    let target = ModelTarget { provider: "deepseek".into(), model: "deepseek-v4-pro".into() };
+    let change = SetSessionModel { session_id: session_id.clone(), target: Some(target.clone()) };
+    for cmd in [ListModelOptions, change.clone()] {
+        assert!(matches!(d.exec.dispatch(ExternalIpc, cmd).await, Err(DaemonError::PermissionDenied)));
+    }
+    let options = d.call(ListModelOptions).await;
+    assert!(!options.to_string().contains(KEY));
+    assert_eq!(options["default"]["model"], "deepseek-flash");
+    let other = d.call(CreateSession { workspace: None }).await;
+    assert_eq!(d.call(change.clone()).await, json!(target));
+    let rows = d.call(ListSessions).await;
+    assert_eq!(rows.as_array().unwrap().iter().find(|r| r["id"] == other["id"]).unwrap()["model"], "deepseek-flash");
+    let stale = SendMessage {
+        session_id: session_id.clone(),
+        text: "stale".into(),
+        attachments: None,
+        expected: Some(serde_json::from_value(options["default"].clone()).unwrap()),
+    };
+    assert!(d.exec.dispatch(PrivilegedStdio, stale).await.is_err());
+    assert_eq!(d.entries().await.len(), 1);
+    fs::write(d.root.join("data"), "ok").unwrap();
+    d.start().await;
+    let (req, tx) = d.next().await;
+    assert_eq!(req.model, target.model);
+    assert!(matches!(d.exec.dispatch(PrivilegedStdio, change).await, Err(DaemonError::Busy)));
+    answer(tx, "", vec![tool("read", "read", json!({"path":"data"}))]).await;
+    let (req, tx) = d.next().await;
+    assert_eq!(req.model, target.model);
+    answer(tx, "ok", vec![]).await;
+    d.finish().await;
+    assert_eq!(d.entries().await[1].model.as_ref(), Some(&target.model));
+    fs::write(d.home.join("providers.toml"), "[providers.deepseek]\nbase_url='https://changed.invalid'").unwrap();
+    assert!(matches!(
+        d.exec.dispatch(PrivilegedStdio, SetSessionModel { session_id, target: None }).await,
+        Err(DaemonError::HostMismatch)
+    ));
 }

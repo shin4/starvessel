@@ -1,4 +1,4 @@
-{"v":1,"id":"e_7f3a9c12","parent":null,"ts":1766041200,"type":"session_meta","title":"重构 JWT 刷新逻辑","workspace":"/Users/me/api-srv","model":"deepseek-reasoner"}
+{"v":1,"id":"e_7f3a9c12","parent":null,"ts":1766041200,"type":"session_meta","title":"重构 JWT 刷新逻辑","workspace":"/Users/me/api-srv","model":"deepseek-flash"}
 {"id":"e_4b81d0a3","parent":"e_7f3a9c12","ts":1766041205,"type":"notes","items":["不引入新 crate","保持现有错误码兼容"]}
 {"id":"e_91c20e44","parent":"e_4b81d0a3","ts":1766041210,"type":"user","text":"排查 src/auth.rs 并发刷新 token 时的竞态并重构"}
 {"id":"e_a305f819","parent":"e_91c20e44","ts":1766041214,"type":"assistant","thought":{"summary":"需先核对锁粒度与过期窗口","opaque":{"wire":"openai_chat:deepseek","kind":"reasoning_content","payload":"..."}},"text":"我先读一下 src/auth.rs...","tool_calls":[{"id":"tc_1","name":"read","args":{"path":"src/auth.rs"}}],"context":{"buckets":[420,48,380,95],"cached_tokens":420},"usage":{"in":943,"out":86}}

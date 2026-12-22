@@ -63,6 +63,28 @@ pub struct KeychainStatus {
     pub hint: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+pub struct ModelTarget {
+    pub provider: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+pub struct ModelProvider {
+    pub id: String,
+    pub host: String,
+    pub wire: ProviderWire,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+pub struct ModelOptions {
+    pub default: ModelTarget,
+    pub providers: Vec<ModelProvider>,
+}
+
 wire_enum! {
     #[derive(Default)]
     pub enum TrustMode { #[default] Ask, Workspace, Trust }
@@ -489,7 +511,12 @@ tagged_enum! {
         UndoTurn { session_id: String, turn_entry_id: String },
         SearchSessions { query: String },
         DeleteSession { session_id: String },
+        ListModelOptions,
+        SetSessionModel { session_id: String, target: Option<ModelTarget> },
         SendMessage {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            #[cfg_attr(feature = "ts-export", ts(optional))]
+            expected: Option<ModelTarget>,
             session_id: String,
             text: String,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -543,7 +570,9 @@ impl std::fmt::Debug for Command {
             UndoTurn { session_id, turn_entry_id },
             SearchSessions { query },
             DeleteSession { session_id },
-            SendMessage { session_id, text, attachments },
+            ListModelOptions,
+            SetSessionModel { session_id, target },
+            SendMessage { session_id, text, attachments, expected },
             Steer { session_id, text },
             FollowUp { session_id, text },
             SetNotes { session_id, notes },
@@ -612,6 +641,7 @@ pub fn render_typescript_bindings() -> String {
     };
     bindings.visit::<HelloHandshake>();
     bindings.visit::<KeychainStatus>();
+    bindings.visit::<ModelOptions>();
     bindings.visit::<ProviderWire>();
     bindings.visit::<PathFacts>();
     bindings.visit::<PeerInfo>();

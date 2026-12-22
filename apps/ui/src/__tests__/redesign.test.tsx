@@ -13,7 +13,7 @@ const BASE_SESSION: SessionSummary = {
   id: 'sess_test',
   title: '重构鉴权刷新',
   workspace: '/Users/me/api-srv',
-  model: 'deepseek-v4.1-flash',
+  model: 'deepseek-flash',
   trustMode: 'ask',
   updatedAt: 1766041320,
   jsonlPath: '~/.starvessel/sessions/test.jsonl',

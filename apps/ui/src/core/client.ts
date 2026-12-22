@@ -9,6 +9,8 @@ import { getT } from '../i18n';
 import type {
   ConfirmDecision,
   KeychainStatus,
+  ModelOptions,
+  ModelTarget,
   PeerInfo,
   Rule,
   SearchHit,
@@ -43,6 +45,9 @@ export type {
   LoopBeat,
   LoopBeatKind,
   LoopStage,
+  ModelOptions,
+  ModelProvider,
+  ModelTarget,
   OpaqueThought,
   PathFacts,
   PeerDriver,
@@ -82,7 +87,9 @@ export interface CoreClient {
   searchSessions(query: string): Promise<SearchHit[]>;
   deleteSession(sessionId: string): Promise<void>;
 
-  sendMessage(sessionId: string, text: string, attachments?: string[]): Promise<void>;
+  listModelOptions(): Promise<ModelOptions>;
+  setSessionModel(sessionId: string, target: ModelTarget | null): Promise<ModelTarget>;
+  sendMessage(sessionId: string, text: string, attachments?: string[], expected?: ModelTarget): Promise<void>;
   steer(sessionId: string, text: string): Promise<void>;
   followUp(sessionId: string, text: string): Promise<void>;
   setNotes(sessionId: string, notes: string[]): Promise<void>;

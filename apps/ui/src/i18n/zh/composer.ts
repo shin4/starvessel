@@ -1,4 +1,24 @@
 export const composer = {
+  model: {
+    title: '切换模型',
+    scope: '仅当前会话',
+    provider: '服务商',
+    id: '模型 ID',
+    enter: '输入模型 ID',
+    current: '当前',
+    manage: '管理密钥',
+    reset: '跟随默认',
+    apply: '切换',
+    locked: '本轮结束后可切换',
+    missing: '请先为此服务商配置密钥',
+    loadError: '无法加载模型列表',
+    failure: '模型切换失败',
+    select: '选择模型',
+    cancel: '取消',
+    loading: '正在加载…',
+    unknown: '密钥状态未知',
+    saving: '切换中…',
+  },
   /** Default reason written back to the context when the user skips a step without typing one. */
   skipDefaultReason: '先跳过这一步',
 

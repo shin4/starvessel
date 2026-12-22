@@ -125,7 +125,13 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     .await?;
             }
             let mut events = executor.events();
-            send(Command::SendMessage { session_id: session_id.clone(), text: prompt, attachments: None }).await?;
+            send(Command::SendMessage {
+                session_id: session_id.clone(),
+                text: prompt,
+                attachments: None,
+                expected: None,
+            })
+            .await?;
             let interrupt = tokio::signal::ctrl_c();
             tokio::pin!(interrupt);
             let mut cancelling = false;

@@ -49,6 +49,9 @@ impl DaemonConfig {
     pub fn save(&self, home: &Path) -> Result<()> {
         save(home.join("config.toml"), self)
     }
+    pub fn default_target(&self) -> sv_types::ModelTarget {
+        sv_types::ModelTarget { provider: self.active_provider.clone(), model: self.active_model.clone() }
+    }
     pub fn trust_mode(&self, workspace: Option<&str>) -> TrustMode {
         workspace.and_then(|w| self.trust_modes.get(w)).copied().unwrap_or_default()
     }

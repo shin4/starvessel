@@ -22,6 +22,7 @@ export interface CommandPaletteProps {
   onToggleSpike: () => void;
   onCreateWorkspaceSession: () => void;
   onCreateChatSession: () => void;
+  onSwitchModel?: () => void;
   onForkCurrent: () => void;
   onOpenRules: () => void;
   onOpenSettings: () => void;
@@ -44,6 +45,7 @@ export function CommandPalette({
   onToggleSpike,
   onCreateWorkspaceSession,
   onCreateChatSession,
+  onSwitchModel,
   onForkCurrent,
   onOpenRules,
   onOpenSettings,
@@ -106,6 +108,10 @@ export function CommandPalette({
       run: onOpenSettings,
     },
   ];
+
+  if (onSwitchModel) {
+    actions.push({ id: 'switch-model', label: t.switchModel, group: t.groups.session, run: onSwitchModel });
+  }
 
   const filtered = actions.filter((a) =>
     `${a.label} ${a.group}`.toLowerCase().includes(query.trim().toLowerCase()),

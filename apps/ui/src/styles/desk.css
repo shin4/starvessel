@@ -1411,3 +1411,71 @@ button.sv-set-row:hover {
 .sv-input-line[aria-invalid="true"] {
   border-block-end-color: var(--sv-amber);
 }
+
+/* The model menu sits above the whole decision zone, leaving the draft visible. */
+.sv-zone:has(.sv-model-trigger[aria-expanded="true"])::before {
+  content: "";
+  position: absolute;
+  inset: -1px -10px -8px;
+  border: 1px solid var(--sv-border-strong);
+  border-block-start-color: var(--sv-ink);
+  pointer-events: none;
+}
+.sv-model-trigger {
+  min-inline-size: 0;
+  max-inline-size: 260px;
+  font-size: 12px;
+}
+.sv-model-trigger[aria-expanded="true"] { border-color: var(--sv-ink); }
+.sv-model-trigger svg, .sv-model-picker svg { flex-shrink: 0; }
+.sv-model-picker {
+  position: absolute;
+  z-index: 12;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 14px);
+  inline-size: min(480px, 100%);
+  max-block-size: min(420px, 55vh);
+  overflow: auto;
+  border: 1px solid var(--sv-ink);
+  border-radius: var(--sv-radius-control);
+  background: var(--sv-bg);
+  font-size: 13px;
+  color: var(--sv-ink);
+}
+.sv-model-edge, .sv-model-caption, .sv-model-picker p {
+  font-size: 12px;
+  color: var(--sv-ink-muted);
+}
+.sv-model-edge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+}
+.sv-model-edge strong, .sv-model-edge .sv-mono { color: var(--sv-ink); }
+.sv-model-edge > button { flex: none; }
+.sv-model-picker p { padding: 6px 12px; overflow-wrap: anywhere; }
+.sv-model-grid {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  border-block: 1px solid var(--sv-border);
+}
+.sv-model-grid > div { padding: 6px 8px; max-height: min(216px, 34vh); overflow-y: auto; }
+.sv-model-grid > div + div { border-inline-start: 1px solid var(--sv-border); }
+.sv-model-caption { padding: 5px 8px; }
+.sv-model-grid > div > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  min-height: 32px;
+  width: 100%;
+  border-radius: var(--sv-radius-control);
+  text-align: start;
+  cursor: pointer;
+}
+.sv-model-grid button > span { flex: 1; }
+.sv-model-grid button:disabled { color: var(--sv-ink-subtle); cursor: not-allowed; }
+.sv-model-grid button:is(:hover,:focus-visible,[aria-pressed="true"]):enabled { background: var(--sv-surface); }
+.sv-model-grid button:not(:hover,:focus-visible) .sv-model-return { visibility: hidden; }

@@ -1,6 +1,26 @@
 import type { Messages } from '../types';
 
 export const composer: Messages['composer'] = {
+  model: {
+    title: 'Switch model',
+    scope: 'This session only',
+    provider: 'Provider',
+    id: 'Model ID',
+    enter: 'Enter model ID',
+    current: 'Current',
+    manage: 'Manage keys',
+    reset: 'Use default',
+    apply: 'Switch',
+    locked: 'Available after this turn',
+    missing: 'Set a key for this provider first',
+    loadError: 'Could not load models',
+    failure: 'Could not switch model',
+    select: 'Select model',
+    cancel: 'Cancel',
+    loading: 'Loading…',
+    unknown: 'Key status unknown',
+    saving: 'Switching…',
+  },
   /** Default reason written back to the context when the user skips a step without typing one. */
   skipDefaultReason: 'Skip this step for now',
 

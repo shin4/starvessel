@@ -1,4 +1,5 @@
 export const commandPalette = {
+  switchModel: '切换模型',
   closePorthole: '收起舷窗',
   openPorthole: '推开舷窗（循环与上下文）',
   toLightTheme: '切换至晨纸主题',

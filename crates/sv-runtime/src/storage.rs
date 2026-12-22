@@ -10,7 +10,7 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::{thread, time::Duration};
-use sv_types::{SearchHit, SessionSummary};
+use sv_types::{ModelTarget, SearchHit, SessionSummary};
 
 pub const BLOB_SPILL_THRESHOLD: usize = 32 * 1024;
 const TAIL: usize = 8192;
@@ -121,6 +121,42 @@ impl SessionStore {
         self.home.join("sessions")
     }
 
+    fn model_path(&self, id: &str) -> Result<PathBuf> {
+        check_id(id)?;
+        let dir = self.sessions_dir();
+        if dir.canonicalize()? != self.home.canonicalize()?.join("sessions") {
+            return Err(RuntimeError::Invalid("会话目录已变化"));
+        }
+        let path = dir.join(format!("{id}.model.json"));
+        match path.symlink_metadata() {
+            Ok(m) if m.is_file() => Ok(path),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(path),
+            _ => Err(RuntimeError::Invalid("会话模型文件无效")),
+        }
+    }
+
+    pub fn session_model(&self, id: &str) -> Result<Option<ModelTarget>> {
+        match fs::read(self.model_path(id)?) {
+            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn set_session_model(&self, id: &str, target: Option<&ModelTarget>) -> Result<()> {
+        let path = self.model_path(id)?;
+        let (_lock, session) = self.writer(id)?;
+        if !session.symlink_metadata()?.is_file() {
+            return Err(RuntimeError::Invalid("会话文件无效"));
+        }
+        if let Some(target) = target {
+            atomic_write_with_retry(&path, &serde_json::to_vec(target)?)?;
+        } else if path.try_exists()? {
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
     pub fn delete_session(&self, id: &str) -> Result<()> {
         let dir = self.sessions_dir();
         if dir.canonicalize()? != self.home.canonicalize()?.join("sessions") {
@@ -132,7 +168,12 @@ impl SessionStore {
         }
         // Only remove the exact sidecars. Never derive deletion targets from JSONL contents.
         let mut sidecars = Vec::new();
-        for (ext, directory) in [("blobs", true), ("undo", true), ("jsonl.corrupt", false)] {
+        for (ext, directory) in [
+            ("blobs", true),
+            ("undo", true),
+            ("jsonl.corrupt", false),
+            ("model.json", false),
+        ] {
             let target = path.with_extension(ext);
             match target.symlink_metadata() {
                 Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => {

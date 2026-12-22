@@ -63,6 +63,9 @@ fn mutations_and_keychain_access_require_private_stdio() {
         json!({"kind":"fork_session","session_id":"s","from_entry_id":"e"}),
         json!({"kind":"undo_turn","session_id":"s","turn_entry_id":"e"}),
         json!({"kind":"delete_session","session_id":"s"}),
+        json!({"kind":"list_model_options"}),
+        json!({"kind":"set_session_model","session_id":"s","target":null}),
+        json!({"kind":"set_session_model","session_id":"s","target":{"provider":"deepseek","model":"deepseek-flash"}}),
         json!({"kind":"send_message","session_id":"s","text":"你好"}),
         json!({"kind":"send_message","session_id":"s","text":"","attachments":["a.png"]}),
         json!({"kind":"follow_up","session_id":"s","text":"继续"}),
@@ -162,7 +165,7 @@ fn export_bindings() {
     assert_eq!(rendered, render_typescript_bindings());
     let names = "Command ConfirmDecision ConfirmRequest ContextBucketItem ContextBucketKey
         ContextDeltaItem ContextSnapshot EntryContext FileChangeItem FileChangeSource HelloHandshake
-        HookApplied HookKind KeychainStatus LoopBeat LoopBeatKind LoopStage OpaqueThought PathFacts
+        HookApplied HookKind KeychainStatus LoopBeat LoopBeatKind LoopStage ModelOptions ModelProvider ModelTarget OpaqueThought PathFacts
         PeerDriver PeerEvent PeerInfo PeerTrackStatus PeerTrackUpdate PeerUsage ProviderWire Rule
         RuleActionKind RuleOnNonZero RuleScope RuleSlot SearchHit ServerEvent SessionEntry
         SessionEntryType SessionSummary StreamDelta ThoughtBlock TokenUsage ToolCallItem TrustMode

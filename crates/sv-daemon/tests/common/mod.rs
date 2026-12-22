@@ -76,7 +76,7 @@ pub fn key(host: &str) -> Command {
     Command::KeychainSet { provider: "deepseek".into(), api_key: TEST_KEY.into(), allowed_host: host.into() }
 }
 pub fn send(id: &str) -> Command {
-    Command::SendMessage { session_id: id.into(), text: "测试".into(), attachments: None }
+    Command::SendMessage { session_id: id.into(), text: "测试".into(), attachments: None, expected: None }
 }
 pub fn done(calls: Vec<ToolCallItem>) -> Event {
     Event::Done {

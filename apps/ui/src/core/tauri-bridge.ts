@@ -11,6 +11,8 @@ import type {
   ConfirmDecision,
   DaemonCommand,
   KeychainStatus,
+  ModelOptions,
+  ModelTarget,
   PeerInfo,
   Rule,
   SearchHit,
@@ -40,8 +42,11 @@ export function createTauriClient(): CoreClient {
     searchSessions: (query) => rpc<SearchHit[]>({ kind: 'search_sessions', query }),
     deleteSession: (sessionId) => rpc<void>({ kind: 'delete_session', session_id: sessionId }),
 
-    sendMessage: (sessionId, text, attachments) =>
-      rpc<void>({ kind: 'send_message', session_id: sessionId, text, attachments }),
+    listModelOptions: () => rpc<ModelOptions>({ kind: 'list_model_options' }),
+    setSessionModel: (sessionId, target) =>
+      rpc<ModelTarget>({ kind: 'set_session_model', session_id: sessionId, target }),
+    sendMessage: (sessionId, text, attachments, expected) =>
+      rpc<void>({ kind: 'send_message', session_id: sessionId, text, attachments, expected }),
     steer: (sessionId, text) => rpc<void>({ kind: 'steer', session_id: sessionId, text }),
     followUp: (sessionId, text) => rpc<void>({ kind: 'follow_up', session_id: sessionId, text }),
     setNotes: (sessionId, notes) => rpc<void>({ kind: 'set_notes', session_id: sessionId, notes }),
