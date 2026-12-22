@@ -43,7 +43,7 @@ pnpm run check:desktop && SV_REQUIRE_REAL_DAEMON=1 pnpm run test:desktop
 - `m0_5` 安全测试不能删除、跳过或放宽。<br>The `m0_5` security tests must never be removed, skipped, or weakened.
 - `apps/ui/src/core/bindings.ts` 是生成文件，不要手改；改了 `sv-types` 之后运行 `bash scripts/export-bindings.sh`。<br>`apps/ui/src/core/bindings.ts` is generated; never hand-edit it. Run `bash scripts/export-bindings.sh` after changing `sv-types`.
 - 除 `apps/ui/src/core/tauri-bridge.ts` 外，UI 代码不得导入 `@tauri-apps/*`。<br>No UI file other than `apps/ui/src/core/tauri-bridge.ts` may import `@tauri-apps/*`.
-- 界面文案使用简洁清楚的中文；视觉遵循「刻度」规范（发丝线、零阴影、朱红只表示「在等你」）。<br>User-facing strings are concise, clear Chinese; visuals follow the 「刻度」 spec (hairlines, zero shadows, vermilion means only "waiting on you").
+- 界面文案写在 `apps/ui/src/i18n/`，中文（`zh/`）与英文（`en/`）同时修改，两种语言都要简洁清楚；视觉遵循「刻度」规范（发丝线、零阴影、朱红只表示「在等你」）。<br>User-facing strings live in `apps/ui/src/i18n/`; change Chinese (`zh/`) and English (`en/`) together and keep both concise and clear. Visuals follow the 「刻度」 spec (hairlines, zero shadows, vermilion means only "waiting on you").
 - 关于输入法、签名、WebView 渲染或安装包的结论，必须来自真实的 macOS 14+ / Windows 11 硬件。<br>Claims about IME behavior, signing, WebView rendering, or installers must come from real macOS 14+ / Windows 11 hardware.
 - 不要提交 API Key 或本地草稿；测试里的 IP 使用 RFC 5737 文档地址（`192.0.2.0/24`）。<br>Never commit API keys or local scratch files; test IPs use RFC 5737 documentation addresses (`192.0.2.0/24`).
 - 改了契约、Crate 边界或界面，请同步 `docs/blueprint.md`、`docs/architecture.html` 与三份 README（`README.md` / `README.en.md` / `README.ja.md`）。<br>When a contract, crate boundary, or the visible UI changes, update `docs/blueprint.md`, `docs/architecture.html`, and all three READMEs.

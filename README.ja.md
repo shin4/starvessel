@@ -355,7 +355,7 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 現在の進捗
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
-- [x] **両 OS の CI と Git 履歴のシークレット検査**：`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト（38/38）/ Playwright Chromium & WebKitがすべて通過。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
+- [x] **両 OS の CI と Git 履歴のシークレット検査**：`main` の [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) は、`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト / Playwright Chromium & WebKit がすべて通過（最新の状態はページ上部のバッジを参照）。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名と公証の検証結果（[e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2) に記録）**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
 - [ ] **v2.0 リリースの仕上げ**：Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 

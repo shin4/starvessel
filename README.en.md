@@ -355,7 +355,7 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the `sv run` CLI, the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
-- [x] **Dual-OS CI and Git history secret scanning**: `macos-latest` and `windows-latest` pass Rust / Clippy / Tauri / UI unit tests (38/38) / Playwright Chromium & WebKit in full, including real Windows Named Pipe SDDL denial and Job Object tests.
+- [x] **Dual-OS CI and Git history secret scanning**: [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) on `main` passed Rust / Clippy / Tauri / UI unit tests / Playwright Chromium & WebKit in full on `macos-latest` and `windows-latest` (see the badge at the top for the latest status), including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signing and notarization results recorded in [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
 - [ ] **v2.0 release wrap-up**: real-hardware verification on Windows 11 of the offline WebView2 installer and CJK IME.
 
