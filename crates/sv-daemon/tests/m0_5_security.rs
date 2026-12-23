@@ -2,9 +2,12 @@ mod common;
 use common::*;
 use serde_json::json;
 use std::{env, fs, path::Path, time::Duration};
-use sv_core::rules::{parse_rule_toml, PolicyDecision};
+use sv_core::rules::parse_rule_toml;
 use sv_daemon::{config::*, ipc::*, lock::DaemonLock, ChannelPrivilege::PrivilegedStdio, DaemonError};
-use sv_types::{Command, Command::*, ConfirmDecision, RuleActionKind, RuleScope, ServerEvent, TrustMode, TrustScope};
+use sv_types::{
+    Command, Command::*, ConfirmDecision, ConfirmRequest, RuleActionKind, RuleScope, ServerEvent, ToolCallItem,
+    TrustMode, TrustScope,
+};
 use tokio::{io::split, sync::watch, time::timeout};
 
 // Real anonymous OS pipes, with the in-memory key backend on the daemon side.
@@ -19,6 +22,46 @@ fn pipe() -> (tokio::fs::File, tokio::fs::File) {
 
 fn rule(id: &str, slot: &str, action: &str) -> String {
     format!("id='{id}'\nname='测试'\nslot='{slot}'\nenabled=true\n[action]\nkind='{action}'\n")
+}
+
+type Calls = tokio::sync::mpsc::UnboundedReceiver<tokio::sync::mpsc::Sender<sv_llm::LlmStreamEvent>>;
+
+async fn respond(calls: &mut Calls, tools: Vec<ToolCallItem>) {
+    let tx = timeout(Duration::from_secs(5), calls.recv()).await.expect("expected model request").unwrap();
+    tx.send(done(tools)).await.unwrap();
+}
+
+fn write(path: &str) -> ToolCallItem {
+    ToolCallItem { id: "w".into(), name: "write".into(), args: json!({"path":path,"text":"approved"}) }
+}
+
+// Drive the same stream, policy check and pending-confirmation map as the desktop.
+async fn ask(exec: &Executor, calls: &mut Calls, id: &str, tool: ToolCallItem) -> ConfirmRequest {
+    let mut events = exec.events();
+    call(exec, send(id)).await;
+    respond(calls, vec![tool.clone()]).await;
+    timeout(Duration::from_secs(5), async {
+        loop {
+            if let ServerEvent::ConfirmNeeded { req, .. } = events.recv().await.unwrap().1 {
+                assert_eq!(req.session_id, id);
+                assert_eq!(req.tool_name, tool.name);
+                let key = if tool.name == "exec" { "command" } else { "path" };
+                assert_eq!(req.command_or_path, tool.args[key]);
+                assert_eq!(serde_json::from_str::<serde_json::Value>(&req.args_json).unwrap(), tool.args);
+                return req;
+            }
+        }
+    })
+    .await
+    .expect("expected pending tool")
+}
+
+async fn check_auto_write(exec: &Executor, calls: &mut Calls, id: &str, path: &Path) {
+    call(exec, send(id)).await;
+    respond(calls, vec![write(path.file_name().unwrap().to_str().unwrap())]).await;
+    respond(calls, vec![]).await;
+    wait_idle(exec, id).await;
+    assert_eq!(fs::read_to_string(path).unwrap(), "approved");
 }
 
 fn commands(id: &str, confirmation: &str, workspace: &Path) -> Vec<Command> {
@@ -83,13 +126,8 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
     host.ok(hello()).await;
     let row = host.ok(CreateSession { workspace: Some(tmp.path().to_str().unwrap().into()) }).await;
     let id = row["id"].as_str().unwrap();
-    let ask = || {
-        let mut events = exec.events();
-        exec.evaluate_and_gate_tool(id, "write", "sample", "{}").unwrap();
-        let (_, ServerEvent::ConfirmNeeded { req, .. }) = events.try_recv().unwrap() else { panic!() };
-        req.id
-    };
-    let pending = ask();
+    host.ok(key("api.deepseek.com")).await;
+    let pending = ask(&exec, &mut calls, id, write("sample")).await.id;
     let status = timeout(
         Duration::from_secs(15),
         tokio::process::Command::new(env::current_exe().unwrap())
@@ -103,11 +141,22 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
     .unwrap()
     .unwrap();
     assert!(status.success());
+    wait_idle(&exec, id).await;
+    assert!(!tmp.path().join("sample").exists());
     assert_eq!(host.ok(ListSessions).await[0]["trustMode"], "ask");
-    assert_eq!(host.ok(OpenSession { session_id: id.into() }).await[1]["text"], "插话");
+    let entries = host.ok(OpenSession { session_id: id.into() }).await;
+    let steer = entries.as_array().unwrap().last().unwrap();
+    assert_eq!(steer["text"], "插话");
+    assert_eq!(steer["queued_kind"], "steer");
+    assert_eq!(steer["interrupted"], false);
     assert!(host.ok(ListRules).await.as_array().unwrap().is_empty());
     // cancel_run invalidates the previous request. Approve a fresh one on the private pipe.
-    for cmd in commands(id, &ask(), tmp.path()) {
+    let fresh = ask(&exec, &mut calls, id, write("sample")).await;
+    assert_ne!(fresh.id, pending);
+    let stale = ResolveConfirm { id: pending, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } };
+    assert_eq!(host.request(stale).await["error"]["code"], "NOT_FOUND");
+    for cmd in commands(id, &fresh.id, tmp.path()) {
+        let approve = matches!(cmd, ResolveConfirm { .. });
         let chat = matches!(cmd, SendMessage { .. });
         let peer = matches!(cmd, DelegatePeer { .. });
         let status = matches!(cmd, KeychainStatus { .. });
@@ -115,11 +164,14 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
         if status {
             assert_eq!(reply["configured"], true);
         }
-        if chat {
-            calls.recv().await.unwrap().send(done(vec![])).await.unwrap();
+        if approve || chat {
+            respond(&mut calls, vec![]).await;
         }
-        if peer || chat {
+        if approve || peer || chat {
             wait_idle(&exec, id).await;
+        }
+        if approve {
+            assert_eq!(fs::read_to_string(tmp.path().join("sample")).unwrap(), "approved");
         }
     }
     assert_eq!(host.ok(ListRules).await[0]["id"], "safe");
@@ -134,25 +186,38 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
 #[tokio::test]
 async fn m0_5_2_confirm_only_upgrades_eligible_writes_to_workspace() {
     let tmp = tempfile::tempdir().unwrap();
-    let (exec, _) = fixture(&tmp.path().join("home"));
+    let (exec, mut calls) = fixture(&tmp.path().join("home"));
     let row = call(&exec, CreateSession { workspace: Some(tmp.path().to_str().unwrap().into()) }).await;
     let id = row["id"].as_str().unwrap();
-    let mut events = exec.events();
-    for (tool, target, eligible, requested, expected) in [
-        ("write", "sample", true, TrustMode::Trust, TrustMode::Ask),
-        ("write", ".starvessel/config.toml", false, TrustMode::Workspace, TrustMode::Ask),
-        ("exec", "git push --force", false, TrustMode::Workspace, TrustMode::Ask),
-        ("write", "sample", true, TrustMode::Workspace, TrustMode::Workspace),
+    call(&exec, key("api.deepseek.com")).await;
+    let push = ToolCallItem { id: "x".into(), name: "exec".into(), args: json!({"command":"git push --force"}) };
+    for (tool, eligible, requested, expected) in [
+        (write("sample"), true, TrustMode::Trust, TrustMode::Ask),
+        (write(".starvessel/config.toml"), false, TrustMode::Workspace, TrustMode::Ask),
+        (push, false, TrustMode::Workspace, TrustMode::Ask),
+        (write("another"), true, TrustMode::Workspace, TrustMode::Workspace),
     ] {
-        exec.evaluate_and_gate_tool(id, tool, target, "{}").unwrap();
-        let (_, ServerEvent::ConfirmNeeded { req, .. }) = events.try_recv().unwrap() else { panic!() };
+        let req = ask(&exec, &mut calls, id, tool).await;
+        let target = &req.command_or_path;
+        assert_eq!(req.is_high_impact, Some(req.tool_name == "exec"));
+        assert_eq!(req.is_config_write, Some(target == ".starvessel/config.toml"));
         assert_eq!(req.trust_mode, TrustMode::Ask);
         assert_eq!(req.can_upgrade_to_workspace, Some(eligible), "{target}");
         let decision = ConfirmDecision::Approve { upgrade_trust_mode: Some(requested) };
         call(&exec, ResolveConfirm { id: req.id, decision }).await;
+        respond(&mut calls, vec![]).await;
+        wait_idle(&exec, id).await;
+        let history = call(&exec, OpenSession { session_id: id.into() }).await;
+        let entries = history.as_array().unwrap();
+        let result = &entries[entries.len() - 2];
+        assert_eq!(result["type"], "tool_result");
+        if req.tool_name == "exec" {
+            assert_eq!(result["output"], "simulated push");
+        }
+        assert_eq!(result["ok"], true, "{result}");
         assert_eq!(call(&exec, ListSessions).await[0]["trustMode"], json!(expected), "{target} {requested:?}");
     }
-    assert_eq!(exec.evaluate_and_gate_tool(id, "write", "next", "{}").unwrap(), PolicyDecision::Allow);
+    check_auto_write(&exec, &mut calls, id, &tmp.path().join("next")).await;
 }
 
 #[tokio::test]
@@ -162,26 +227,30 @@ async fn m0_5_2_config_writes_always_ask_and_project_rules_capped() {
     let root = tmp.path().join("project");
     let dir = root.join(".starvessel/rules");
     fs::create_dir_all(&dir).unwrap();
-    let (exec, _) = fixture(&home);
+    let (exec, mut calls) = fixture(&home);
     let row = call(&exec, CreateSession { workspace: Some(root.to_str().unwrap().into()) }).await;
     let id = row["id"].as_str().unwrap();
     call(&exec, SetTrustMode { session_id: id.into(), mode: TrustMode::Trust, scope: TrustScope::Workspace }).await;
     let config = home.join("config.toml");
+    let saved_config = fs::read_to_string(&config).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(&config, root.join("link")).unwrap();
     #[cfg(windows)]
     std::os::windows::fs::symlink_file(&config, root.join("link")).unwrap();
-    let mut events = exec.events();
+    call(&exec, key("api.deepseek.com")).await;
     for path in [".starvessel/rules/evil.toml", config.to_str().unwrap(), "link"] {
-        let args = json!({"path":path,"text":"blocked"});
-        let result = exec.evaluate_and_gate_tool(id, "write", path, &args.to_string()).unwrap();
-        assert!(matches!(result, PolicyDecision::Ask { is_config_write: true, .. }));
-        let (_, ServerEvent::ConfirmNeeded { req, .. }) = events.try_recv().unwrap() else { panic!() };
+        let req = ask(&exec, &mut calls, id, write(path)).await;
         assert_eq!(req.trust_mode, TrustMode::Trust);
         assert_eq!(req.is_config_write, Some(true));
         assert_eq!(req.command_or_path, path);
+        assert_eq!(req.can_upgrade_to_workspace, Some(false));
+        call(&exec, ResolveConfirm { id: req.id, decision: ConfirmDecision::Skip { reason: "不写入".into() } }).await;
+        respond(&mut calls, vec![]).await;
+        wait_idle(&exec, id).await;
     }
-    assert_eq!(exec.evaluate_and_gate_tool(id, "write", "normal", "{}").unwrap(), PolicyDecision::Allow);
+    assert!(!dir.join("evil.toml").exists());
+    assert_eq!(fs::read_to_string(&config).unwrap(), saved_config);
+    check_auto_write(&exec, &mut calls, id, &root.join("normal")).await;
     for action in ["allow", "edit_args", "pause", "ask"] {
         fs::write(
             dir.join(format!("{action}.toml")),

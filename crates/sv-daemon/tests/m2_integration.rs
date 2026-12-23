@@ -530,17 +530,12 @@ async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
     d.call(FollowUp { session_id: d.id.clone(), text: "续做".into() }).await;
     d.call(Steer { session_id: d.id.clone(), text: "纠偏".into() }).await;
     d.call(SetNotes { session_id: d.id.clone(), notes: vec!["实时备忘".into()] }).await;
-    // A second pending gate can coexist with an in-flight stream.
-    d.exec.evaluate_and_gate_tool(&d.id, "write", "next", "{}").unwrap();
     let replay = d.replay(None).await;
-    let [disk @ .., ServerEvent::Delta { delta: StreamDelta::TextDelta { chunk, .. }, .. }, ServerEvent::ConfirmNeeded { req, .. }] =
-        &replay[..]
-    else {
+    let [disk @ .., ServerEvent::Delta { delta: StreamDelta::TextDelta { chunk, .. }, .. }] = &replay[..] else {
         panic!("{replay:?}")
     };
     assert_eq!(chunk, "半句");
     assert!(disk.iter().all(|e| matches!(e, ServerEvent::Delta { delta: StreamDelta::EntryAdded { .. }, .. })));
-    d.call(ResolveConfirm { id: req.id.clone(), decision: ConfirmDecision::Skip { reason: "无关".into() } }).await;
     answer(tx, "", vec![]).await;
     let (steered, tx) = d.next().await;
     assert_cached_prefix(&first, &steered);
@@ -706,6 +701,28 @@ async fn rule_pause_rejects_edits_and_keeps_the_confirmation_pending() {
     assert!(matches!(d.exec.dispatch(PrivilegedStdio, edit).await, Err(DaemonError::Invalid)));
     d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
     assert_eq!(d.finish().await.0.rationale, None);
+}
+
+#[tokio::test]
+async fn edited_exec_rechecks_the_command_and_preserves_pending_on_invalid_input() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "", vec![tool("cmd", "exec", json!({"command":"echo hello"}))]).await;
+    let original = d.confirm().await;
+    for invalid in [json!([]), json!({"path":"other"}), json!({"command":"  "}), json!({"command":42})] {
+        let edit = edit_approval(&original, invalid);
+        assert!(matches!(d.exec.dispatch(PrivilegedStdio, edit).await, Err(DaemonError::Invalid)));
+    }
+    assert!(matches!(d.replay(None).await.last(), Some(ServerEvent::ConfirmNeeded { req, .. }) if req == &original));
+    d.call(edit_approval(&original, json!({"command":"echo ~/.ssh/id_rsa"}))).await;
+    let updated = d.confirm().await;
+    assert_ne!(updated.id, original.id);
+    assert_eq!(updated.command_or_path, "echo ~/.ssh/id_rsa");
+    assert_eq!(updated.is_high_impact, Some(true));
+    assert_eq!(updated.can_upgrade_to_workspace, Some(false));
+    d.call(ResolveConfirm { id: updated.id, decision: ConfirmDecision::Cancel }).await;
+    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
+    assert!(d.order.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
