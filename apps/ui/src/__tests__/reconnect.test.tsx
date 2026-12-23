@@ -39,7 +39,7 @@ it('requires two distinct Esc presses to cancel a live stream, even immediately 
   expect(cancelRun).not.toHaveBeenCalled();
   escape(800);
   expect(cancelRun).not.toHaveBeenCalled();
-  escape(1000);
+  await act(async () => { escape(1000); });
   expect(cancelRun).toHaveBeenCalledExactlyOnceWith(id);
 });
 
@@ -55,22 +55,25 @@ describe('Lost daemon', () => {
     const subscribe = vi.fn(fixture.subscribe);
     const forkSession = vi.fn(async () => entries[0]!);
     const client = { ...fixture, openSession: async () => entries, subscribe, forkSession };
-    render(<App client={client} />);
-    await waitFor(() => expect(subscribe).toHaveBeenCalledWith(expect.any(String), 'answer', expect.any(Function)));
+    // subscribe runs before React commits the entries and updates the shortcut handler.
+    await act(async () => { render(<App client={client} />); });
+    expect(subscribe).toHaveBeenCalledWith(expect.any(String), 'answer', expect.any(Function));
     const [sessionId, , emit] = subscribe.mock.calls[0];
-    const fork = () => fireEvent.keyDown(window, { key: 'F', shiftKey: true, ctrlKey: true });
-    fork();
+    const fork = () => act(async () => {
+      fireEvent.keyDown(window, { key: 'F', shiftKey: true, ctrlKey: true });
+    });
+    await fork();
     expect(forkSession).toHaveBeenLastCalledWith(sessionId, 'answer');
     act(() => {
       emit({ kind: 'delta', sessionId, delta: { kind: 'text_delta', entryId: 'partial', chunk: '片段' } });
       emit({ kind: 'delta', sessionId, delta: { kind: 'stream_done', entryId: 'partial' } });
     });
-    fork();
+    await fork();
     expect(forkSession).toHaveBeenCalledTimes(2);
     expect(forkSession).toHaveBeenLastCalledWith(sessionId, 'answer');
     const entry: SessionEntry = { type: 'assistant', id: 'partial', ts: 4, parent: 'answer', text: '完成' };
     act(() => emit({ kind: 'delta', sessionId, delta: { kind: 'entry_added', entry } }));
-    fork();
+    await fork();
     expect(forkSession).toHaveBeenLastCalledWith(sessionId, 'partial');
   });
 
