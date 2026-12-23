@@ -73,11 +73,19 @@ fn commands(id: &str, confirmation: &str, workspace: &Path) -> Vec<Command> {
         SaveRule { rule: parse_rule_toml(&rule("safe", "before_tool", "ask"), RuleScope::Global, None).unwrap() },
         key("api.deepseek.com"),
         KeychainStatus { provider: provider.clone() },
-        DelegatePeer { session_id: session_id.clone(), peer_id: "fixture".into(), task: "测试".into() },
+        SetNotes { session_id: session_id.clone(), notes: vec!["测试".into()] },
         send(id),
         KeychainDelete { provider },
         CreateSession { workspace: Some(workspace.to_str().unwrap().into()) },
         DeleteSession { session_id },
+    ]
+}
+
+fn retired(id: &str) -> [serde_json::Value; 3] {
+    [
+        json!({"kind":"delegate_peer","session_id":id,"peer_id":"fixture","task":"测试"}),
+        json!({"kind":"follow_up","session_id":id,"text":"续做"}),
+        json!({"kind":"list_peers"}),
     ]
 }
 
@@ -94,6 +102,11 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
         let entries = rpc.ok(OpenSession { session_id: id.into() }).await;
         assert!(rpc.scopes.is_empty());
         assert_eq!(entries[0]["v"], 1);
+        for cmd in retired(id) {
+            let reply = rpc.request(cmd).await;
+            assert_eq!(reply["ok"], false);
+            assert_eq!(reply["error"]["code"], "INVALID_REQUEST");
+        }
         for cmd in
             commands(id, &env::var("SV_TEST_CONFIRM").unwrap(), Path::new(rows[0]["workspace"].as_str().unwrap()))
         {
@@ -126,6 +139,11 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
     host.ok(hello()).await;
     let row = host.ok(CreateSession { workspace: Some(tmp.path().to_str().unwrap().into()) }).await;
     let id = row["id"].as_str().unwrap();
+    for cmd in retired(id) {
+        let reply = host.request(cmd).await;
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["error"]["code"], "INVALID_REQUEST");
+    }
     host.ok(key("api.deepseek.com")).await;
     let pending = ask(&exec, &mut calls, id, write("sample")).await.id;
     let status = timeout(
@@ -158,7 +176,6 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
     for cmd in commands(id, &fresh.id, tmp.path()) {
         let approve = matches!(cmd, ResolveConfirm { .. });
         let chat = matches!(cmd, SendMessage { .. });
-        let peer = matches!(cmd, DelegatePeer { .. });
         let status = matches!(cmd, KeychainStatus { .. });
         let reply = host.ok(cmd).await;
         if status {
@@ -166,8 +183,6 @@ async fn m0_5_1_external_ipc_rejects_privileged_commands() {
         }
         if approve || chat {
             respond(&mut calls, vec![]).await;
-        }
-        if approve || peer || chat {
             wait_idle(&exec, id).await;
         }
         if approve {

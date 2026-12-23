@@ -57,8 +57,11 @@ describe('CJK IME-safe Enter evaluation (M0-1 gate)', () => {
     expect(res.action).toBe('ignore');
   });
 
-  it('routes Cmd+Enter to follow_up when not composing', () => {
-    const res = evaluateImeEnter({ ...base, metaKey: true });
-    expect(res.action).toBe('follow_up');
+  it.each(['metaKey', 'ctrlKey', 'altKey'])('never sends or steers on %s + Enter', (modifier) => {
+    const input = { ...base, [modifier]: true };
+    expect(evaluateImeEnter(input).action).toBe('block_modifier');
+    expect(evaluateImeEnter({ ...input, isComposing: true }).action).toBe('block_ime');
+    expect(evaluateImeEnter({ ...input, keyCode: 229 }).action).toBe('block_ime');
+    expect(evaluateImeEnter({ ...input, lastCompositionEndTs: 980 }).action).toBe('block_ime');
   });
 });

@@ -343,7 +343,7 @@ impl<'a> WorkspaceTools<'a> {
         let backup = undo.backup_before_edit(self.session, self.turn, &self.root, rel)?;
         let bytes = after.as_bytes();
         write_checked(target, bytes, || Ok(self.verify(path)? == facts))?;
-        undo.record_after_edit(self.session, self.turn, &self.root, rel, Some(bytes))?;
+        undo.record_after_edit(self.session, self.turn, &self.root, rel, bytes)?;
         let summary = format!("{rel} +{} -{}", diff.added, diff.removed);
         let mut output = self.output(summary, Some(diff))?;
         output.notice = backup.notice;

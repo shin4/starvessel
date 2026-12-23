@@ -11,7 +11,6 @@ import type {
   KeychainStatus,
   ModelOptions,
   ModelTarget,
-  PeerInfo,
   Rule,
   SearchHit,
   ServerEvent,
@@ -50,12 +49,7 @@ export type {
   ModelTarget,
   OpaqueThought,
   PathFacts,
-  PeerDriver,
-  PeerEvent,
-  PeerInfo,
-  PeerTrackStatus,
   PeerTrackUpdate,
-  PeerUsage,
   ProviderWire,
   Rule,
   RuleActionKind,
@@ -96,7 +90,6 @@ export interface CoreClient {
   setSessionModel(sessionId: string, target: ModelTarget | null): Promise<ModelTarget>;
   sendMessage(sessionId: string, text: string, attachments?: string[], expected?: ModelTarget): Promise<void>;
   steer(sessionId: string, text: string): Promise<void>;
-  followUp(sessionId: string, text: string): Promise<void>;
   setNotes(sessionId: string, notes: string[]): Promise<void>;
   cancelRun(sessionId: string): Promise<void>;
   resolveConfirm(id: string, decision: ConfirmDecision): Promise<void>;
@@ -109,14 +102,11 @@ export interface CoreClient {
 
   listRules(): Promise<Rule[]>;
   saveRule(rule: Rule): Promise<void>;
-  listPeers(): Promise<PeerInfo[]>;
-  delegatePeer(sessionId: string, peerId: string, task: string): Promise<void>;
 
   host: {
     pickFolder(): Promise<string | null>;
     openExternal(httpOrHttpsUrl: string): Promise<void>;
-    revealPath(path: string): Promise<void>;
-    assetUrl(localPath: string): string;
+    revealPath(path: string, scoped?: boolean): Promise<void>;
     keychain: {
       status(provider: string): Promise<KeychainStatus>;
       set(provider: string, apiKey: string, allowedHost: string): Promise<void>;

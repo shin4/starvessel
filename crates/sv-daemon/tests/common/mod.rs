@@ -3,12 +3,11 @@ use std::{path::Path, sync::Arc};
 use sv_daemon::{
     ipc::write_frame,
     keychain::{BoundSecret, MemorySecretBackend},
-    ports::PeerControl,
     ChannelPrivilege::PrivilegedStdio,
     *,
 };
 use sv_llm::{LlmRequest, LlmStreamEvent as Event, ProviderProfile};
-use sv_runtime::{storage::SessionStore, HandoffSpec};
+use sv_runtime::storage::SessionStore;
 use sv_types::*;
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader, Lines},
@@ -34,15 +33,6 @@ impl RuntimePort for Runtime {
     fn storage(&self) -> &SessionStore {
         &self.0
     }
-    fn peers(&self) -> Vec<PeerInfo> {
-        vec![PeerInfo {
-            id: "fixture".into(),
-            name: "测试".into(),
-            driver: PeerDriver::Acp,
-            available: true,
-            version: None,
-        }]
-    }
     async fn dispatch_tool(
         &self,
         req: sv_runtime::ToolDispatchRequest<'_>,
@@ -54,23 +44,6 @@ impl RuntimePort for Runtime {
             return Ok(sv_runtime::ToolExecution { ok: true, output: "simulated push".into(), ..Default::default() });
         }
         Ok(sv_runtime::dispatch_tool(req, cancel, on_chunk).await?)
-    }
-    async fn delegate(
-        &self,
-        _: PeerInfo,
-        spec: HandoffSpec,
-        _: mpsc::UnboundedReceiver<PeerControl>,
-        out: mpsc::Sender<PeerEvent>,
-    ) -> Result<()> {
-        assert_eq!(spec.byok_secrets, [TEST_KEY]);
-        assert!(!spec.scrub_wildcard_secrets);
-        std::fs::write(spec.workspace_root.join("peer.txt"), "peer")?;
-        out.send(PeerEvent::Completed {
-            track_id: "t".into(), summary: "测试完成".into(), usage: PeerUsage::Unknown
-        })
-        .await
-        .unwrap();
-        Ok(())
     }
 }
 
@@ -125,7 +98,7 @@ impl<R: AsyncRead + Unpin, W: AsyncWrite + Unpin> Rpc<R, W> {
     pub fn new(reader: R, writer: W) -> Self {
         Self { lines: BufReader::new(reader).lines(), writer, scopes: vec![], next: 0 }
     }
-    pub async fn request(&mut self, cmd: Command) -> Value {
+    pub async fn request(&mut self, cmd: impl serde::Serialize) -> Value {
         let id = self.next;
         self.next += 1;
         write_frame(&mut self.writer, json!({"id":id,"command":cmd})).await.unwrap();

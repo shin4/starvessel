@@ -18,15 +18,9 @@ similar.workspace = true
 tempfile.workspace = true
 sha2.workspace = true
 hex.workspace = true
-rand.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
-
-# The fixture re-execs itself as a peer. libtest must not write to its NDJSON pipe.
-[[test]]
-name = "peers"
-harness = false

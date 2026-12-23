@@ -110,7 +110,7 @@ wire_enum! {
     }
     pub enum RuleOnNonZero { FeedStderrToModel, Pause, Ignore }
     pub enum HookKind { Hint, Run }
-    pub enum PeerDriver { Acp, Codex }
+    // JSONL v1 history only. No live delegation, approvals or follow-up commands.
     pub enum PeerTrackStatus { Running, NeedsConfirm, Done, Cancelled, Uncertain }
     pub enum FileChangeSource {
         #[serde(rename = "starvessel")]
@@ -315,19 +315,6 @@ tagged_enum! {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub struct PeerInfo {
-    pub id: String,
-    pub name: String,
-    pub driver: PeerDriver,
-    pub available: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub version: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
 pub struct PeerTrackUpdate {
     pub track_id: String,
     pub peer_id: String,
@@ -344,30 +331,6 @@ pub struct PeerTrackUpdate {
     pub pending_confirm_label: Option<String>,
     pub usage: PeerUsage,
     pub logs: Vec<String>,
-}
-
-tagged_enum! {
-    #[derive(Debug, Eq)]
-    #[serde(rename_all_fields = "camelCase")]
-    pub enum PeerEvent {
-        Started {
-            track_id: String,
-            peer_id: String,
-            handoff_summary: String,
-            handoff_dir: String,
-        },
-        Progress {
-            track_id: String,
-            message: String,
-            files_touched: u32,
-            files_planned: u32,
-        },
-        OutputChunk { track_id: String, text: String },
-        ConfirmRequested { track_id: String, req: ConfirmRequest, target_paths: Vec<String> },
-        Completed { track_id: String, summary: String, usage: PeerUsage },
-        Failed { track_id: String, error: String, uncertain: bool },
-        Cancelled { track_id: String, uncertain: bool },
-    }
 }
 
 sparse_record! {
@@ -522,8 +485,6 @@ tagged_enum! {
         ContextSnapshot { session_id: String, snapshot: ContextSnapshot },
         HookApplied { session_id: String, hook: HookApplied },
         ConfirmNeeded { session_id: String, req: ConfirmRequest },
-        PeerTrack { session_id: String, update: PeerTrackUpdate },
-        PeerLog { session_id: String, track_id: String, offset: usize, chunks: Vec<String> },
         Delta { session_id: String, delta: StreamDelta },
     }
 }
@@ -552,7 +513,6 @@ tagged_enum! {
             attachments: Option<Vec<String>>,
         },
         Steer { session_id: String, text: String },
-        FollowUp { session_id: String, text: String },
         SetNotes { session_id: String, notes: Vec<String> },
         CancelRun { session_id: String },
         ResolveConfirm { id: String, decision: ConfirmDecision },
@@ -561,8 +521,6 @@ tagged_enum! {
         Unsubscribe { session_id: String },
         ListRules,
         SaveRule { rule: Rule },
-        ListPeers,
-        DelegatePeer { session_id: String, peer_id: String, task: String },
         KeychainStatus { provider: String },
         KeychainSet { provider: String, api_key: String, allowed_host: String },
         KeychainDelete { provider: String },
@@ -602,7 +560,6 @@ impl std::fmt::Debug for Command {
             SetSessionModel { session_id, target },
             SendMessage { session_id, text, attachments, expected },
             Steer { session_id, text },
-            FollowUp { session_id, text },
             SetNotes { session_id, notes },
             CancelRun { session_id },
             ResolveConfirm { id, decision },
@@ -611,8 +568,6 @@ impl std::fmt::Debug for Command {
             Unsubscribe { session_id },
             ListRules,
             SaveRule { rule },
-            ListPeers,
-            DelegatePeer { session_id, peer_id, task },
             KeychainStatus { provider },
             KeychainDelete { provider },
         }
@@ -629,7 +584,6 @@ impl Command {
                 | Self::OpenSession { .. }
                 | Self::SearchSessions { .. }
                 | Self::ListRules
-                | Self::ListPeers
                 | Self::Subscribe { .. }
                 | Self::Unsubscribe { .. }
                 | Self::Steer { .. }
@@ -672,8 +626,6 @@ pub fn render_typescript_bindings() -> String {
     bindings.visit::<ModelOptions>();
     bindings.visit::<ProviderWire>();
     bindings.visit::<PathFacts>();
-    bindings.visit::<PeerInfo>();
-    bindings.visit::<PeerEvent>();
     bindings.visit::<SessionSummary>();
     bindings.visit::<SearchHit>();
     bindings.visit::<UndoReport>();

@@ -278,7 +278,6 @@ fn dispatch(event: Value, queued: &mut Option<Value>, emit: &impl Fn(Value)) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::asset::serve;
 
     #[tokio::test]
     async fn stdio_roundtrip() {
@@ -291,8 +290,8 @@ mod tests {
         let scope = SharedScope::default();
         let (tx, events) = std::sync::mpsc::channel();
         let bridge = DaemonBridge::spawn(mock, scope.clone(), move |event| tx.send(event).unwrap());
-        let status = || serve(&scope.read().unwrap(), "sv-asset://localhost/test.png").status();
-        assert_eq!(status(), 403);
+        let selected = || scope.read().unwrap().resolve_file("test.png");
+        assert!(selected().is_none());
         let search = json!({"kind":"search_sessions", "query": "y\n".repeat(131072)});
         let (sessions, hits) = timeout(Duration::from_secs(8), async {
             tokio::join!(
@@ -314,10 +313,13 @@ mod tests {
             .map(|e| e["delta"]["chunk"].as_str().unwrap())
             .collect();
         assert_eq!(text, "x".repeat(262144) + "星舟");
-        assert_eq!(status(), 200);
+        assert_eq!(
+            selected(),
+            Some(workspace.path().join("test.png").canonicalize().unwrap())
+        );
         bridge.shutdown().await;
         assert!(workspace.path().join("closed").exists());
-        assert_eq!(status(), 403);
+        assert!(selected().is_none());
         assert!(bridge.rpc(json!({})).await.is_err());
     }
 

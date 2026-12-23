@@ -8,15 +8,12 @@ export const turnStream = {
   // Step-row kinds (52px column)
   kindRule: '规则',
   kindHint: '提醒',
-  kindProgress: '进度',
-  kindRequest: '请求',
-  kindLog: '记录',
   kindExternal: '外部',
   kindSteer: '插话',
   interruptedInput: '未发送',
   cancelledInput: '已取消',
   recoverInput: '放回输入框',
-  kindQueued: '排队',
+  kindFollowUp: '续做',
   kindThinking: '思考',
   toolFallback: '工具',
 
@@ -25,17 +22,11 @@ export const turnStream = {
   processRuleRun: (cmd: string) => `已运行 ${cmd}`,
   processRuleHints: (n: number) => `${n} 条规则提醒`,
 
-  // External agent sub-track
-  peerRunning: (elapsed: string) => `进行中 ${elapsed}`,
-  peerWaiting: (elapsed: string) => `等待确认 ${elapsed}`,
+  // Read-only JSONL v1 history
+  archivedTrack: (name: string) => `${name} 历史记录`,
   peerDone: '已完成',
   peerStopped: '已停止',
-  peerTrackAria: (name: string) => `${name} 外部协同子轨`,
-  externalAgent: '外部协作者',
   collapse: '收起',
-  expand: '展开',
-  stop: '停止',
-  handle: '去处理 ↵',
 
   // File changes
   originExecAndPeer: 'exec 与外部协作者',

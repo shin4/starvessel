@@ -18,17 +18,58 @@ const STOP: &str = "停止并退出";
 struct Quitting(AtomicBool);
 
 // Mirror the UI's DaemonCommand union. Hello and credentials have separate entry points.
+fn is_ui_command(kind: Option<&str>) -> bool {
+    matches!(
+        kind,
+        Some(
+            "list_model_options"
+                | "set_session_model"
+                | "list_sessions"
+                | "create_session"
+                | "open_session"
+                | "fork_session"
+                | "undo_turn"
+                | "search_sessions"
+                | "delete_session"
+                | "send_message"
+                | "steer"
+                | "set_notes"
+                | "cancel_run"
+                | "resolve_confirm"
+                | "set_trust_mode"
+                | "subscribe"
+                | "unsubscribe"
+                | "list_rules"
+                | "save_rule"
+        )
+    )
+}
+
 #[tauri::command]
 async fn sv_rpc(bridge: State<'_, DaemonBridge>, command: Value) -> Result<Value, String> {
-    match command["kind"].as_str() {
-        Some(
-            "list_model_options" | "set_session_model" | "list_sessions" | "create_session"
-            | "open_session" | "fork_session" | "undo_turn" | "search_sessions" | "delete_session"
-            | "send_message" | "steer" | "follow_up" | "set_notes" | "cancel_run"
-            | "resolve_confirm" | "set_trust_mode" | "subscribe" | "unsubscribe" | "list_rules"
-            | "save_rule" | "list_peers" | "delegate_peer",
-        ) => bridge.rpc(command).await,
-        _ => Err("不支持的请求".into()),
+    if !is_ui_command(command["kind"].as_str()) {
+        return Err("不支持的请求".into());
+    }
+    bridge.rpc(command).await
+}
+
+#[test]
+fn retired_commands_and_credential_operations_never_pass_through_sv_rpc() {
+    for kind in [
+        "follow_up",
+        "list_peers",
+        "delegate_peer",
+        "keychain_get",
+        "keychain_set",
+        "keychain_delete",
+        "keychain_status",
+        "hello",
+    ] {
+        assert!(!is_ui_command(Some(kind)));
+    }
+    assert!(!is_ui_command(None));
+    for kind in ["steer", "cancel_run", "resolve_confirm", "send_message"] {
+        assert!(is_ui_command(Some(kind)));
     }
 }
 
@@ -129,15 +170,6 @@ pub fn run() {
                 }
             });
             Ok(())
-        })
-        .register_asynchronous_uri_scheme_protocol("sv-asset", |ctx, request, responder| {
-            let scope = ctx.app_handle().state::<SharedScope>().inner().clone();
-            async_runtime::spawn_blocking(move || {
-                responder.respond(asset::serve(
-                    &scope.read().unwrap(),
-                    &request.uri().to_string(),
-                ));
-            });
         })
         .invoke_handler(tauri::generate_handler![
             sv_rpc,

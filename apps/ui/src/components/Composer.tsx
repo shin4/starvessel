@@ -2,7 +2,6 @@ import { useEffect, useState, type CompositionEvent, type FormEvent, type Keyboa
 import { CornerDownLeft, Pin, X } from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
 import type { DeskError } from '../core/stream-reducer';
-import type { ImeTelemetryEvent } from '../hooks/useImeTextarea';
 import { useT } from '../i18n';
 
 export interface ComposerProps {
@@ -19,13 +18,11 @@ export interface ComposerProps {
   deskError?: DeskError | null;
   isComposing: boolean;
   compositionBuffer: string;
-  lastTelemetry?: ImeTelemetryEvent;
   onCompositionStart: (e: CompositionEvent<HTMLTextAreaElement>) => void;
   onCompositionUpdate: (e: CompositionEvent<HTMLTextAreaElement>) => void;
   onCompositionEnd: (e: CompositionEvent<HTMLTextAreaElement>) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   onSubmit: () => void;
-  onFollowUp: () => void;
   onCancelRun: () => void;
   onResolveConfirm: (id: string, decision: ConfirmDecision) => Promise<boolean>;
   onDismissError?: () => void;
@@ -40,7 +37,6 @@ export interface ComposerProps {
  * The confirmation and the input share one "decision zone" under a 1.5px ink edge:
  * - When `isComposing` is true and a `ConfirmRequest` is active, the confirmation
  *   shrinks to a non-focus-stealing 40px line above the textarea.
- * - `排队` (FollowUp) appears only while a run is active so the idle state stays quiet.
  */
 export function Composer({
   modelPicker,
@@ -61,7 +57,6 @@ export function Composer({
   onCompositionEnd,
   onKeyDown,
   onSubmit,
-  onFollowUp,
   onCancelRun,
   onResolveConfirm,
   onDismissError,
@@ -82,11 +77,7 @@ export function Composer({
     setSkipReason('');
   }, [pendingConfirm?.id]);
 
-  // Match `crates/sv-daemon/src/executor.rs`: rule & peer confirms disallow EditAndApprove
-  const canEditArgs =
-    pendingConfirm !== null &&
-    pendingConfirm.toolName !== 'rule' &&
-    !pendingConfirm.toolName.includes(':');
+  const canEditArgs = pendingConfirm !== null && pendingConfirm.toolName !== 'rule';
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -413,21 +404,9 @@ export function Composer({
             <div className="flex items-center gap-2 min-w-0 max-w-full ml-auto">
               {modelPicker}
               {isRunning && (
-                <>
-                  <button type="button" className="sv-btn sv-btn-ghost" onClick={onCancelRun} title={t.stopTitle}>
-                    {t.stop}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="composer-followup-btn"
-                    className="sv-btn sv-btn-ghost"
-                    disabled={submitDisabled}
-                    onClick={onFollowUp}
-                    title={t.queueTitle}
-                  >
-                    {t.queue}
-                  </button>
-                </>
+                <button type="button" className="sv-btn sv-btn-ghost" onClick={onCancelRun} title={t.stopTitle}>
+                  {t.stop}
+                </button>
               )}
               <button type="submit" data-testid="composer-submit" className="sv-btn sv-btn-ink" disabled={submitDisabled}>
                 {isRunning ? t.steer : t.send}

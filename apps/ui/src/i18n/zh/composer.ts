@@ -23,7 +23,7 @@ export const composer = {
   skipDefaultReason: '先跳过这一步',
 
   // Textarea placeholder
-  placeholderRunning: '输入插话，⌘Enter 排队…',
+  placeholderRunning: '输入插话…',
   placeholderContinue: '继续对话…',
   placeholderNew: '输入消息…',
 
@@ -56,14 +56,12 @@ export const composer = {
   skipReasonPlaceholder: '说明原因（将写回上下文让模型调整方案）',
 
   // Input and footer
-  inputLabel: '向星舟发送指令、运行中插话或排队续做',
+  inputLabel: '向星舟发送指令或在运行中插话',
   imeGuard: 'IME 组字中 · Enter 保护',
   remember: '让 AI 记住',
   rememberTitle: '添加仅当前会话生效的要求（跨会话请用规则）',
   stopTitle: '优雅急停 (Esc Esc)',
   stop: '停止',
-  queueTitle: '等待本轮结束后自动续做 (⌘Enter)',
-  queue: '排队',
   steer: '插话',
   send: '发送',
 };

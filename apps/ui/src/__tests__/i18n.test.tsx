@@ -73,7 +73,6 @@ describe('i18n', () => {
         portholeOpen={false}
         hasPendingConfirm={false}
         onTogglePorthole={() => {}}
-        onOpenCommandPalette={() => {}}
         onRevealWorkspace={() => {}}
         onPickWorkspace={() => {}}
       />,

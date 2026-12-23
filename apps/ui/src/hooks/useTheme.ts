@@ -59,27 +59,6 @@ export function useTheme() {
     }
   }, []);
 
-  /** Two-state quick flip: toggles opposite of rendered theme; removes pin if matching system. */
-  const toggleTheme = useCallback(() => {
-    const target: ResolvedTheme = resolved === 'dark' ? 'light' : 'dark';
-    if (target === systemTheme) {
-      setPreference('system');
-    } else {
-      setPreference(target);
-    }
-  }, [resolved, systemTheme, setPreference]);
-
-  /** Three-state cycle that always flips visually on first click from `system` and visits all 3 states. */
-  const cycleTheme = useCallback(() => {
-    if (preference === 'system') {
-      setPreference(systemTheme === 'dark' ? 'light' : 'dark');
-    } else if (preference === 'dark') {
-      setPreference(systemTheme === 'dark' ? 'system' : 'light');
-    } else {
-      setPreference(systemTheme === 'light' ? 'system' : 'dark');
-    }
-  }, [preference, systemTheme, setPreference]);
-
   useEffect(() => {
     applyThemeToDocument(preference);
   }, [preference]);
@@ -111,7 +90,5 @@ export function useTheme() {
     resolved,
     systemTheme,
     setPreference,
-    toggleTheme,
-    cycleTheme,
   };
 }

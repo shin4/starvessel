@@ -9,8 +9,6 @@ import type {
   ConfirmRequest,
   ContextSnapshot,
   LoopBeat,
-  PeerInfo,
-  PeerTrackUpdate,
   Rule,
   SearchHit,
   ServerEvent,
@@ -27,7 +25,6 @@ export interface FixtureClientOptions {
 export interface FixtureClientExtras {
   startStreamStress(sessionId: string, tokensPerSec?: number, totalTokens?: number): void;
   stopStreamStress(): void;
-  triggerDemoConfirm(sessionId: string, highImpact?: boolean): void;
   triggerLiveDaemonStream(sessionId: string): void;
   triggerHostMismatchError(sessionId: string): void;
   getInitialContext(sessionId: string): ContextSnapshot;
@@ -35,7 +32,7 @@ export interface FixtureClientExtras {
   getInitialPendingConfirm(sessionId: string): ConfirmRequest | null;
 }
 
-export type FixtureCoreClient = CoreClient & { fixture: FixtureClientExtras };
+export type FixtureCoreClient = CoreClient & { mode: 'fixture'; fixture: FixtureClientExtras };
 
 /**
  * Demo content in the language that is active when it is read: the seeded session is built
@@ -219,7 +216,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       type: 'user',
       ...defaultModel,
       turn_index: 3,
-      text: L('接口契约确认好了，让 @Codex 按第 3 节方案把支付路由一起重构吧。', 'The API contract is settled. Have @Codex refactor the payment routes too, following the plan in section 3.'),
+      text: L('再检查一下刷新失败时，等待的请求会收到什么？', 'What happens to the waiting requests if the refresh fails?'),
     },
     {
       id: 'e_9b44a102',
@@ -227,27 +224,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766041318,
       type: 'assistant',
       turn_index: 3,
-      text: L('已将第 3 节方案与目录交给 Codex 协同处理（完成后自动扫描改动文件）：', 'Handed the section 3 plan and the folder to Codex (changed files are scanned automatically when it finishes):'),
-      peer_track: {
-        trackId: 'peer_codex_01',
-        peerId: 'codex-cli',
-        peerName: 'Codex',
-        status: 'needs_confirm',
-        elapsedSecs: 36,
-        handoffSummary: L('「第 3 节接口设计摘要」 + 目录 ./server/api', '“Section 3 API design summary” + folder ./server/api'),
-        handoffDir: './server/api',
-        progressText: L('正在修改 routes/payment.ts (已改 2/3 个文件)', 'Editing routes/payment.ts (2 of 3 files changed)'),
-        filesTouched: 2,
-        filesPlanned: 3,
-        pendingConfirmLabel: L('Codex 想运行 npm test 验证改动', 'Codex wants to run npm test to verify its changes'),
-        usage: { kind: 'unknown' },
-        logs: [
-          L('00:02 已建立 codex app-server --stdio 握手（已清洗 STARVESSEL_* 与 BYOK 密钥）', '00:02 codex app-server --stdio handshake established (STARVESSEL_* and BYOK keys scrubbed)'),
-          L('00:14 修改 routes/checkout.ts (+28 -11)', '00:14 Edited routes/checkout.ts (+28 -11)'),
-          L('00:29 修改 routes/payment.ts (+51 -24)', '00:29 Edited routes/payment.ts (+51 -24)'),
-          L('00:36 等待主工作台确认：npm test -- payment', '00:36 Waiting for confirmation on the desk: npm test -- payment'),
-        ],
-      },
+      text: L('等待中的请求会收到同一个错误，下一次请求可以重新发起刷新。我补了一个超时用例，准备和并发用例一起跑。', 'All waiting requests receive the same error. The next request can retry the refresh. I added a timeout case to run alongside the concurrency test.'),
     },
   ],
   sess_2b9e41: [
@@ -369,7 +346,7 @@ const INITIAL_CONTEXT: ContextSnapshot = {
       key: 'conversation',
       label: L('对话与执行记录', 'Conversation and run log'),
       tokens: 17700,
-      preview: [L('第 01 轮：排查并发刷新竞态并完成 singleflight 改造', 'Turn 01: found the concurrent refresh race and finished the singleflight refactor'), L('第 02 轮：补齐并发单测并等待确认执行 cargo test', 'Turn 02: added concurrency tests, waiting to confirm cargo test'), L('第 03 轮：已派发 @Codex 协同重构支付路由', 'Turn 03: handed the payment route refactor to @Codex')],
+      preview: [L('第 01 轮：排查并发刷新竞态并完成 singleflight 改造', 'Turn 01: found the concurrent refresh race and finished the singleflight refactor'), L('第 02 轮：补齐并发单测并核对错误码', 'Turn 02: added concurrency tests and checked error codes'), L('第 03 轮：补充超时测试，等待确认执行 cargo test', 'Turn 03: added a timeout test, waiting to run cargo test')],
     },
   ],
   turnDeltas: [
@@ -379,7 +356,7 @@ const INITIAL_CONTEXT: ContextSnapshot = {
 };
 
 const INITIAL_BEAT: LoopBeat = {
-  turnIndex: 2,
+  turnIndex: 3,
   stepIndex: 2,
   stage: 'check',
   state: 'paused',
@@ -458,11 +435,6 @@ const INITIAL_RULES: Rule[] = [
   },
 ];
 
-const INITIAL_PEERS: PeerInfo[] = [
-  { id: 'codex-cli', name: 'Codex', driver: 'codex', available: true, version: '0.177.1' },
-  { id: 'acp-opencode', name: 'ACP · OpenCode / DSH', driver: 'acp', available: true, version: 'ACP v1' },
-];
-
 const STRESS_MARKDOWN_SEGMENTS = [
   L('### 流式渲染压力验证（200 tok/s · 增量块渲染）\n\n', '### Streaming render stress check (200 tok/s · incremental blocks)\n\n'),
   L('正在按 `30ms` 节流窗口模拟高吞吐流式 Markdown 输出，混合中英文排版、等宽代码、表格与安全基线检查。\n\n', 'Simulating high-throughput streaming Markdown on a `30ms` throttle window, mixing prose, monospace code, tables, and security baseline checks.\n\n'),
@@ -506,7 +478,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     ? {}
     : structuredClone(INITIAL_ENTRIES);
   let rules: Rule[] = structuredClone(INITIAL_RULES);
-  const peers: PeerInfo[] = structuredClone(INITIAL_PEERS);
   const listeners = new Map<string, Set<(ev: ServerEvent) => void>>();
   const keychainStore = new Map<string, { hint: string; allowedHost: string }>(
     options.emptyInitial
@@ -624,45 +595,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     }, tickMs);
   };
 
-  const triggerDemoConfirm = (sessionId: string, highImpact = false) => {
-    const req: ConfirmRequest = highImpact
-      ? {
-          id: `cfm_${randomHex8()}`,
-          sessionId,
-          toolName: 'write',
-          title: L('配置目录写保护 · 永远需要确认', 'Config folder write guard · always needs confirmation'),
-          commandOrPath: '~/.starvessel/rules/auto-check.toml',
-          argsJson: JSON.stringify(
-            { path: '~/.starvessel/rules/auto-check.toml', mode: 'write' },
-            null,
-            2,
-          ),
-          trustMode: 'workspace',
-          reason: L('在任何信任模式下（含「信任模式」），写入 ~/.starvessel/ 或 .starvessel/ 均强制确认。', 'In every trust mode (including “Trust mode”), writes to ~/.starvessel/ or .starvessel/ always require confirmation.'),
-          isHighImpact: true,
-          isConfigWrite: true,
-        }
-      : {
-          ...INITIAL_CONFIRM,
-          id: `cfm_${randomHex8()}`,
-          sessionId,
-        };
-    pendingConfirm = req;
-    emit(sessionId, { kind: 'confirm_needed', sessionId, req });
-    emit(sessionId, {
-      kind: 'loop_beat',
-      sessionId,
-      beat: {
-        turnIndex: 2,
-        stepIndex: 2,
-        stage: 'check',
-        state: 'paused',
-        headline: L(`等待确认：${req.commandOrPath}`, `Waiting for confirmation: ${req.commandOrPath}`),
-        rationale: req.reason,
-      },
-    });
-  };
-
   return {
     mode: 'fixture',
 
@@ -746,7 +678,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       }
       return {
         restoredFiles: ['src/auth.rs'],
-        skippedExternal: ['target/debug/deps/ (exec)', 'routes/payment.ts (Codex)'],
+        skippedExternal: ['target/debug/deps/ (exec)'],
       };
     },
 
@@ -858,8 +790,8 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       });
 
       const reply = L(
-        `已收到你的输入：「${text}」。\n\n当前处于 **Fixture 离线工作台模式**，已按 4 桶上下文策略（Sticky Prefix 命中率 \`78%\`）完成本轮模拟流式回复。如需检验高吞吐流式 Markdown 与 FPS 基线，可在左下角打开 **M0-1 验证台** 启动 \`200 tok/s\` 压测。`,
-        `Got your input: “${text}”.\n\nThis is the **offline fixture desk**: the simulated streaming reply for this turn follows the 4-bucket context strategy (sticky prefix hit rate \`78%\`). To check high-throughput streaming Markdown and the FPS baseline, open the **M0-1 verification bench** at the bottom left and start the \`200 tok/s\` stress test.`,
+        `已收到你的输入：「${text}」。\n\n当前处于 **Fixture 离线工作台模式**，已按 4 桶上下文策略（Sticky Prefix 命中率 \`78%\`）完成本轮模拟流式回复。`,
+        `Got your input: “${text}”.\n\nThis is the **offline fixture desk**: the simulated streaming reply for this turn follows the 4-bucket context strategy (sticky prefix hit rate \`78%\`).`,
       );
       let idx = 0;
       const timer = setInterval(() => {
@@ -927,25 +859,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       });
     },
 
-    async followUp(sessionId, text) {
-      const list = entriesBySession[sessionId] ?? [];
-      const last = list[list.length - 1];
-      const entry: SessionEntry = {
-        id: `e_${randomHex8()}`,
-        parent: last?.id ?? null,
-        ts: Math.floor(Date.now() / 1000),
-        type: 'follow_up',
-        turn_index: last?.turn_index,
-        text,
-      };
-      list.push(entry);
-      emit(sessionId, {
-        kind: 'delta',
-        sessionId,
-        delta: { kind: 'entry_added', entry: structuredClone(entry) },
-      });
-    },
-
     async setNotes(sessionId, notes) {
       const list = entriesBySession[sessionId] ?? [];
       const notesEntry = list.find((e) => e.type === 'notes');
@@ -968,7 +881,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         kind: 'loop_beat',
         sessionId,
         beat: {
-          turnIndex: 2,
+          turnIndex: 3,
           stepIndex: 2,
           stage: 'next',
           state: 'done',
@@ -982,10 +895,10 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       const current = pendingConfirm;
       const sessionId = current?.sessionId ?? 'sess_7f3a9c';
 
-      // Mirror real sv-daemon `executor.rs:452-466` validation on EditAndApprove
+      // Mirror real sv-daemon validation on EditAndApprove
       if (decision.kind === 'edit_and_approve') {
-        if (current && (current.toolName === 'rule' || current.toolName.includes(':'))) {
-          throw new Error('配置或参数无效：外部协同或规则确认不支持改参');
+        if (current?.toolName === 'rule') {
+          throw new Error('配置或参数无效：规则确认不支持改参');
         }
         let parsed: Record<string, unknown>;
         try {
@@ -1022,7 +935,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           parent: list[list.length - 1]?.id ?? null,
           ts: Math.floor(Date.now() / 1000),
           type: 'tool_result',
-          turn_index: 2,
+          turn_index: INITIAL_BEAT.turnIndex,
           tool_name: current?.toolName ?? 'exec',
           ok: true,
           summary:
@@ -1041,7 +954,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           kind: 'loop_beat',
           sessionId,
           beat: {
-            turnIndex: 2,
+            turnIndex: 3,
             stepIndex: 3,
             stage: 'next',
             state: 'done',
@@ -1053,7 +966,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           kind: 'loop_beat',
           sessionId,
           beat: {
-            turnIndex: 2,
+            turnIndex: 3,
             stepIndex: 3,
             stage: 'next',
             state: 'done',
@@ -1093,29 +1006,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       }
     },
 
-    async listPeers() {
-      return structuredClone(peers);
-    },
-
-    async delegatePeer(sessionId, peerId, task) {
-      const peer = peers.find((p) => p.id === peerId);
-      const update: PeerTrackUpdate = {
-        trackId: `peer_${randomHex8()}`,
-        peerId,
-        peerName: peer?.name ?? peerId,
-        status: 'running',
-        elapsedSecs: 1,
-        handoffSummary: task,
-        handoffDir: './',
-        progressText: L('正在建立开放协议握手并交接上下文...', 'Opening the protocol handshake and handing off context...'),
-        filesTouched: 0,
-        filesPlanned: 2,
-        usage: { kind: 'unknown' },
-        logs: [L('00:01 已通过父子 --stdio 通道授权派发外部协作者（已清洗 BYOK 密钥）', '00:01 External agent dispatched over the parent-child --stdio channel (BYOK keys scrubbed)')],
-      };
-      emit(sessionId, { kind: 'peer_track', sessionId, update });
-    },
-
     host: {
       async pickFolder() {
         return '/Users/me/starvessel-sandbox-demo';
@@ -1128,19 +1018,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       },
       async revealPath(_path) {
         // Fixture no-op; UI displays subtle toast feedback
-      },
-      assetUrl(localPath) {
-        // Simulate sv-asset:// canonical scope enforcement in offline dev/Playwright
-        const normalized = localPath.replace(/\\/g, '/');
-        if (
-          normalized.includes('..') ||
-          normalized.startsWith('/etc/') ||
-          normalized.startsWith('/Users/') ||
-          normalized.startsWith('~')
-        ) {
-          return `sv-asset://blocked-out-of-scope/${encodeURIComponent(normalized)}`;
-        }
-        return `https://sv-asset.localhost/${encodeURIComponent(normalized)}`;
       },
       keychain: {
         async status(provider): Promise<KeychainStatus> {
@@ -1163,7 +1040,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     fixture: {
       startStreamStress,
       stopStreamStress,
-      triggerDemoConfirm,
       triggerLiveDaemonStream: (sessionId) => {
         const entryId = `e_${randomHex8()}`;
         emit(sessionId, {

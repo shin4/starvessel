@@ -7,6 +7,4 @@ export const topBar: Messages['topBar'] = {
   porthole: 'Porthole',
   openPorthole: 'Open Porthole (⌘.)',
   closePorthole: 'Close Porthole (⌘.)',
-  openPalette: 'Open command palette (⌘K)',
-  palette: 'Command palette (⌘K)',
 };

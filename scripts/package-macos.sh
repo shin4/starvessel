@@ -28,7 +28,7 @@ Options:
                           (default: $SV_MACOS_SIGN_IDENTITY or auto-discovered)
   --ad-hoc                Ad-hoc local sign (`-`, no Hardened Runtime / notarization)
   --skip-build            Reuse existing release UI, `sv`, and `StarVessel.app`
-  --keychain-smoke        Run `starvessel-desktop --keychain-smoke` after signing
+  --keychain-smoke        Test the signed sv with a temporary credential
   --notarize              Submit DMG via `xcrun notarytool submit --wait` and staple
                           (requires $SV_NOTARY_PROFILE or $APPLE_ID + $APPLE_TEAM_ID
                           + $APPLE_APP_SPECIFIC_PASSWORD)
@@ -168,7 +168,9 @@ fi
 
 if [[ "$KEYCHAIN_SMOKE" == "true" ]]; then
   echo "Running real macOS Keychain ACL smoke test..."
-  "$APP_BUNDLE/Contents/MacOS/starvessel-desktop" --keychain-smoke
+  SV_DAEMON_BIN="$APP_BUNDLE/Contents/MacOS/sv" \
+    cargo test --locked --manifest-path "$TAURI_DIR/src-tauri/Cargo.toml" \
+      --test real_daemon real_keychain_over_stdio_e2e -- --ignored --exact
 fi
 
 echo "[6/6] Packaging DMG..."
@@ -212,5 +214,5 @@ APP_SIZE="$(du -sh "$APP_BUNDLE" | awk '{print $1}')"
 DMG_SIZE="$(du -sh "$DMG_PATH" | awk '{print $1}')"
 echo "=== macOS Packaging Complete ==="
 echo "App bundle: $APP_BUNDLE ($APP_SIZE)"
-echo "DMG image:  $DMG_PATH ($DMG_SIZE; last measured ~10 MB)"
+echo "DMG image:  $DMG_PATH ($DMG_SIZE)"
 echo "SHA-256:    $SHA_PATH"

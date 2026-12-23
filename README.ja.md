@@ -16,10 +16,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
-  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。モデルへのリクエストは設定したプロバイダーに送信されます。許可したコマンドや外部 Agent も独自に通信することがあります。">
+  <img src="docs/assets/en/local-first-light.svg" width="760" alt="StarVessel は 100% あなたのマシン上で動作します。テレメトリなし、クラウドアカウントなし、クラウド同期なし。モデルへのリクエストは設定したプロバイダーに送信されます。許可したコマンドやルール も独自に通信することがあります。">
 </picture>
 
-[![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.2k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
+[![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.0k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
 ![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
 
 **[ターンをひとつ追ってみる](#ターンをひとつ追ってみる)** &nbsp;·&nbsp; **[デスク全景](#デスク全景)** &nbsp;·&nbsp; **[クイックスタート](#クイックスタート)** &nbsp;·&nbsp; **[全体構成](#全体構成)** &nbsp;·&nbsp; **[セキュリティとプライバシー](#セキュリティとプライバシー)** &nbsp;·&nbsp; **[ブループリント](docs/blueprint.md)** &nbsp;·&nbsp; **[インタラクティブ構成図](docs/architecture.html)**
@@ -33,7 +33,7 @@
 <br>
 
 > [!NOTE]
-> UI は中国語と英語に対応しています。中国語のシステムでは中国語、それ以外のシステム言語では英語で表示され、設定でどちらかに固定することもできます（日本語 UI はまだありません）。以下のスクリーンショットは英語 UI と内蔵のデモセッションで、本文中の UI ラベルも英語 UI の表記で示しています。実際のセッションでは、ローカルデーモンが出す文言（エラー、ルールの注意喚起、確認欄の下の説明）は現時点では中国語のままです。冒頭のコンセプトアートのキャプションは中国語です。
+> UI は中国語と英語に対応しています。中国語のシステムでは中国語、それ以外のシステム言語では英語で表示され、設定でどちらかに固定することもできます（日本語 UI はまだありません）。以下のスクリーンショットは英語 UI とオフラインのテストデータで、本文中の UI ラベルも英語 UI の表記で示しています。実際のセッションでは、ローカルデーモンが出す文言（エラー、ルールの注意喚起、確認欄の下の説明）は現時点では中国語のままです。冒頭のコンセプトアートのキャプションは中国語です。
 
 ## ターンをひとつ追ってみる
 
@@ -92,14 +92,14 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/decision-dark.png">
-  <img src="docs/assets/en/decision-light.png" width="716" alt="下部の決定ゾーン：確認待ちの exec コマンド、信頼に関する説明、入力欄。その上には破線で描かれた外部 Agent のサブトラック">
+  <img src="docs/assets/en/decision-light.png" width="716" alt="下部の決定ゾーン：確認待ちの exec コマンド、信頼に関する説明、入力欄">
 </picture>
 </p>
 
-- **実行中の割り込みとキュー**：脱線するのをただ待ってやり直す必要はありません。<kbd>Enter</kbd> で現在のステップ完了後すぐに割り込んで軌道修正、<kbd>⌘</kbd> <kbd>Enter</kbd> で次の作業をキューに追加、<kbd>Esc</kbd> <kbd>Esc</kbd> で穏やかに緊急停止し、子プロセスツリーを片付けます。キャンセルや中断で未送信のまま残った指示は、手動で入力欄に戻せます。自動送信はされません。
+- **実行中の割り込み**。<kbd>Enter</kbd> で現在のステップの直後に指示を加え、<kbd>Esc</kbd> を 2 回押すと実行を停止して子プロセスツリーを終了します。中断後は未送信の指示を手動で入力欄に戻せます。
 - **CJK 入力メソッド（IME）への干渉ゼロ**：メイン入力欄はネイティブの `<textarea>` を堅持し（`contenteditable` は不使用）、`isComposing` + `keyCode === 229` + 50ms のデバウンスを重ねています。変換中は確認バーが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりすることはありません。
-- **正直な変更と取り消し**：StarVessel 自身が変更するファイルは、書き込み前に `.undo/` へ自動バックアップされ、ファイル単位の Diff とワンクリックの取り消しに対応します。`exec` コマンドや外部 Agent がディスク上で変更したファイルは、ターン終了後に「外部変更 · 取り消し不可」としてありのまま一覧表示し、`git diff` でのレビューへ案内します。何でも元に戻せるふりは決してしません。
-- **外部 Agent** の検出結果は設定画面で確認できます。バックエンドは Codex と ACP への委任に対応していますが、デスクトップの入力欄からはまだ委任できません。図のサブトラックはデモデータです。
+- **正直な変更と取り消し**：StarVessel 自身が変更するファイルは、書き込み前に `.undo/` へ自動バックアップされ、ファイル単位の Diff とワンクリックの取り消しに対応します。`exec` コマンド がディスク上で変更したファイルは、ターン終了後に「外部変更 · 取り消し不可」としてありのまま一覧表示し、`git diff` でのレビューへ案内します。何でも元に戻せるふりは決してしません。
+- **以前のセッションを開く**。過去の外部エージェントへの委任記録を閲覧できます。未送信の追加指示は下書きとして手動で復元でき、セッションを開いても自動送信されません。
 
 ### 04 · 回答と仕上げ
 
@@ -143,7 +143,7 @@ argv = ["cargo", "check", "--quiet"]
   <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel の 2 カラムワークベンチ：1 行に折りたたまれた処理経過、正直なファイル変更カード、下部の決定ゾーン、トップバーの舷窓カプセル">
 </picture>
 
-舷窓の状態は **トップバーの待機カプセル** と **`⌘.` の 380px ドロワー** の 2 つだけです。普段は視界を邪魔せず、見たいときにだけ開きます。**Demo**（デモ）をクリックしたときだけ 4 拍のループを 1 拍ずつ再生し、終わると静かに止まります。`prefers-reduced-motion` には厳密に従います。
+舷窓は普段は**トップバーのカプセル**に収まっています。`⌘.` で **380px のドロワー**を開き、4 拍のループから見たいステップを選ぶと説明が表示されます。コンテキストの内訳や 5 つのタイミングに対応するルールも確認できます。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
@@ -153,10 +153,10 @@ argv = ["cargo", "check", "--quiet"]
 | キー | 動作 |
 | :-- | :-- |
 | <kbd>⌘</kbd> <kbd>.</kbd> | トップバーカプセル ⇄ 380px の舷窓ドロワー |
-| <kbd>Enter</kbd> / <kbd>⌘</kbd> <kbd>Enter</kbd> | 実行中に割り込んで軌道修正 / 次のステップをキューに追加 |
+| <kbd>Enter</kbd> / <kbd>Shift</kbd> <kbd>Enter</kbd> | 実行中に割り込む / 改行 |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | 緊急停止して子プロセスツリーを片付ける |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd> / <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>R</kbd> | その場でフォークして別案を試す / ルールを開く |
-| <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>⌘</kbd> <kbd>,</kbd> | コマンドパレット / 設定 |
+| <kbd>⌘</kbd> <kbd>,</kbd> | 設定を開く |
 
 <sub>Windows では <kbd>⌘</kbd> を <kbd>Ctrl</kbd> に読み替えてください。</sub>
 
@@ -201,7 +201,7 @@ argv = ["cargo", "check", "--quiet"]
 StarVessel は、その仕組み全体を見える場所に出します。
 
 - **毎ターン、実際に何が起きたのかがわかる**：コンテキストに入った 4 つのバケット、KV キャッシュの再利用量、モデルがなぜそのツールを呼んだのか、どのルールが止めたのか、あるいは自動でチェックを走らせたのか。`⌘.` で舷窓（Porthole）を開けばひと目でわかります。
-- **走っている途中でいつでも舵を取れる**：`Enter` で現在のステップ終了後すぐに割り込んで軌道修正、`⌘Enter` で次のステップをキューに追加。IME の変換中は確認カードが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりしません。
+- **走っている途中でいつでも舵を取れる**：`Enter` で現在のステップ終了後すぐに割り込み、軌道を修正できます。IME の変換中は確認カードが自動的に 40px の軽いバーに縮退し、フォーカスを奪ったり文字を取りこぼしたりしません。
 - **使うほど手に馴染み、習慣は数行の平文になる**：ふと口にした軌道修正のひとことを、ワンクリックで `~/.starvessel/rules/*.toml` に保存できます（モデルへの注意喚起、または静的な `cargo check` の自動実行）。ファイルを削除すれば完全にアンインストールされ、ブラックボックスなプラグイン税はありません。
 - **ローカル保存** ではセッションをプレーンテキストの `.jsonl` に、API キーをシステムのキーチェーンに保存します。セッションを削除すると、添付ファイル、取り消し用バックアップ、破損した末尾の退避データも削除されます。作業フォルダーのファイルは変わりません。
 
@@ -238,7 +238,7 @@ pwsh -File scripts/package-windows.ps1
 
 **3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
-初期設定は `deepseek / deepseek-flash` です。**送信ボタンの隣のモデル名**をクリックするか、コマンドパレットで「Switch model」を選びます。左側でプロバイダーを選び、右側でモデル ID を選択または入力します。候補にはローカルのプリセット、設定、会話履歴を使用し、利用権限の問い合わせは行いません。キーがない場合は「Manage keys」で登録してから選択画面に戻ります。キーを保存してもモデルは切り替わりません。
+初期設定は `deepseek / deepseek-flash` です。**送信ボタンの隣のモデル名**をクリックします。左側でプロバイダーを選び、右側でモデル ID を選択または入力します。候補にはローカルのプリセット、設定、会話履歴を使用し、利用権限の問い合わせは行いません。キーがない場合は「Manage keys」で登録してから選択画面に戻ります。キーを保存してもモデルは切り替わりません。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/models-dark.png">
@@ -257,15 +257,16 @@ active_model = "deepseek-flash"
 入力欄と舷窓に次のリクエストの送信先が表示されます。明示的な設定は保持されます。
 
 <details>
-<summary><b>最初から最後までターミナルで動かすこともできます</b>（<code>sv run</code> · <code>sv daemon --stdio</code>）</summary>
+<summary><b>ターミナルから実行中のデスクトップセッションを確認・操作する</b></summary>
 
 <br>
 
-同じ設定ディレクトリで `sv run` を使うときは、先にデスクトップアプリを終了してください。`--workspace .` で現在のフォルダーへのアクセスを許可します。省略するとチャット専用になります。`--provider` と `--model` で今回だけ設定を上書きできます。
+デスクトップアプリを起動したまま `inspect` でセッションを確認し、`SESSION_ID` を実行中のセッション ID に置き換えてください。`sv daemon --stdio` はデスクトップシェル専用の通信経路です。
 
 ```sh
-cargo run -p sv-daemon -- run --workspace . "README.md を読んで、中心となる設計を要約して"   # フォアグラウンドの対話確認モード
-cargo run -p sv-daemon -- daemon --stdio                                       # 親デスクトップシェル用の特権パイプモード
+cargo run -p sv-daemon -- inspect
+cargo run -p sv-daemon -- steer SESSION_ID "ファイルを編集せずに確認してください"
+cargo run -p sv-daemon -- cancel SESSION_ID
 ```
 
 </details>
@@ -283,11 +284,11 @@ bash scripts/package-macos.sh
 bash scripts/package-macos.sh --notarize
 ```
 
-公証を申請する場合は、キーチェーンに保存した `notarytool` プロファイルの名前を `SV_NOTARY_PROFILE` に設定します。`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_SPECIFIC_PASSWORD` の 3 つをすべて設定する方法もあります。どちらのコマンドにも `--keychain-smoke` を追加すると、署名後にキーチェーンへのアクセス権を確認できます。
+公証を申請する場合は、キーチェーンに保存した `notarytool` プロファイルの名前を `SV_NOTARY_PROFILE` に設定します。`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_SPECIFIC_PASSWORD` の 3 つをすべて設定する方法もあります。どちらのコマンドにも `--keychain-smoke` を追加すると、署名後にキーチェーンへのアクセス権を確認できます。 テスト専用の一時項目を作成し、終了時に削除します。
 
 </details>
 
-## 対応モデルと外部 Agent 連携
+## 対応モデル
 
 DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · ローカルのマルチプロトコルゲートウェイ（yetone/magpie · vLLM）· OpenAI / Anthropic 互換の任意のエンドポイント
 
@@ -318,19 +319,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 10,672 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,210 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 895 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
-| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,200 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。単体テスト 59 件を 0.00 秒で実行 |
+| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 841 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
+| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,021 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。テスト 55 件 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,712 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索、`codex`/`acp` | 3,306 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,559 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
-| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、`sv-asset://`、厳格な CSP | 1,103 LOC | 4 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,218 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 41/41 + Playwright 28/28 |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索 | 2,509 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,127 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、許可範囲内のファイル表示、厳格な CSP | 1,064 LOC | 5 ファイルで差し替え可能なシェル層 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 11,767 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 45/45 + Playwright 32/32 |
 
 </details>
 
@@ -338,9 +339,10 @@ base_url = "http://127.0.0.1:3425/v1"
 
 冒頭に掲げた 100% ローカル動作とテレメトリゼロの約束に加え、StarVessel は権限の境界についても同じように率直です。
 
-- **デュアルチャネルによる権限分離**：確認の承認、信頼モードの変更、ルールの保存、キーチェーンの読み書き、外部 Agent への委任といった特権コマンドは、親デスクトップシェルがプライベートな匿名 `--stdio` パイプ経由で送るリクエスト **のみ** 受け付けます。外部向けの UDS（`0600`）と Windows Named Pipe（保護された SDDL DACL。制限付きトークンにはカーネルが直接 `ERROR_ACCESS_DENIED` を返します）で開放されるのは、読み取り・割り込み・キャンセルだけです。
-- **キーとホストの紐づけ。** 設定画面は入力と送信の際に平文のキーを扱い、保存に成功したときや画面を閉じたときに入力欄をクリアします。保存先はシステムのキーチェーンで、画面から取得できるのは設定状態とマスク済みのヒントだけです。ホストやポートを変えると再承認が必要です。`exec` と外部 Agent の子プロセスの環境からは `STARVESSEL_*` と読み込み済みのキーの値が除去されます。
-- **ネットワーク通信。** プロンプト、関連コード、ツールの結果は選択したモデルプロバイダーに送信されます。`localhost` とループバック IP 以外は原則 HTTPS が必要です。信頼できる LAN のプライベート IP に限り、ユーザーの `providers.toml` の `[providers.<id>]` に `allow_insecure_lan_http = true` を指定できます。HTTP ではキーと内容が平文で送信されます。許可したコマンド、ルール、外部 Agent は独自に通信できます。
+- **デュアルチャネルによる権限分離**：確認の承認、信頼モードの変更、ルールの保存、キーの管理、ワークスペースの許可といった特権コマンドは、親デスクトップシェルがプライベートな匿名 `--stdio` パイプ経由で送るリクエスト **のみ** 受け付けます。外部向けの UDS（`0600`）と Windows Named Pipe（保護された SDDL DACL。制限付きトークンにはカーネルが直接 `ERROR_ACCESS_DENIED` を返します）で開放されるのは、読み取り・割り込み・キャンセルだけです。
+- **キーとホストの紐づけ。** 設定画面は入力と送信の際に平文のキーを扱い、保存に成功したときや画面を閉じたときに入力欄をクリアします。保存先はシステムのキーチェーンで、画面から取得できるのは設定状態とマスク済みのヒントだけです。ホストやポートを変えると再承認が必要です。`exec` とルール の子プロセスの環境からは `STARVESSEL_*` と読み込み済みのキーの値が除去されます。
+- **旧版からの移行**。製品版には技術検証画面は含まれません。旧版のテスト書き込みで DeepSeek キーが上書きされた場合は、Settings → Models & keys で有効なキーを再入力してください。アプリから以前の値を復元することはできません。
+- **ネットワーク通信。** プロンプト、関連コード、ツールの結果は選択したモデルプロバイダーに送信されます。`localhost` とループバック IP 以外は原則 HTTPS が必要です。信頼できる LAN のプライベート IP に限り、ユーザーの `providers.toml` の `[providers.<id>]` に `allow_insecure_lan_http = true` を指定できます。HTTP ではキーと内容が平文で送信されます。許可したコマンドとルール は独自に通信できます。
 - **正直な Route A の境界（OS レベルのサンドボックスなし）**：v2.0 では macOS と Windows のどちらでも OS サンドボックスを有効にしていません。組み込みの 6 つのツールのうち、ファイル系ツール（`read`/`write`/`edit`/`grep`/`find`）は `PathFacts`（正規化パス + シンボリックリンクの再検証）によって許可されたワークスペース内に厳密に閉じ込められます。ローカルの `exec` は現在のユーザー権限で実行され、macOS の `setpgid`/`killpg` と Windows Job Object によるプロセスツリーの後片付け、クロスプラットフォームの高リスクコマンド警告、そしてデフォルトの「毎回確認する」モードを備えています。
 - **プロジェクトルールの信頼には上限がある**：リポジトリに同梱された `<workspace>/.starvessel/` のルールでは、`allow`、`providers.toml` の上書き、未確認の自動 `run` がハードに禁止されています。初回の読み込み時と内容の変更時には必ずハッシュ確認が必要で、設定ディレクトリへの書き込みはどの信頼モードでも必ず確認ダイアログが表示されます。現在のデスクトップ版にはプロジェクトのハッシュを承認する画面がないため、未承認のルールは無効のままです。
 
@@ -351,15 +353,16 @@ base_url = "http://127.0.0.1:3425/v1"
 | | |
 | :-- | :-- |
 | **[プロダクトとエンジニアリングのブループリント](docs/blueprint.md)** | アーキテクチャ上の決定事項の全体、5 クレートの境界、ステートマシン、JSONL v1 仕様、段階的なロードマップ |
-| **[インタラクティブ構成図](docs/architecture.html)** | ブラウザーで直接開き、割り込み・取り消し・協調・シェル切り替えをシナリオごとに順を追って確認できます |
+| **[インタラクティブ構成図](docs/architecture.html)** | ブラウザーで直接開き、割り込み・取り消し・停止・シェル切り替えをシナリオごとに順を追って確認できます |
 | **[リポジトリのアーキテクチャ上のレッドライン](AGENTS.md)** | ハード不変条件、依存の方向、検証の規律 |
 
 ## 現在の進捗
 
-- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、`sv run` CLI、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
+- [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、制限付き CLI（`inspect` / `steer` / `cancel`）、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
 - [x] **両 OS の CI と Git 履歴のシークレット検査**：`main` の [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) は、`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト / Playwright Chromium & WebKit がすべて通過（最新の状態はページ上部のバッジを参照）。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
 - [x] **macOS `arm64` の署名と公証の検証結果（[e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2) に記録）**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
-- [ ] **v2.0 リリースの仕上げ**：Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
+- [x] **macOS `arm64` ローカルテスト版**。機能整理後の ad-hoc 版は約 24 MiB、DMG は約 8.8 MiB です。同梱のデーモンとキーチェーンの一時項目を検証済みです。上記の公証はリンク先のバージョンにのみ適用されます。
+- [ ] **v2.0 リリースの仕上げ**。製品版の署名と公証、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
 
 ## ライセンスとコントリビューション
 

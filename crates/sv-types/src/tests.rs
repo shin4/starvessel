@@ -36,14 +36,13 @@ fn handshake_and_nullable_workspace() {
 }
 
 #[test]
-fn external_ipc_allows_only_the_ten_public_commands() {
+fn external_ipc_allows_only_the_nine_public_commands() {
     for wire in [
         json!({"kind":"hello","proto_version":1,"build_id":"dev"}),
         json!({"kind":"list_sessions"}),
         json!({"kind":"open_session","session_id":"s"}),
         json!({"kind":"search_sessions","query":"鉴权"}),
         json!({"kind":"list_rules"}),
-        json!({"kind":"list_peers"}),
         json!({"kind":"subscribe","session_id":"s","after_entry_id":null}),
         json!({"kind":"unsubscribe","session_id":"s"}),
         json!({"kind":"steer","session_id":"s","text":"暂停"}),
@@ -68,7 +67,6 @@ fn mutations_and_keychain_access_require_private_stdio() {
         json!({"kind":"set_session_model","session_id":"s","target":{"provider":"deepseek","model":"deepseek-flash"}}),
         json!({"kind":"send_message","session_id":"s","text":"你好"}),
         json!({"kind":"send_message","session_id":"s","text":"","attachments":["a.png"]}),
-        json!({"kind":"follow_up","session_id":"s","text":"继续"}),
         json!({"kind":"set_notes","session_id":"s","notes":["笔记"]}),
         json!({"kind":"resolve_confirm","id":"c","decision":{"kind":"approve"}}),
         json!({"kind":"resolve_confirm","id":"c","decision":{"kind":"approve","upgradeTrustMode":"workspace"}}),
@@ -77,7 +75,6 @@ fn mutations_and_keychain_access_require_private_stdio() {
         json!({"kind":"save_rule","rule":{"id":"r","name":"检查","slot":"before_stop","scope":"global",
             "enabled":true,"description":"","actionKind":"run","argv":["cargo","check"],
             "onNonzero":"feed_stderr_to_model","timeoutSecs":30,"maxTriggersPerRun":2}}),
-        json!({"kind":"delegate_peer","session_id":"s","peer_id":"p","task":"检查"}),
         json!({"kind":"keychain_status","provider":"p"}),
         json!({"kind":"keychain_set","provider":"p","api_key":"test","allowed_host":"example.org"}),
         json!({"kind":"keychain_delete","provider":"p"}),
@@ -110,19 +107,18 @@ fn confirm_request() -> Value {
 }
 
 #[test]
-fn peer_events_round_trip_with_snake_case_kinds_and_camel_case_fields() {
-    for event in [
-        json!({"kind":"started","trackId":"t","peerId":"p","handoffSummary":"检查","handoffDir":"src"}),
-        json!({"kind":"progress","trackId":"t","message":"检查中","filesTouched":1,"filesPlanned":3}),
-        json!({"kind":"output_chunk","trackId":"t","text":"通过\n"}),
-        json!({"kind":"confirm_requested","trackId":"t","req":confirm_request(),"targetPaths":["a"]}),
-        json!({"kind":"completed","trackId":"t","summary":"检查完成",
-            "usage":{"kind":"exact","inputTokens":4,"outputTokens":2}}),
-        json!({"kind":"failed","trackId":"t","error":"连接中断","uncertain":true}),
-        json!({"kind":"cancelled","trackId":"t","uncertain":false}),
+fn retired_commands_and_live_events_are_rejected() {
+    for cmd in [
+        json!({"kind":"list_peers"}),
+        json!({"kind":"delegate_peer","session_id":"s","peer_id":"p","task":"检查"}),
+        json!({"kind":"follow_up","session_id":"s","text":"继续"}),
     ] {
-        round_trip::<PeerEvent>(event);
+        assert!(serde_json::from_value::<Command>(cmd).is_err());
     }
+    assert!(serde_json::from_value::<ServerEvent>(json!({
+        "kind":"peer_log","sessionId":"s","trackId":"t","offset":0,"chunks":["日志"]
+    }))
+    .is_err());
 }
 
 #[test]
@@ -141,8 +137,6 @@ fn server_events_keep_camel_case_around_jsonl_entries() {
             "label":"规则","tokens":10,"detailCount":1,"preview":[]}],"turnDeltas":[{"tokensDelta":-2,"label":"精简"}]}}),
         json!({"kind":"hook_applied","sessionId":"s","hook":hook}),
         json!({"kind":"confirm_needed","sessionId":"s","req":req}),
-        json!({"kind":"peer_track","sessionId":"s","update":track}),
-        json!({"kind":"peer_log","sessionId":"s","trackId":"t","offset":0,"chunks":["日志"]}),
     ] {
         round_trip::<ServerEvent>(event);
     }
@@ -167,7 +161,7 @@ fn export_bindings() {
     let names = "Command ConfirmDecision ConfirmRequest ContextBucketItem ContextBucketKey ContextCheckpoint
         ContextDeltaItem ContextSnapshot EntryContext FileChangeItem FileChangeSource HelloHandshake
         HookApplied HookKind KeychainStatus LoopBeat LoopBeatKind LoopStage ModelOptions ModelProvider ModelTarget OpaqueThought PathFacts
-        PeerDriver PeerEvent PeerInfo PeerTrackStatus PeerTrackUpdate PeerUsage ProviderWire Rule
+        PeerTrackStatus PeerTrackUpdate PeerUsage ProviderWire Rule
         RuleActionKind RuleOnNonZero RuleScope RuleSlot SearchHit ServerEvent SessionEntry
         SessionEntryType SessionSummary StickyPrefix StreamDelta ThoughtBlock TokenUsage ToolCallItem TrustMode
         TrustScope UndoReport DaemonCommand";

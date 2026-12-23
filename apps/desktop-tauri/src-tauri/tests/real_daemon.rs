@@ -1,6 +1,5 @@
 use asset::SharedScope;
 use daemon::DaemonBridge;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde_json::json;
 use std::{
     env, fs,
@@ -46,19 +45,19 @@ pub mod daemon {
 fn daemon_bin() -> Option<PathBuf> {
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target");
     let name = if cfg!(windows) { "sv.exe" } else { "sv" };
-    env::var_os("SV_DAEMON_BIN")
-        .map(PathBuf::from)
+    if let Some(bin) = env::var_os("SV_DAEMON_BIN") {
+        let bin = PathBuf::from(bin);
+        assert!(bin.is_file(), "SV_DAEMON_BIN 指定的守护进程不存在");
+        return Some(bin);
+    }
+    ["debug", "release"]
         .into_iter()
-        .chain(["debug", "release"].map(|profile| target.join(profile).join(name)))
+        .map(|profile| target.join(profile).join(name))
         .find(|bin| bin.is_file())
 }
 
-fn asset(scope: &SharedScope, path: &Path) -> tauri::http::Response<Vec<u8>> {
-    let encoded = utf8_percent_encode(path.to_str().unwrap(), NON_ALPHANUMERIC);
-    asset::serve(
-        &scope.read().unwrap(),
-        &format!("sv-asset://localhost/{encoded}"),
-    )
+fn selected(scope: &SharedScope, path: &Path) -> Option<PathBuf> {
+    scope.read().unwrap().resolve_file(path.to_str().unwrap())
 }
 
 #[tokio::test]
@@ -102,24 +101,24 @@ async fn real_sv_daemon_stdio_e2e() {
     let hello =
         rpc(json!({"kind":"hello","proto_version":1,"build_id":env!("CARGO_PKG_VERSION")})).await;
     assert_eq!(hello["protoVersion"], 1);
-    assert_eq!(asset(&scope, &preview).status(), 403);
+    assert!(selected(&scope, &preview).is_none());
 
     let row = rpc(json!({"kind":"create_session","workspace":workspace.path()})).await;
     let id = row["id"].as_str().unwrap();
     let root = workspace.path().canonicalize().unwrap();
     assert_eq!(scope.read().unwrap().workspace(), Some(root.as_path()));
-    let response = asset(&scope, &preview);
-    assert_eq!(response.status(), 200);
-    assert_eq!(response.body(), b"preview");
-    assert_eq!(response.headers()["Content-Type"], "image/png");
+    assert_eq!(
+        selected(&scope, &preview),
+        Some(preview.canonicalize().unwrap())
+    );
     let spill = home.path().join(format!("sessions/{id}.blobs/spill.png"));
     fs::write(&spill, b"spill").unwrap();
-    let response = asset(&scope, &spill);
-    assert_eq!(response.status(), 200);
-    assert_eq!(response.body(), b"spill");
-    assert_eq!(response.headers()["Content-Type"], "image/png");
+    assert_eq!(
+        selected(&scope, &spill),
+        Some(spill.canonicalize().unwrap())
+    );
     for path in [&link, &outside] {
-        assert_eq!(asset(&scope, path).status(), 403);
+        assert!(selected(&scope, path).is_none());
     }
 
     let entries = rpc(json!({"kind":"open_session","session_id":id})).await;
@@ -148,13 +147,12 @@ async fn real_sv_daemon_stdio_e2e() {
     });
     rpc(json!({"kind":"save_rule","rule":rule})).await;
     assert_eq!(rpc(json!({"kind":"list_rules"})).await, json!([rule]));
-    let peers = rpc(json!({"kind":"list_peers"})).await;
-    let peers = peers.as_array().unwrap();
-    assert!(!peers.is_empty());
-    for peer in peers {
-        assert!(peer["id"].is_string() && peer["name"].is_string());
-        assert!(peer["available"].is_boolean());
-        assert!(matches!(peer["driver"].as_str(), Some("acp" | "codex")));
+    for command in [
+        json!({"kind":"list_peers"}),
+        json!({"kind":"delegate_peer","session_id":id,"peer_id":"fixture","task":"测试"}),
+        json!({"kind":"follow_up","session_id":id,"text":"续做"}),
+    ] {
+        assert_eq!(bridge.rpc(command).await.unwrap_err(), "配置或参数无效");
     }
     let hits = rpc(json!({"kind":"search_sessions","query":"明窗书桌"})).await;
     assert_eq!(hits[0]["sessionId"], id);
@@ -213,8 +211,8 @@ async fn real_sv_daemon_stdio_e2e() {
         .unwrap();
     assert!(fs::read(lock).unwrap().is_empty());
     assert!(scope.read().unwrap().workspace().is_none());
-    assert_eq!(asset(&scope, &preview).status(), 403);
-    assert_eq!(asset(&scope, &spill).status(), 403);
+    assert!(selected(&scope, &preview).is_none());
+    assert!(selected(&scope, &spill).is_none());
 }
 
 struct Cleanup(keyring::Entry);

@@ -38,19 +38,23 @@ describe('MarkdownBlocks WebView security baseline (#7)', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
-  it('routes local images through sv-asset:// and flags out-of-scope paths', () => {
+  it('never reads image bytes and only requests a scoped reveal on click', async () => {
     const client = createFixtureClient();
-    render(
+    const reveal = vi.spyOn(client.host, 'revealPath').mockRejectedValue(new Error('outside'));
+    const notify = vi.fn();
+    const { container } = render(
       <MarkdownBlocks
-        text={'![合法](docs/jwt-flow.svg)\n\n![越界](../../.ssh/id_rsa)'}
+        text={'![合法](docs/jwt-flow.svg)\n\n![越界](../../.ssh/id_rsa)\n\n![越界](..\\private.png)'}
         client={client}
+        onNotify={notify}
       />,
     );
-
-    const cards = screen.getAllByTestId('local-asset-card');
-    expect(cards).toHaveLength(2);
-    expect(cards[0].getAttribute('data-asset-url')).toContain('sv-asset.localhost');
-    expect(cards[1].getAttribute('data-asset-url')).toContain('blocked-out-of-scope');
+    expect(container.querySelector('img, [src], [data-asset-url]')).toBeNull();
+    expect(screen.getAllByText(/已拦截链接/)).toHaveLength(2);
+    expect(reveal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '合法 · docs/jwt-flow.svg' }));
+    expect(reveal).toHaveBeenCalledWith('docs/jwt-flow.svg', true);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('无法定位文件：docs/jwt-flow.svg'));
   });
 
   it('blocks non-http URI schemes (javascript:, smb://, ms-msdt:, vscode://, blob:, ftp:, UNC) while allowing http/https and local/Windows paths', () => {

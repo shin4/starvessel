@@ -120,18 +120,18 @@ fn tools_undo_and_conflict() -> Result<()> {
 }
 
 #[test]
-fn peer_backup_and_large_skip() -> Result<()> {
+fn incomplete_backup_conflict_and_large_skip() -> Result<()> {
     let tmp = tempdir()?;
     let root = tmp.path();
     let undo = UndoManager::new(root.join("sessions"));
-    let file = root.join("peer");
+    let file = root.join("external");
     fs::write(&file, "before")?;
-    undo.backup_before_edit("s", "t", root, "peer")?;
+    undo.backup_before_edit("s", "t", root, "external")?;
     fs::write(&file, "after")?;
     let unknown = undo.restore_turn("s", "t", root, false)?;
-    assert_eq!(unknown.conflicts, ["peer"]);
+    assert_eq!(unknown.conflicts, ["external"]);
     assert_eq!(fs::read_to_string(&file)?, "after");
-    undo.record_after_edit("s", "t", root, "peer", None)?;
+    undo.record_after_edit("s", "t", root, "external", b"after")?;
     fs::File::create(root.join("large"))?.set_len(MAX_UNDO_FILE_BYTES + 1)?;
     let b = undo.backup_before_edit("s", "t", root, "large")?;
     assert!(b.entry.skipped_large_file && b.entry.backup_file.is_none() && b.notice.is_some());
@@ -152,7 +152,7 @@ fn scan_detects_added_modified_deleted() -> Result<()> {
     fs::remove_file(root.join("removed"))?;
     for name in [
         "ours",
-        "peer",
+        "external",
         "skip.log",
         "node_modules/x",
         "target/x",
@@ -163,7 +163,7 @@ fn scan_detects_added_modified_deleted() -> Result<()> {
     }
     let scan = classify_workspace_changes(&before, &scan_workspace(root)?, &["ours".into()]);
     assert_eq!(scan.starvessel_files, ["ours"]);
-    assert_eq!(scan.external_files, ["peer", "removed"]);
+    assert_eq!(scan.external_files, ["external", "removed"]);
     Ok(())
 }
 

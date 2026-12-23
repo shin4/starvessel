@@ -9,12 +9,11 @@ use std::{
 use sv_core::rules::parse_rule_toml;
 use sv_daemon::{
     keychain::{BoundSecret, MemorySecretBackend},
-    ports::PeerControl,
     ChannelPrivilege::*,
     DaemonError, EffectExecutor, LiveRuntimePort, LlmPort, Result, RuntimePort,
 };
 use sv_llm::{FinishReason as Finish, LlmError, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile};
-use sv_runtime::{storage::SessionStore, HandoffSpec, RuleRunOutput, RuleRunSpec, ToolDispatchRequest, ToolExecution};
+use sv_runtime::{storage::SessionStore, RuleRunOutput, RuleRunSpec, ToolDispatchRequest, ToolExecution};
 use sv_types::{Command::*, *};
 use tokio::{
     sync::{broadcast, mpsc, watch, Barrier},
@@ -54,64 +53,6 @@ struct Runtime {
 impl RuntimePort for Runtime {
     fn storage(&self) -> &SessionStore {
         self.live.storage()
-    }
-    fn peers(&self) -> Vec<PeerInfo> {
-        vec![PeerInfo {
-            id: "fixture".into(),
-            name: "协作".into(),
-            driver: if self.storage().sessions_dir().parent().unwrap().join("acp").exists() {
-                PeerDriver::Acp
-            } else {
-                PeerDriver::Codex
-            },
-            available: true,
-            version: None,
-        }]
-    }
-    async fn delegate(
-        &self,
-        mut peer: PeerInfo,
-        spec: HandoffSpec,
-        control: mpsc::UnboundedReceiver<PeerControl>,
-        out: mpsc::Sender<PeerEvent>,
-    ) -> Result<()> {
-        if spec.task == "wait-for-follow-up" {
-            timeout(WAIT, async {
-                while !spec.workspace_root.join("resume").is_file() {
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            })
-            .await
-            .unwrap();
-            out.send(PeerEvent::Completed {
-                track_id: spec.turn_id,
-                summary: "Peer已完成".into(),
-                usage: PeerUsage::Unknown,
-            })
-            .await
-            .unwrap();
-            return Ok(());
-        }
-        assert_eq!(spec.byok_secrets, [KEY]);
-        assert_eq!(spec.undo_sessions_dir, Some(self.storage().sessions_dir()));
-        if let Some(n) = spec.task.strip_prefix("log-count=") {
-            for i in 0..n.parse::<usize>().unwrap() {
-                out.send(PeerEvent::OutputChunk { track_id: spec.turn_id.clone(), text: format!("{i:040}") })
-                    .await
-                    .unwrap();
-            }
-            out.send(PeerEvent::Completed {
-                track_id: spec.turn_id,
-                summary: "结束".into(),
-                usage: PeerUsage::Unknown,
-            })
-            .await
-            .unwrap();
-            return Ok(());
-        }
-        let program = if peer.driver == PeerDriver::Acp { "acp" } else { "peer" };
-        peer.id = self.storage().sessions_dir().parent().unwrap().join(program).to_str().unwrap().into();
-        self.live.delegate(peer, spec, control, out).await
     }
     async fn dispatch_tool(
         &self,
@@ -510,7 +451,7 @@ async fn changed_provider_port_blocks_compaction_before_the_next_stream() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
+async fn coalescing_steer_live_notes_replay_and_skip() {
     let mut d = Desk::new(TrustMode::Ask).await;
     d.start().await;
     let (first, tx) = d.next().await;
@@ -527,7 +468,6 @@ async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
     assert!(
         matches!(live.try_recv().unwrap().1,ServerEvent::Delta{delta:StreamDelta::TextDelta{chunk,..},..} if chunk=="半句")
     );
-    d.call(FollowUp { session_id: d.id.clone(), text: "续做".into() }).await;
     d.call(Steer { session_id: d.id.clone(), text: "纠偏".into() }).await;
     d.call(SetNotes { session_id: d.id.clone(), notes: vec!["实时备忘".into()] }).await;
     let replay = d.replay(None).await;
@@ -542,10 +482,6 @@ async fn coalescing_steer_before_followup_live_notes_replay_and_skip() {
     assert!(matches!(&steered.messages[first.messages.len()..], [
         LlmMessage::Assistant { text, .. }, LlmMessage::User(update), LlmMessage::User(steer)
     ] if text == "半句" && update == "让 AI 记住（新增）：实时备忘" && steer == "纠偏"));
-    answer(tx, "", vec![]).await;
-    let (r, tx) = d.next().await;
-    assert_cached_prefix(&steered, &r);
-    assert!(matches!(r.messages.last(),Some(LlmMessage::User(s)) if s=="续做"));
     let mut live = d.exec.events();
     answer(tx, "", vec![tool("skip", "write", json!({"path":"x","text":"no"}))]).await;
     let req = loop {
@@ -763,7 +699,7 @@ fn executable(path: &std::path::Path, contents: &str) {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn edit_check_repair_external_exec_undo_then_codex_approval_backup_and_cancel() {
+async fn edit_check_repair_external_exec_undo() {
     let mut d = Desk::new(TrustMode::Workspace).await;
     let lib = d.root.join("src/lib.rs");
     fs::write(&lib, "initial\n").unwrap();
@@ -837,157 +773,20 @@ on_nonzero="feed_stderr_to_model"
     assert_eq!(d.call(undo(external)).await, json!({"restoredFiles":[],"skippedExternal":["other.txt"]}));
     assert_eq!(fs::read_to_string(&lib).unwrap(), "initial\n");
     assert_eq!(fs::read_to_string(d.root.join("other.txt")).unwrap(), "external\n");
-
-    // A real JSON-RPC child, supervised by LiveRuntimePort. Ignore the interrupt so the group must be reaped.
-    executable(
-        &d.home.join("peer"),
-        r#"#!/bin/sh
-set -eu
-read_frame() { IFS= read -r frame; case "$frame" in *"$1"*) ;; *) exit 2;; esac; }
-read_frame initialize
-echo '{"id":1,"result":{}}'
-read_frame initialized
-read_frame thread/start
-echo '{"id":2,"result":{"thread":{"id":"thread"}}}'
-read_frame turn/start
-echo '{"id":3,"result":{"turn":{"id":"turn"}}}'
-echo '{"method":"item/agentMessage/delta","params":{"delta":"起"}}'
-echo '{"id":42,"method":"item/fileChange/requestApproval","params":{"path":"src/lib.rs"}}'
-read_frame accept
-echo '{"method":"item/agentMessage/delta","params":{"delta":"止"}}'
-echo peer > src/lib.rs
-sleep 60 &
-echo "$$ $!" > processes
-echo '{"method":"item/started","params":{"item":{"command":"waiting"}}}'
-read_frame turn/steer
-read_frame turn/interrupt
-echo stopped > interrupted
-wait
-"#,
-    );
-    d.call(DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: "协作".into() }).await;
-    let req = d.confirm().await;
-    assert_eq!(req.command_or_path, "src/lib.rs");
-    assert!(matches!(d.replay(None).await.last(),Some(ServerEvent::ConfirmNeeded{req:q,..}) if q==&req));
-    for _ in 0..2 {
-        let events = d.replay(None).await;
-        assert!(
-            matches!(&events[..],[..,ServerEvent::PeerTrack{update,..},ServerEvent::ConfirmNeeded{..}] if update.logs==["起"] && update.status==PeerTrackStatus::NeedsConfirm)
-        );
-    }
-    let peer_turn = d.entries().await.last().unwrap().id.clone();
-    d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
-    loop {
-        if matches!(d.event().await,ServerEvent::PeerTrack{update,..} if update.progress_text=="waiting") {
-            break;
-        }
-    }
-    assert!(d
-        .replay(Some(peer_turn.clone()))
-        .await
-        .iter()
-        .any(|ev| matches!(ev,ServerEvent::PeerTrack{update,..} if update.logs==["起","止"])));
-    let undo = d.home.join(format!("sessions/{}.undo/{}", d.id, peer_turn));
-    let manifest: Value = serde_json::from_slice(&fs::read(undo.join("manifest.json")).unwrap()).unwrap();
-    assert_eq!(
-        fs::read_to_string(undo.join(manifest["entries"][0]["backup_file"].as_str().unwrap())).unwrap(),
-        "initial\n"
-    );
-    d.call(Steer { session_id: d.id.clone(), text: "先暂停".into() }).await;
-    d.call(CancelRun { session_id: d.id.clone() }).await;
-    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
-    assert!(d.root.join("interrupted").exists());
-    let last = d.entries().await.pop().unwrap();
-    assert_eq!(last.uncertain, Some(true));
-    assert_eq!(last.peer_track.as_ref().unwrap().logs, ["起", "止"]);
-    assert_eq!(last.peer_track.unwrap().status, PeerTrackStatus::Uncertain);
-    assert!(last.changes.unwrap().iter().any(|c| c.source == FileChangeSource::ExternalPeer && c.path == "src/lib.rs"));
-    let report = d.call(UndoTurn { session_id: d.id.clone(), turn_entry_id: peer_turn }).await;
-    assert!(report["skippedExternal"].as_array().unwrap().contains(&json!("src/lib.rs")));
-    assert_eq!(fs::read_to_string(lib).unwrap(), "peer\n");
-    for pid in fs::read_to_string(d.root.join("processes")).unwrap().split_whitespace() {
-        let pid: i32 = pid.parse().unwrap();
-        timeout(Duration::from_secs(2), async {
-            // SAFETY: signal 0 only checks for the existence of the child or its descendant.
-            while unsafe { libc::kill(pid, 0) } == 0 {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
-        })
-        .await
-        .expect("orphaned peer process");
-    }
-}
-
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn acp_completion_and_acknowledged_interrupt_have_distinct_durable_statuses() {
-    let mut d = Desk::new(TrustMode::Ask).await;
-    executable(
-        &d.home.join("acp"),
-        r#"#!/bin/sh
-set -eu
-read_frame() { IFS= read -r frame; case "$frame" in *"$1"*) ;; *) exit 2;; esac; }
-read_frame initialize
-echo '{"id":1,"result":{"protocolVersion":1}}'
-read_frame session/new
-echo '{"id":2,"result":{"sessionId":"desk"}}'
-read_frame session/prompt
-case "$frame" in
-    *complete*) while [ ! -f resume ]; do sleep 0.01; done
-       echo '{"id":3,"result":{"stopReason":"end_turn"}}';;
-    *) echo '{"method":"session/update","params":{"sessionId":"desk","update":{"sessionUpdate":"tool_call","title":"waiting"}}}'
-       read_frame session/cancel
-       echo ack > ack
-       echo '{"id":3,"result":{"stopReason":"cancelled"}}';;
-esac
-# ACP servers remain available for subsequent prompts until the host closes the session.
-IFS= read -r next_prompt
-"#,
-    );
-    d.start().await;
-    answer(d.next().await.1, "同一服务商", vec![]).await;
-    d.finish().await;
-    let delegate = |task: &str| DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: task.into() };
-    let interrupt = delegate("interrupt");
-    d.call(delegate("complete")).await;
-    d.call(FollowUp { session_id: d.id.clone(), text: "检查结果".into() }).await;
-    fs::write(d.root.join("resume"), "").unwrap();
-    let (prior, tx) = d.next().await;
-    assert!(matches!(&prior.messages[..], [_, _, _, LlmMessage::Assistant { text, .. }, LlmMessage::User(next)]
-        if text == "处理完成" && next == "检查结果"));
-    answer(tx, "检查完毕", vec![]).await;
-    assert_eq!(d.finish().await.0.rationale, None, "{:?}", d.entries().await.last());
-    let completed = d.entries().await.into_iter().find(|e| e.peer_track.is_some()).unwrap();
-    assert_eq!(completed.peer_track.unwrap().status, PeerTrackStatus::Done);
-    assert_eq!(completed.text.as_deref(), Some("处理完成"));
-    d.check_next(&prior).await;
-    d.call(interrupt).await;
-    loop {
-        if matches!(d.event().await, ServerEvent::PeerTrack {update,..} if update.progress_text == "waiting") {
-            break;
-        }
-    }
-    d.call(CancelRun { session_id: d.id.clone() }).await;
-    assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
-    let stopped = d.entries().await.pop().unwrap();
-    assert!(d.root.join("ack").exists());
-    assert_eq!(stopped.peer_track.unwrap().status, PeerTrackStatus::Cancelled);
-    assert_eq!(stopped.uncertain, Some(false));
 }
 
 #[test]
-fn foreground_help_and_invalid_trust_mode() {
+fn cli_only_exposes_daemon_and_restricted_controls() {
     let sv = || std::process::Command::new(env!("CARGO_BIN_EXE_sv"));
-    let out = sv().args(["run", "--help"]).output().unwrap();
+    let out = sv().arg("--help").output().unwrap();
     assert!(out.status.success());
     let help = String::from_utf8(out.stdout).unwrap();
-    for flag in
-        ["<PROMPT>", "--workspace", "--home", "--provider", "--model", "--trust-mode", "--yes", "未启用系统沙箱"]
-    {
-        assert!(help.contains(flag), "{help}");
+    let commands: Vec<_> = help.lines().filter_map(|l| l.split_whitespace().next()).collect();
+    for command in ["daemon", "inspect", "steer", "cancel"] {
+        assert!(commands.contains(&command), "{help}");
     }
-    assert!(!sv().args(["run", "x", "--trust-mode", "all"]).output().unwrap().status.success());
+    assert!(!commands.contains(&"run"));
+    assert!(!sv().args(["run", "--help"]).output().unwrap().status.success());
 }
 
 #[tokio::test]
@@ -1100,7 +899,7 @@ async fn cancel_running_exec_waits_for_external_scan_and_prevents_later_writes()
         }
     }
     d.call(Steer { session_id: d.id.clone(), text: "未发插话".into() }).await;
-    d.call(FollowUp { session_id: d.id.clone(), text: "未发续做".into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "第二条未发插话".into() }).await;
     d.call(CancelRun { session_id: d.id.clone() }).await;
     assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
     let entries = d.entries().await;
@@ -1263,15 +1062,17 @@ impl Desk {
 }
 
 #[tokio::test]
-async fn history_stream_queue_and_steer_replay_in_consumption_order() {
+async fn history_multiple_steers_replay_in_consumption_order() {
     let mut d = Desk::new(TrustMode::Ask).await;
     d.start().await;
     let (_, tx) = d.next().await;
-    d.call(FollowUp { session_id: d.id.clone(), text: "续做".into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "第一条".into() }).await;
     d.call(Steer { session_id: d.id.clone(), text: "纠偏".into() }).await;
     answer(tx, "第一步", vec![]).await;
-    answer(d.next().await.1, "已纠偏", vec![]).await;
     let (last, tx) = d.next().await;
+    assert!(
+        matches!(&last.messages[..], [.., LlmMessage::User(a), LlmMessage::User(b)] if a == "第一条" && b == "纠偏")
+    );
     answer(tx, "完成", vec![]).await;
     d.finish().await;
     d.check_next(&last).await;
@@ -1281,15 +1082,15 @@ async fn history_stream_queue_and_steer_replay_in_consumption_order() {
 }
 
 #[tokio::test]
-async fn history_confirmation_delays_follow_up_until_after_answer() {
+async fn history_steer_waits_for_confirmation_and_paired_tool_result() {
     let mut d = Desk::new(TrustMode::Ask).await;
     d.start().await;
     answer(d.next().await.1, "", vec![tool("w", "write", json!({"path":"x","text":"x"}))]).await;
     let req = d.confirm().await;
-    d.call(FollowUp { session_id: d.id.clone(), text: "后续".into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "后续".into() }).await;
     d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Skip { reason: "暂缓".into() } }).await;
-    answer(d.next().await.1, "已跳过", vec![]).await;
     let (last, tx) = d.next().await;
+    assert!(matches!(&last.messages[..], [.., LlmMessage::ToolResult { .. }, LlmMessage::User(s)] if s == "后续"));
     answer(tx, "完成", vec![]).await;
     d.finish().await;
     d.check_next(&last).await;
@@ -1370,7 +1171,7 @@ async fn history_cancel_retains_unconsumed_inputs_off_chain() {
     d.start().await;
     let _stream = d.next().await;
     d.call(Steer { session_id: d.id.clone(), text: "未发插话".into() }).await;
-    d.call(FollowUp { session_id: d.id.clone(), text: "未发续做".into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "第二条未发插话".into() }).await;
     let file = d.home.join(format!("sessions/{}.jsonl", d.id));
     let before = fs::read(&file).unwrap();
     d.call(CancelRun { session_id: d.id.clone() }).await;
@@ -1385,8 +1186,8 @@ async fn history_cancel_retains_unconsumed_inputs_off_chain() {
         assert_eq!(queued.len(), 2);
         assert!(queued.iter().all(|e| e.entry_type == SessionEntryType::Meta && e.interrupted == Some(crashed)));
         assert_eq!(queued[0].text.as_deref(), Some("未发插话"));
-        assert_eq!(queued[1].text.as_deref(), Some("未发续做"));
-        let hits = d.call(SearchSessions { query: "未发续做".into() }).await;
+        assert_eq!(queued[1].text.as_deref(), Some("第二条未发插话"));
+        let hits = d.call(SearchSessions { query: "第二条未发插话".into() }).await;
         assert_eq!(hits.as_array().unwrap().len(), 1);
         assert_eq!(hits[0]["entryId"], queued[1].id);
         d.start().await;
@@ -1449,40 +1250,6 @@ async fn history_overflow_without_retained_tail_keeps_summary_in_place() {
 }
 
 #[tokio::test]
-async fn peer_published_bytes_grow_linearly_including_terminal_snapshots() {
-    let mut sizes = vec![];
-    for n in [2000, 8000] {
-        let mut d = Desk::new(TrustMode::Ask).await;
-        d.call(DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: format!("log-count={n}") })
-            .await;
-        let (mut bytes, mut fragments) = (0, 0);
-        loop {
-            let event = d.event().await;
-            bytes += serde_json::to_vec(&event).unwrap().len();
-            match event {
-                ServerEvent::PeerLog { offset, chunks, .. } => {
-                    assert_eq!(offset, fragments);
-                    for text in chunks {
-                        assert_eq!(text, format!("{fragments:040}"));
-                        fragments += 1;
-                    }
-                }
-                ServerEvent::LoopBeat { beat, .. } if beat.state == LoopBeatKind::Done => break,
-                _ => {}
-            }
-        }
-        assert_eq!(fragments, n);
-        let entries = d.entries().await;
-        let logs = &entries.last().unwrap().peer_track.as_ref().unwrap().logs;
-        assert_eq!(logs.len(), n);
-        assert_eq!(logs[n - 1], format!("{:040}", n - 1));
-        eprintln!("{n} fragments: {bytes} serialized event bytes");
-        sizes.push(bytes);
-    }
-    assert!(sizes[1] < 5 * sizes[0]);
-}
-
-#[tokio::test]
 async fn history_compaction_after_cancelled_tool_uses_durable_cut() {
     let mut d = Desk::new(TrustMode::Ask).await;
     d.start().await;
@@ -1516,14 +1283,14 @@ async fn history_search_returns_one_formal_hit_per_consumed_input() {
     d.start().await;
     let (_, tx) = d.next().await;
     d.call(Steer { session_id: d.id.clone(), text: query.into() }).await;
-    d.call(FollowUp { session_id: d.id.clone(), text: query.into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: query.into() }).await;
     answer(tx, "OK", vec![]).await;
-    answer(d.next().await.1, "继续", vec![]).await;
     answer(d.next().await.1, "完成", vec![]).await;
     d.finish().await;
     let entries = d.entries().await;
     let formal: Vec<_> = entries.iter().filter(|e| e.input_id.is_some()).collect();
     assert_eq!(formal.len(), 2);
+    assert_ne!(formal[0].input_id, formal[1].input_id);
     let hits = d.call(SearchSessions { query: query.into() }).await;
     assert_eq!(hits.as_array().unwrap().len(), 2);
     assert_eq!(hits[0]["entryId"], formal[0].id);
@@ -1532,52 +1299,54 @@ async fn history_search_returns_one_formal_hit_per_consumed_input() {
     assert_eq!(first[0].entry_id, formal[0].id);
 }
 
-impl Desk {
-    async fn queue_peer_follow_up(&self) {
-        self.call(DelegatePeer {
-            session_id: self.id.clone(),
-            peer_id: "fixture".into(),
-            task: "wait-for-follow-up".into(),
-        })
-        .await;
-        self.call(FollowUp { session_id: self.id.clone(), text: "继续".into() }).await;
-    }
-    async fn assert_peer_follow_up_unsent(&mut self) {
-        fs::write(self.root.join("resume"), "").unwrap();
-        assert_eq!(self.finish().await.0.rationale, None);
-        assert!(self.requests.is_empty());
-        self.restart().await;
-        let history = self.entries().await;
-        assert!(history.iter().any(|e| e.peer_track.as_ref().is_some_and(|p| p.status == PeerTrackStatus::Done)));
-        assert!(!history.iter().any(|e| e.entry_type == SessionEntryType::FollowUp));
-        let receipt = history.last().unwrap();
-        assert_eq!(receipt.queued_kind, Some(SessionEntryType::FollowUp));
-        assert_eq!(receipt.interrupted, Some(true));
-        assert_eq!(receipt.text.as_deref(), Some("继续"));
-    }
-}
-
 #[tokio::test]
-async fn peer_follow_up_needs_a_known_previous_provider() {
+async fn v1_legacy_delegation_and_follow_up_remain_history_only() {
+    use std::io::Write;
     let mut d = Desk::new(TrustMode::Ask).await;
-    d.queue_peer_follow_up().await;
-    d.assert_peer_follow_up_unsent().await;
-}
-
-#[tokio::test]
-async fn peer_follow_up_checks_the_target_again_on_completion() {
-    let mut d = Desk::new(TrustMode::Ask).await;
+    let root = d.entries().await[0].id.clone();
+    let file = d.home.join(format!("sessions/{}.jsonl", d.id));
+    let mut out = fs::OpenOptions::new().append(true).open(&file).unwrap();
+    for entry in [
+        json!({"type":"user","id":"e_00000001","parent":root,"ts":1,"text":"旧任务"}),
+        json!({"type":"assistant","id":"e_00000002","parent":"e_00000001","ts":2,"text":"旧摘要",
+            "peer_track":{"trackId":"e_00000001","peerId":"fixture","peerName":"助手","status":"done",
+            "elapsedSecs":2,"handoffSummary":"旧任务","handoffDir":".","progressText":"已完成",
+            "filesTouched":1,"filesPlanned":1,"usage":{"kind":"unknown"},"logs":["本地日志"]},
+            "changes":[{"path":"peer.txt","added":1,"removed":0,"source":"external_peer"}]}),
+        json!({"type":"meta","id":"e_00000003","parent":"e_00000002","ts":3,"text":"已发送","queued_kind":"follow_up"}),
+        json!({"type":"follow_up","id":"e_00000004","parent":"e_00000002","ts":4,"text":"已发送","input_id":"e_00000003"}),
+        json!({"type":"assistant","id":"e_00000005","parent":"e_00000004","ts":5,"text":"完成"}),
+        json!({"type":"meta","id":"e_00000006","parent":"e_00000005","ts":6,"text":"未发送","queued_kind":"follow_up"}),
+    ] {
+        writeln!(out, "{entry}").unwrap();
+    }
+    drop(out);
+    fs::write(d.root.join("peer.txt"), "旧文件").unwrap();
+    let before = fs::read(&file).unwrap();
+    d.restart().await;
+    let entries = d.entries().await;
+    assert_eq!(entries.len(), 6);
+    assert_eq!(entries[2].peer_track.as_ref().unwrap().logs, ["本地日志"]);
+    assert_eq!(entries[3].entry_type, SessionEntryType::FollowUp);
+    assert_eq!(entries[5].queued_kind, Some(SessionEntryType::FollowUp));
+    assert_eq!(entries[5].interrupted, Some(true));
+    assert_eq!(fs::read(&file).unwrap(), before);
+    let undo = d.call(UndoTurn { session_id: d.id.clone(), turn_entry_id: "e_00000001".into() }).await;
+    assert_eq!(undo, json!({"restoredFiles":[],"skippedExternal":["peer.txt"]}));
+    assert_eq!(fs::read_to_string(d.root.join("peer.txt")).unwrap(), "旧文件");
+    assert!(d.requests.is_empty());
     d.start().await;
-    answer(d.next().await.1, "同一服务商", vec![]).await;
+    let (next, tx) = d.next().await;
+    assert_eq!(next.messages.iter().filter(|m| matches!(m,LlmMessage::User(text) if text=="已发送")).count(), 1);
+    assert!(!next.messages.iter().any(|m| matches!(m, LlmMessage::User(s) | LlmMessage::Assistant { text:s, .. }
+        if s.contains("未发送") || s.contains("本地日志"))));
+    answer(tx, "继续工作", vec![]).await;
     d.finish().await;
-    d.queue_peer_follow_up().await;
-    let changed = ModelTarget { provider: "deepseek".into(), model: "changed".into() };
-    SessionStore::new(&d.home).set_session_model(&d.id, Some(&changed)).unwrap();
-    d.assert_peer_follow_up_unsent().await;
+    assert!(d.requests.is_empty());
 }
 
 #[tokio::test]
-async fn peer_follow_up_cannot_forward_history_to_a_changed_provider() {
+async fn idle_steer_cannot_forward_history_to_a_changed_provider() {
     let mut d = Desk::new(TrustMode::Ask).await;
     d.start().await;
     answer(d.next().await.1, "来自原服务商的历史内容", vec![]).await;
@@ -1601,13 +1370,16 @@ base_url='https://second.invalid:8443/v1'
     d.call(key()).await;
     let target = ModelTarget { provider: "second".into(), model: "model-b".into() };
     d.call(SetSessionModel { session_id: d.id.clone(), target: Some(target.clone()) }).await;
-    d.queue_peer_follow_up().await;
-    d.assert_peer_follow_up_unsent().await;
-    d.call(key()).await;
+    d.call(Steer { session_id: d.id.clone(), text: "仅保留的草稿".into() }).await;
+    let receipt = d.entries().await.pop().unwrap();
+    assert_eq!(receipt.queued_kind, Some(SessionEntryType::Steer));
+    assert_eq!(receipt.interrupted, Some(true));
+    assert!(d.requests.is_empty());
     d.call(SendMessage { session_id: d.id.clone(), text: "继续".into(), attachments: None, expected: Some(target) })
         .await;
     let (next, tx) = d.next().await;
     assert_eq!(next.model, "model-b");
+    assert!(!next.messages.iter().any(|m| matches!(m, LlmMessage::User(s) if s.contains("仅保留的草稿"))));
     answer(tx, "结束", vec![]).await;
     d.finish().await;
 }

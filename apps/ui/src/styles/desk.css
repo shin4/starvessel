@@ -495,13 +495,14 @@ kbd,
   overflow-wrap: anywhere;
 }
 
-/* Dashed = done by an external collaborator, outside StarVessel's control */
-.sv-steps[data-external="true"] {
-  border-block-end: 1px dashed var(--sv-ink-subtle);
+.sv-legacy-track {
+  border-block: 1px dashed var(--sv-border-strong);
+  padding-block: 8px;
+  color: var(--sv-ink-muted);
+  overflow-wrap: anywhere;
 }
-
-.sv-steps[data-external="true"] > .sv-step:first-child {
-  border-block-start: 1px dashed var(--sv-ink-subtle);
+.sv-legacy-track summary {
+  cursor: pointer;
 }
 
 .sv-link {
@@ -940,7 +941,7 @@ dialog.sv-dialog.sv-page[open] {
   display: none;
 }
 
-/* Rows inside a popover / palette: hairline separated, selected = surface + ink square */
+/* Rows inside a popover: hairline separated, selected = surface + ink square */
 .sv-option {
   display: grid;
   grid-template-columns: 6px minmax(0, 1fr) auto;
@@ -989,7 +990,7 @@ dialog.sv-dialog.sv-page[open] {
 }
 
 /* =========================================================================
- * Underline tabs & the demo button
+ * Underline tabs
  * ========================================================================= */
 .sv-swiss-tab {
   position: relative;
@@ -1015,33 +1016,6 @@ dialog.sv-dialog.sv-page[open] {
   color: var(--sv-ink);
   font-weight: var(--sv-weight-semibold);
   box-shadow: inset 0 -2px 0 var(--sv-ink);
-}
-
-/* 演示 / 停止: ink outline at rest, ink fill while the demo plays (never vermilion) */
-.sv-play-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  block-size: 24px;
-  padding-inline: 9px;
-  border-radius: var(--sv-radius-control);
-  border: 1px solid var(--sv-ink);
-  background-color: transparent;
-  color: var(--sv-ink);
-  font-family: var(--sv-font-sans);
-  font-size: 0.75rem;
-  font-weight: var(--sv-weight-semibold);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.sv-play-pill:hover {
-  background-color: var(--sv-hover);
-}
-
-.sv-play-pill[data-playing="true"] {
-  background-color: var(--sv-ink);
-  color: var(--sv-bg);
 }
 
 /* ==================== Porthole Drawer (380px) ==================== */
@@ -1393,15 +1367,6 @@ button.sv-set-row:hover {
   margin-block-start: 16px;
   padding: 16px;
   background-color: var(--sv-surface);
-}
-
-/* External collaborators are drawn with dashed rules everywhere */
-.sv-peer-list {
-  border-block: 1px dashed var(--sv-border-strong);
-}
-
-.sv-peer-list > div + div {
-  border-block-start: 1px dashed var(--sv-border-strong);
 }
 
 .sv-input-line.sv-mono {

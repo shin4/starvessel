@@ -112,17 +112,7 @@ pub enum LoopInput {
         stderr_snippet: String,
         duration_ms: u64,
     },
-    DelegatePeer {
-        track_id: String,
-        peer_id: String,
-        peer_name: String,
-        task: String,
-        handoff_summary: String,
-        handoff_dir: String,
-    },
-    PeerEvent(PeerEvent),
     Steer(String),
-    FollowUp(String),
     Cancel,
 }
 #[derive(Debug, Clone, PartialEq)]
@@ -149,25 +139,6 @@ pub enum Effect {
         timeout_secs: u64,
         on_nonzero: RuleOnNonZero,
     },
-    RunPeer {
-        track_id: String,
-        peer_id: String,
-        task: String,
-        handoff_summary: String,
-        handoff_dir: String,
-    },
-    SteerPeer {
-        track_id: String,
-        text: String,
-    },
-    ResolvePeerConfirm {
-        track_id: String,
-        confirm_id: String,
-        decision: ConfirmDecision,
-    },
-    CancelPeer {
-        track_id: String,
-    },
     CompleteTurn {
         reason: StopReason,
     },
@@ -177,8 +148,6 @@ pub enum LoopEvent {
     Beat(LoopBeat),
     Context(ContextSnapshot),
     Hook(HookApplied),
-    PeerTrack(PeerTrackUpdate),
-    PeerLog(Vec<String>),
     Notice(String),
 }
 #[derive(Debug)]
@@ -217,7 +186,6 @@ pub struct LoopState {
     pub overflow_compacted_this_turn: bool,
     pub length_retries: u32,
     pub steer_queue: VecDeque<String>,
-    pub follow_up_queue: VecDeque<String>,
     pub lineage: Vec<SessionEntry>,
     pub notes: Vec<String>,
     pub rules: Vec<Rule>,
@@ -229,7 +197,6 @@ pub struct LoopState {
     pub consecutive_failures: u32,
     pub last_failure_sig: Option<String>,
     pub pending_confirm: Option<ConfirmRequest>,
-    pub active_peer: Option<PeerTrackUpdate>,
     pending: Pending,
 }
 impl LoopState {
@@ -239,9 +206,9 @@ impl LoopState {
             default {
                 turn_index, step_index, sticky_prefix, last_snapshot, compaction_summary,
                 compacted_up_to_id, overflow_compacted_this_turn, length_retries,
-                steer_queue, follow_up_queue, lineage, notes, rules, project_hash,
+                steer_queue, lineage, notes, rules, project_hash,
                 trusted_project, modified_paths, rule_trigger_counts, stuck_interventions,
-                consecutive_failures, last_failure_sig, pending_confirm, active_peer, pending,
+                consecutive_failures, last_failure_sig, pending_confirm, pending,
             }
         }
     }
@@ -387,24 +354,9 @@ impl StepOutput {
                 s.pending.recheck |= !s.pending.ready.is_empty();
             }
             Cancel if !idle && s.phase != Done => {
-                if let Some(mut p) = s.active_peer.take() {
-                    let track_id = p.track_id.clone();
-                    self.effects.push(CancelPeer { track_id });
-                    p.status = PeerTrackStatus::Uncertain;
-                    p.pending_confirm_label = None;
-                    self.events.push(LoopEvent::PeerTrack(p));
-                }
                 self.finish(StopReason::Cancelled);
             }
-            FollowUp(text) if !idle && s.phase != Done => s.follow_up_queue.push_back(text),
-            Steer(text) if !idle && s.phase != Done => match &s.active_peer {
-                Some(p) => {
-                    let track_id = p.track_id.clone();
-                    s.append(Entry::Steer, Some(text.clone()));
-                    self.effects.push(SteerPeer { track_id, text });
-                }
-                None => s.steer_queue.push_back(text),
-            },
+            Steer(text) if !idle && s.phase != Done => s.steer_queue.push_back(text),
             CompactionDone { summary } if s.phase == Compacting => {
                 if let Some(prefix) = &mut s.sticky_prefix {
                     prefix.epoch = None;
@@ -433,17 +385,7 @@ impl StepOutput {
                 let Some(req) = s.pending_confirm.take_if(|r| r.id == confirm_id) else {
                     return;
                 };
-                if let Some(p) = &mut s.active_peer {
-                    p.pending_confirm_label = None;
-                    p.status = PeerTrackStatus::Running;
-                    self.effects.push(ResolvePeerConfirm {
-                        track_id: p.track_id.clone(),
-                        confirm_id,
-                        decision,
-                    });
-                    self.events.push(LoopEvent::PeerTrack(p.clone()));
-                    self.beat(Acting);
-                } else if decision == ConfirmDecision::Cancel {
+                if decision == ConfirmDecision::Cancel {
                     self.finish(StopReason::Cancelled);
                 } else if s.pending.checking.is_empty() {
                     if let ConfirmDecision::Skip { reason } = decision {
@@ -465,38 +407,6 @@ impl StepOutput {
             } if s.pending.command.as_ref().is_some_and(|r| r.id == rule_id) => {
                 self.rule_done(exit_code, stderr_snippet, duration_ms);
             }
-            DelegatePeer {
-                track_id,
-                peer_id,
-                peer_name,
-                task,
-                handoff_summary,
-                handoff_dir,
-            } if idle => {
-                s.turn_index = 1;
-                s.append(Entry::User, Some(task.clone()));
-                self.effects.push(RunPeer {
-                    track_id: track_id.clone(),
-                    peer_id: peer_id.clone(),
-                    task,
-                    handoff_summary: handoff_summary.clone(),
-                    handoff_dir: handoff_dir.clone(),
-                });
-                let p = with_defaults! {
-                    PeerTrackUpdate {
-                        track_id, peer_id, peer_name, handoff_summary, handoff_dir,
-                        status: PeerTrackStatus::Running, usage: PeerUsage::Unknown,
-                    }
-                    default {
-                        elapsed_secs, progress_text, files_touched, files_planned,
-                        pending_confirm_label, logs,
-                    }
-                };
-                self.events.push(LoopEvent::PeerTrack(p.clone()));
-                s.active_peer = Some(p);
-                self.beat(Acting);
-            }
-            PeerEvent(e) if s.active_peer.is_some() => self.peer(e),
             _ => {}
         }
     }
@@ -842,13 +752,7 @@ impl StepOutput {
                     return self.advance();
                 }
             }
-            if !s.follow_up_queue.is_empty() && s.turn_index >= s.config.max_turns {
-                return self.finish(StopReason::MaxTurns);
-            }
-            let Some(text) = s.follow_up_queue.pop_front() else {
-                return self.finish(StopReason::Completed);
-            };
-            s.append(Entry::FollowUp, Some(text));
+            return self.finish(StopReason::Completed);
         }
         if !steered && s.turn_index >= s.config.max_turns {
             return self.finish(StopReason::MaxTurns);
@@ -857,89 +761,6 @@ impl StepOutput {
         s.pending = Pending::default();
         (s.length_retries, s.overflow_compacted_this_turn) = (0, false);
         self.assemble();
-    }
-    fn peer(&mut self, event: PeerEvent) {
-        use PeerEvent::*;
-        use PeerTrackStatus as Status;
-        let s = &mut self.state;
-        let p = s.active_peer.as_mut().unwrap();
-        let id = &p.track_id;
-        let status = |uncertain, known| if uncertain { Status::Uncertain } else { known };
-        let (mut stop, mut confirm) = (None, None);
-        match event {
-            Started {
-                track_id,
-                peer_id,
-                handoff_summary,
-                handoff_dir,
-            } if track_id == *id && peer_id == p.peer_id => {
-                (p.handoff_summary, p.handoff_dir) = (handoff_summary, handoff_dir);
-            }
-            Progress {
-                track_id,
-                message,
-                files_touched,
-                files_planned,
-            } if track_id == *id => {
-                p.progress_text = message;
-                (p.files_touched, p.files_planned) = (files_touched, files_planned);
-            }
-            OutputChunk { track_id, text } if track_id == *id => {
-                return self.events.push(LoopEvent::PeerLog(vec![text]))
-            }
-            ConfirmRequested { track_id, req, .. }
-                if track_id == *id && s.pending_confirm.is_none() =>
-            {
-                p.status = Status::NeedsConfirm;
-                p.pending_confirm_label = Some(req.title.clone());
-                confirm = Some(req);
-            }
-            Completed {
-                track_id,
-                summary,
-                usage,
-            } if track_id == *id => {
-                p.progress_text = summary;
-                p.usage = usage;
-                p.status = Status::Done;
-                stop = Some(StopReason::Completed);
-            }
-            Failed {
-                track_id,
-                error,
-                uncertain,
-            } if track_id == *id => {
-                p.progress_text = error.clone();
-                p.status = status(uncertain, Status::Done);
-                stop = Some(StopReason::Error(error));
-            }
-            Cancelled {
-                track_id,
-                uncertain,
-            } if track_id == *id => {
-                p.status = status(uncertain, Status::Cancelled);
-                stop = Some(StopReason::Cancelled);
-            }
-            _ => return,
-        }
-        if stop.is_some() {
-            p.pending_confirm_label = None;
-        }
-        self.events.push(LoopEvent::PeerTrack(p.clone()));
-        if let Some(req) = confirm {
-            self.pause(req);
-        } else if let Some(reason) = stop {
-            let track = s.active_peer.take().unwrap();
-            s.pending_confirm = None;
-            if reason == StopReason::Completed {
-                let summary = track.progress_text.clone();
-                s.append(Entry::Assistant, Some(summary)).peer_track = Some(track);
-                s.pending.checked_stop = true;
-                return self.settle();
-            }
-            self.beat(Settling);
-            self.finish(reason);
-        }
     }
 }
 impl LoopState {

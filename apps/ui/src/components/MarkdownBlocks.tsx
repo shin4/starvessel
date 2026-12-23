@@ -1,5 +1,5 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
-import { ExternalLink, FileImage, ShieldAlert } from 'lucide-react';
+import { memo, useMemo, type ReactNode } from 'react';
+import { ExternalLink, ShieldAlert } from 'lucide-react';
 import type { CoreClient } from '../core/client';
 import { useT, type Messages } from '../i18n';
 
@@ -9,7 +9,7 @@ import { useT, type Messages } from '../i18n';
  * Security & Performance Guarantees:
  * - ZERO raw HTML rendering, ZERO `dangerouslySetInnerHTML`, ZERO `innerHTML`.
  * - Remote images open only in the external browser after an explicit click.
- * - Local images resolve strictly through `client.host.assetUrl(path)` (`sv-asset://`).
+ * - Local images are inert paths until the user asks to reveal a scoped file.
  * - External links strictly allow `http:`/`https:` via `client.host.openExternal`.
  * - Settled blocks are memoized (`React.memo`) so 200 tok/s streaming only re-renders
  *   the active trailing block.
@@ -194,77 +194,6 @@ function RemoteImagePlaceholder({ alt, url, onOpen }: { alt: string; url: string
   );
 }
 
-function LocalAssetImage({
-  alt,
-  localPath,
-  client,
-  onNotify,
-}: {
-  alt: string;
-  localPath: string;
-  client: CoreClient;
-  onNotify?: (msg: string) => void;
-}) {
-  const t = useT().markdown;
-  const [imgError, setImgError] = useState(false);
-  const resolvedUrl = client.host.assetUrl(localPath);
-  const isBlocked = resolvedUrl.startsWith('sv-asset://blocked-out-of-scope/');
-
-  return (
-    <span
-      className="my-2 flex flex-col gap-1.5 px-3 py-2 sv-block"
-      data-testid="local-asset-card"
-      data-asset-url={resolvedUrl}
-    >
-      <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 min-w-0">
-          <FileImage size={14} aria-hidden="true" style={{ color: 'var(--sv-ink-muted)', flexShrink: 0 }} />
-          <span className="sv-mono text-xs truncate" style={{ color: 'var(--sv-ink)' }}>
-            {localPath}
-          </span>
-          <span
-            className="sv-mono text-[11px] px-1.5 py-0.5 rounded-[2px]"
-            style={{
-              backgroundColor: 'var(--sv-surface)',
-              color: isBlocked ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)',
-              fontWeight: isBlocked ? 600 : 400,
-            }}
-          >
-            {isBlocked ? t.outOfScope : 'sv-asset://'}
-          </span>
-        </span>
-        {!isBlocked && (
-          <button
-            type="button"
-            className="sv-btn sv-btn-ghost text-xs"
-            onClick={() => {
-              void client.host.revealPath(localPath);
-              onNotify?.(t.revealedInFileManager(localPath));
-            }}
-          >
-            {t.revealFile}
-          </button>
-        )}
-      </span>
-      {!isBlocked && !imgError && (
-        <img
-          src={resolvedUrl}
-          alt={alt || localPath}
-          className="block max-h-48 max-w-full object-contain rounded-[2px]"
-          onError={() => setImgError(true)}
-        />
-      )}
-      {(isBlocked || imgError) && (
-        <span className="text-xs" style={{ color: isBlocked ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)' }}>
-          {isBlocked
-            ? t.outOfScopeNote
-            : t.assetChannelNote(resolvedUrl)}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /**
  * Parse inline markdown safely into React nodes (code, bold, italic, images, links).
  * All raw HTML tags remain plain text strings automatically escaped by React.
@@ -280,6 +209,24 @@ function renderInline(
       onNotify?.(err instanceof Error ? err.message : t.openExternalFailed);
     });
   };
+  const localFile = (key: string, label: string, path: string, image = false) => (
+    <button
+      key={key}
+      type="button"
+      title={t.revealFile(path)}
+      className="sv-mono underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 text-[0.9em]"
+      style={{ color: 'var(--sv-ink)' }}
+      onClick={() => {
+        const action = image ? client.host.revealPath(path, true) : client.host.revealPath(path);
+        void action.then(
+          () => onNotify?.(t.revealedLocalFile(path)),
+          () => onNotify?.(t.revealFailed(path)),
+        );
+      }}
+    >
+      {label}
+    </button>
+  );
   const nodes: ReactNode[] = [];
   const tokenRegex =
     /(!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`|\*\*([^*]+)\*\*)/g;
@@ -306,10 +253,10 @@ function renderInline(
             {t.unsafeImageScheme(src)}
           </span>,
         );
+      } else if (src.split(/[\\/]/).includes('..')) {
+        nodes.push(<span key={key}>{t.blockedLink(alt || src)}</span>);
       } else {
-        nodes.push(
-          <LocalAssetImage key={key} alt={alt} localPath={src} client={client} onNotify={onNotify} />,
-        );
+        nodes.push(localFile(key, alt ? alt + ' · ' + src : src, src, true));
       }
     } else if (match[4] !== undefined && match[5] !== undefined) {
       // Link: [label](href)
@@ -335,21 +282,7 @@ function renderInline(
           </span>,
         );
       } else {
-        // Local file path -> revealPath
-        nodes.push(
-          <button
-            key={key}
-            type="button"
-            className="sv-mono underline underline-offset-2 cursor-pointer bg-transparent border-0 p-0 text-[0.9em]"
-            style={{ color: 'var(--sv-ink)' }}
-            onClick={() => {
-              void client.host.revealPath(href);
-              onNotify?.(t.revealedLocalFile(href));
-            }}
-          >
-            {label}
-          </button>,
-        );
+        nodes.push(localFile(key, label, href));
       }
     } else if (match[6] !== undefined) {
       // Inline code

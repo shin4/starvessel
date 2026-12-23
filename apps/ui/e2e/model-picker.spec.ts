@@ -37,8 +37,7 @@ test('custom model entry survives settings and handles IME and Escape inside the
   await page.goto('/');
   await page.getByRole('navigation').getByText('排查 WebView2 中文输入法候选窗').click();
   await expect(page.getByTestId('model-trigger')).toBeEnabled();
-  await page.getByTestId('open-command-palette').click();
-  await page.getByText('切换模型', { exact: true }).click();
+  await page.getByTestId('model-trigger').click();
   const menu = page.getByTestId('model-picker');
   await menu.getByText('Qwen', { exact: true }).click();
   await expect(menu).toContainText('请先为此服务商配置密钥');

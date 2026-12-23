@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">10,672 LOC Rust · 5 Crates · 历史实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,210 LOC Rust · 5 Crates · macOS 本地测试包 8.8 MiB DMG</span>
             </div>
           </div>
         </div>
@@ -401,7 +401,7 @@
         <button type="button" data-scenario="overview" class="sv-tab-btn is-active px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="true">全景概览</button>
         <button type="button" data-scenario="steer" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">⚡ 运行中插话纠偏</button>
         <button type="button" data-scenario="undo" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">🔧 改文件与一键撤回</button>
-        <button type="button" data-scenario="delegate" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">🤖 委派 @Codex / @ACP</button>
+        <button type="button" data-scenario="cancel" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">停止运行与进程清理</button>
         <button type="button" data-scenario="escape" class="sv-tab-btn px-3 py-1 rounded-full text-xs font-medium cursor-pointer shrink-0" role="tab" aria-selected="false">🛟 切换 Electron 逃生舱</button>
       </div>
     </header>
@@ -459,7 +459,7 @@
 
               <!-- Band 4 -->
               <rect class="sv-band" x="18" y="544" width="1004" height="126" rx="14" />
-              <text x="520" y="566" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">第四层 · 反 DSH 扩展与 Direction-B 协同</text>
+              <text x="520" y="566" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">第四层 · 规则与本机进程</text>
             </g>
 
             <!-- Interactive Edges Layer (100% planar, zero crossings, 22px hit targets) -->
@@ -522,13 +522,13 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '13,218 LOC TS/CSS · 41 单测 · 28 E2E',
+          loc: '11,767 LOC TS/CSS · 45 单测 · 32 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
           highlights: [
-            { title: '微缩胶囊 ↔ 舷窗抽屉（顶栏胶囊 ⇄ ⌘. 380px 抽屉）', desc: '平时安静两栏；推开舷窗后同源展示静息 4 拍循环（点击定格、演示逐格走）、唯一一根上下文构成条（斜纹 = 复用缓存，实心 = 本轮新算，留白 = 窗口余量）、可原地展开文件定位的四桶表，以及全白话 5 挂点规则表（分支页签仅在分叉后按需浮现）。' },
-            { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；外部协作者一律用虚线；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
+            { title: '微缩胶囊 ↔ 舷窗抽屉（顶栏胶囊 ⇄ ⌘. 380px 抽屉）', desc: '平时安静两栏；推开舷窗后同源展示静息 4 拍循环（手动点选任一拍查看说明）、唯一一根上下文构成条（斜纹 = 复用缓存，实心 = 本轮新算，留白 = 窗口余量）、可原地展开文件定位的四桶表，以及全白话 5 挂点规则表（分支页签仅在分叉后按需浮现）。' },
+            { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
             { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认条降级为 40px 轻条。' },
             { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
           ],
@@ -544,40 +544,41 @@
         shell: {
           id: 'shell',
           name: '可互换桌面壳',
-          sub: 'Tauri v2 · 1,103 LOC Rust',
+          sub: 'Tauri v2 · 1,064 LOC Rust',
           band: '第一层 · 宿主壳层',
           accentVar: 'var(--chart-1)',
-          loc: '1,103 LOC Rust（Electron 可互换）',
+          loc: '1,064 LOC Rust（Electron 可互换）',
           milestone: 'macOS 签名与 Apple 公证已验',
           x: 610, y: 52, w: 292, h: 68,
-          role: '极薄系统宿主：通过私有父子 --stdio 匿名管道独占特权控制，并落实 WebView CSP、sv-asset:// 限域与 30ms 流合并。',
+          role: '极薄系统宿主：通过私有父子 --stdio 匿名管道独占特权控制，并落实 WebView CSP、本地图片路径校验与 30ms 流合并。',
           highlights: [
-            { title: '父宿主 --stdio 独占特权通道', desc: '直接拉起 sv daemon --stdio 建立私有匿名管道，独占确认、改信任、写规则、钥匙串与委派权限；外部脚本拿不到句柄。' },
-            { title: 'Day-1 WebView 安全基线（Guardrail #6）', desc: '严格 CSP 阻断远程图，用户可选择在外部浏览器中打开。sv-asset:// 仅限当前授权工作区与会话 .blobs/（canonical 校验）；openExternal 仅放行 http/https，本地文件一律 revealPath。' },
-            { title: 'M0 一次性门禁 + 双轨 Windows 打包', desc: 'M0-1 真机验 macOS 签名/Keychain 身份与 WKWebView（Playwright WebKit 不替代真机）；Win11 常规包实测 ~7 MB，另提供实测 ~290 MB 全离线 WebView2 包；未过门禁即切 ~700 LOC Electron，M1–M3 不双维护。' }
+            { title: '父宿主 --stdio 独占特权通道', desc: '直接拉起 sv daemon --stdio 建立私有匿名管道，独占确认、改信任、写规则、管理密钥与授权工作区的权限；外部脚本拿不到句柄。' },
+            { title: 'WebView 安全边界', desc: 'Markdown 不加载图片。远程链接仅允许用户通过外部浏览器打开 HTTP 或 HTTPS 地址。本地图片仅可点击定位，宿主先校验真实路径是否位于授权工作区或当前会话 .blobs/ 内。' },
+            { title: '发布检查', desc: '正式构建排除开发验证面板和测试数据。签名后可用独立测试检查临时钥匙串条目。Windows 11 安装与中文输入法仍需真机核验。' }
           ],
           snippetTitle: '4 文件极薄壳层（Tauri v2 ↔ Electron 逃生舱）',
           snippet:
-`src-tauri/ (~700 LOC Rust)     electron/ (~700 LOC TS)
-├── daemon.rs  (私有 --stdio)  ├── daemon.ts  (spawn sv --stdio)
-├── bridge.rs  (Channel 30ms)  ├── main/preload.ts (ipcMain 30ms)
-├── asset.rs   (限域 sv-asset) ├── protocol.ts (限域 sv-asset)
-└── lib.rs     (CSP/窗口/对话) └── window.ts  (CSP/BrowserWindow)`,
-          rationale: '把桌面框架压薄到 4 个文件并设 M0 实测门禁：顺利则享 ~15–25 MB 轻盈包体，遇 WebView 硬伤则零返工切 Electron。'
+`src-tauri/src/
+├── main.rs    程序入口
+├── lib.rs     应用与窗口，命令白名单
+├── daemon.rs  私有 --stdio 管道
+├── host.rs    选择目录与打开外部链接
+└── asset.rs   本机文件定位与授权路径校验`,
+          rationale: '界面通过 CoreClient 调用桌面功能。只有 tauri-bridge.ts 依赖 Tauri 的前端 API。'
         },
 
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · 895 LOC',
+          sub: 'ts-rs 单源生成 · 841 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '895 LOC Rust（ts-export 可选特性）',
+          loc: '841 LOC Rust（ts-export 可选特性）',
           milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
           highlights: [
-            { title: '全链路零漂移原语', desc: '涵盖 SessionEntry ("v":1)、PathFacts、ThoughtBlock、LoopBeat、ContextSnapshot、StreamDelta、HelloHandshake、Rule、ConfirmRequest、PeerEvent。' },
+            { title: '全链路零漂移原语', desc: '涵盖 SessionEntry ("v":1)、PathFacts、ThoughtBlock、LoopBeat、ContextSnapshot、StreamDelta、HelloHandshake、Rule、ConfirmRequest。' },
             { title: '脱钩不稳定的 tauri-specta', desc: '直接用稳定 serde + ts-rs (#[derive(TS)])，不绑定 Tauri，Electron 逃生舱与 CLI 共享同一份静态定义。' },
             { title: '零成本演进接缝', desc: '独立契约 crate 与版本化 Schema 为未来扩展留好接口，同时保持 <0.5s 编译反馈。' }
           ],
@@ -600,13 +601,13 @@ pub struct PathFacts {
           sub: '5 阶段 Loop · 4 桶上下文 · 5 槽规则',
           band: '第二层 · Crate #2 (纯同步 Sans-I/O)',
           accentVar: 'var(--primary)',
-          loc: '2,200 / 2,200 LOC（CI 锁边界）',
+          loc: '2,021 / 2,200 LOC（CI 锁边界）',
           milestone: 'v2.0 已落地 · 59/59 纯单测 0.00s',
           x: 358, y: 202, w: 292, h: 68,
           role: '100% 纯同步 Sans-I/O 状态机心脏：CI 门禁禁止 tokio/reqwest/libc/windows-sys/keyring/tauri，以确定性纯函数驱动循环、零击穿缓存上下文与规则。',
           highlights: [
             { title: 'context：永久冻结系统前缀 + 尾插锚定（0 击穿 KV Cache）', desc: 'WirePrompt::system() 首轮冻结永不改写；会话中途「让 AI 记住」与规则增量按单调投影索引（sent_base_msgs）锚定在 wire.messages 尾部，绝不拆散 tool_call/tool_result 配对并跨 compact() 保留。' },
-            { title: 'loop_fsm：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next；支持 Enter Steer、⌘Enter FollowUp、Length 截断熔断、卡死检测与单次溢出精简。' },
+            { title: 'loop_fsm：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next；支持 Enter Steer、Length 截断熔断、卡死检测与单次溢出精简。' },
             { title: 'rules & tree：PathFacts 防软链 + 唯一纯同步 JSONL 解析器', desc: '消费预解析 PathFacts 防软链越界，落实项目 .starvessel/ 封顶与写入必问；tree 统一解码 JSONL v1、孤儿重挂与未配对 tool_call 占位修复。' }
           ],
           customWidget: 'core-mapping',
@@ -626,7 +627,7 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,559 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,127 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
@@ -635,15 +636,15 @@ pub fn step(
             { title: '工具审批与改参', desc: 'sv-core 决定是否询问及能否升级信任。EffectExecutor 用一次性 ID 转交决议，改参时通过共用的 tool_target() 取得目标，文件路径重新核验后交回内核。' },
             { title: '双通道 IPC（移除 interprocess 依赖）', desc: '父宿主私有 --stdio 独占特权；外部通道改用原生 tokio::net::UnixListener (~20 LOC) 与 Windows ServerOptions + ~45 LOC SDDL，仅限只读/steer/cancel。' },
             { title: '钥匙串诚实边界 + base_url 主机绑定', desc: '密钥绑定目标 Host，更换主机或端口须重新授权；诚实说明 macOS Keychain 绑代码签名身份，Windows CredReadW 属同用户会话隔离（防配置/WebView 泄露，不防恶意同用户 exec）。' },
-            { title: 'Peer 续做的发送边界', desc: '上一轮服务商已知且相同、委派期间模型目标未变，才允许在 Peer 成功后自动续做。其余输入保留为「未发送」，可放回输入框确认发送。' },
-            { title: 'hello 握手、重连回放与 30s 空闲退出', desc: '首帧校验 proto_version/build_id；peer_log 按轨道和偏移量追加分片，重连时补发活跃 Peer 的状态与完整日志、在途流和挂起确认卡；父管道断开且空闲 30s 自动释放锁退出。' }
+            { title: '中断时保留未发送的插话', desc: '按输入 ID 关联插话原文和已消费的记录。未发送的指令可以手动放回输入框，重连时不会自动发送。' },
+            { title: '握手与重连', desc: '首帧校验 proto_version 与 build_id。重连时补发会话增量、在途流和挂起的确认。父管道断开且空闲 30 秒后释放锁退出。' }
           ],
           snippetTitle: '单一二进制入口与双通道职责',
           snippet:
 `sv daemon --stdio   # 父桌面壳独占：特权指令 + hello 握手
-sv daemon           # 外部 UDS / Win SDDL Pipe：仅只读 / steer / cancel
-sv run "修 auth.rs"  # 前台 TTY 交互确认模式
-sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
+sv inspect          # 查看会话列表
+sv steer ID "先只读" # 运行中插话
+sv cancel ID        # 停止运行`,
           rationale: '用父子匿名管道天然隔开调用者权限，并靠 Port 抽象让异步并发编排同样具备毫秒级确定性单测能力。'
         },
 
@@ -653,22 +654,22 @@ sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
           sub: '6 核工具 · 纯路线 A · 进程清理',
           band: '第三层 · Crate #4 (受控异步平面)',
           accentVar: 'var(--chart-3)',
-          loc: '3,306 LOC Rust · 会话清理与工作区工具',
+          loc: '2,509 LOC Rust · 会话清理与工作区工具',
           milestone: 'v2.0 已落地（已锁 3B：零 OS 沙箱）',
           x: 162, y: 404, w: 258, h: 68,
-          role: '负责 6 核内置工具、PathFacts 解析、纯路线 A 进程清理、诚实前后扫描 Undo、JSONL 文件 I/O 与出站 AgentPeer。',
+          role: '负责 6 核内置工具、PathFacts 解析、纯路线 A 进程清理、诚实前后扫描 Undo、JSONL 文件 I/O。',
           highlights: [
             { title: '已锁定 3B：双端零 OS 沙箱 + 诚实边界', desc: '内置 6 工具（read/write/edit/grep/find/exec）中文件工具经 PathFacts 严格限于工作区（打开前二次校验）；exec 未启用 OS 沙箱，以当前用户权限运行。' },
             { title: '跨平台进程清场、高危提醒与 Shell 探测', desc: 'macOS setpgid/killpg、Windows Job Object 清场；Unix+Windows 高危提醒（含 Remove-Item/rd/del/reg delete/icacls/schtasks）；Win 探测 pwsh→powershell→cmd；强制清洗 STARVESSEL_* 与当前 BYOK 密钥（额外通配清洗默认关，不破 git/gh/aws）。' },
-            { title: '诚实的 Undo 与前后轻扫描 (~240 LOC)', desc: 'write/edit 写前备份（≤20 MB）到 .undo/ 记 {size, content_hash}，>20 MB 明确提示；exec/Peer 回合前后用 ignore 扫 (rel_path, size, mtime_ns) 如实列出外部改动，ACP/Codex 回调时机会式备份；v2.1 加影子 GIT_DIR。' },
-            { title: '出站 AgentPeer + 文件存储薄封装', desc: 'v2.0 首发 acp-client + codex-client；存储层仅管文件锁、原子写与 .corrupt 留底，解析统一归属 sv-core::tree。' }
+            { title: '撤回与外部改动', desc: 'write 和 edit 在写入前备份可恢复的文件，在撤回前复核写后指纹。exec 前后按路径、大小和修改时间扫描，外部改动单独列出。' },
+            { title: '文件存储', desc: '存储层处理文件锁、原子写入和 .corrupt 留底。JSONL v1 由 sv-core::tree 解析，旧会话的协作记录只读。' }
           ],
           snippetTitle: '纯路线 A（3B）诚实执行边界',
           snippet:
 `内置文件工具 : read/write/edit/grep/find → PathFacts 严格限工作区
 本地 exec   : 无 OS 沙箱 · 进程树清场 · Unix/Win 高危提醒 · 清洗 BYOK 密钥
 撤回覆盖    : write/edit → .undo/ 一键撤回 (similar 单文件 Diff)
-外部改动    : exec / Peer → ignore 前后扫描如实列出 (引导 git diff)`,
+外部改动    : exec → ignore 前后扫描如实列出 (引导 git diff)`,
           rationale: '完全恪守 3B 与 10A：零脆弱沙箱胶水、零假 Ctrl+Z 幻觉，把真实边界透明交给开发者掌控。'
         },
 
@@ -683,9 +684,9 @@ sv inspect <id>     # 只读检视 JSONL 会话树与上下文`,
           x: 504, y: 404, w: 242, h: 68,
           role: '全人类可读的纯文本目录：版本化 JSONL v1 会话树、相对路径、断电留底自愈与 1–2 字中文精准检索。',
           highlights: [
-            { title: '健壮 JSONL v1 规范（#5 全吸收）', desc: '首行 "v":1、随机 8-hex ID（e_7f3a9c12）、工作区相对路径、链外 meta 保存排队输入和上下文检查点。重启时校验分支与切点，再恢复冻结前缀、增量和摘要。' },
+            { title: '健壮 JSONL v1 规范（#5 全吸收）', desc: '首行 "v":1、随机 8-hex ID（e_7f3a9c12）、工作区相对路径、链外 meta 保存待消费的插话和上下文检查点。重启时校验分支与切点，再恢复冻结前缀、增量和摘要。' },
             { title: '断电自愈与零静默丢字节', desc: '裁剪半截尾行前先保留原始残片至 .corrupt；损坏中间行跳过并自动孤儿重挂（reparented_from）；未配对 tool_call 加载时补齐 interrupted/uncertain 占位防 HTTP 400。临时结果标记为 synthetic，精简、分叉和重连只使用因果链上的持久 ID。' },
-            { title: '安全原子写 + 并行中文搜索', desc: 'daemon.lock 单写者锁 + Windows 10/30/80ms 退避原子写；>32 KiB 溢出 .blobs/；并行 grep-searcher + 可见文本字段过滤，按 input_id 合并排队与正式记录，1–2 字中文目标 <15–80ms；头尾校验 index.json 目标 <5ms 加载 2,000 会话。' }
+            { title: '安全原子写 + 并行中文搜索', desc: 'daemon.lock 单写者锁 + Windows 10/30/80ms 退避原子写；>32 KiB 溢出 .blobs/；并行 grep-searcher + 可见文本字段过滤，按 input_id 合并插话原文与正式记录，1–2 字中文目标 <15–80ms；头尾校验 index.json 目标 <5ms 加载 2,000 会话。' }
           ],
           snippetTitle: '~/.starvessel/sessions/<id>.jsonl (v1 规范)',
           snippet:
@@ -757,28 +758,28 @@ argv = ["cargo", "check"]     # 默认 30s 超时，无 shell 拼接`,
           rationale: '用静态 argv 的确定性 run 真正落地「确定性 Hook vs Prompt 祈祷」，同时用项目级信任封顶堵死恶意仓库自我提权。'
         },
 
-        peers: {
-          id: 'peers',
-          name: 'Direction-B 外部协同',
-          sub: 'acp-client · codex-client',
-          band: '第四层 · 出站多 Agent 生态',
+        process: {
+          id: 'process',
+          name: '本机命令与进程树',
+          sub: '进程组 · Windows Job Object',
+          band: '第四层 · 系统进程',
           accentVar: 'var(--chart-6)',
-          loc: '~750 LOC 驱动 (v2.0)',
-          milestone: 'v2.0 首发 2 驱动',
+          loc: 'sv-runtime/src/process.rs',
+          milestone: 'v2.0',
           x: 444, y: 586, w: 300, h: 68,
-          role: '0% Fork Orca Electron，由 StarVessel 主工作台直接说开放 JSON-RPC 协议，将本机 Codex 与 ACP 引擎纳为透明协作者。',
+          role: '获准的命令以当前用户权限运行。进程监管用于取消、超时和退出清理，不提供操作系统沙箱。',
           highlights: [
-            { title: 'v2.0 首发 2 个干净出站驱动', desc: '① acp-client (~400 LOC)：打通 DSH / OpenCode / Gemini CLI / Goose / MiniMax Code ② codex-client (~350 LOC)：直连 Codex app-server 支持实时 turn/steer。' },
-            { title: '诚实改动扫描与机会式备份（#4）', desc: '子轨前后经 ignore 扫描如实呈现外部改动清单；ACP/Codex 确认回调给出写路径时顺手备份 .undo/；v2.1 演进按 Peer 隔离的 Git worktree。' },
-            { title: '零 PTY 黑魔法 + 诚实分账', desc: '仅对接开放结构化协议（绝不模拟终端抓屏）；急停先发取消等 2s 再清场进程树；PeerUsage 如实区分 Exact / ExternalSubscription / Unknown。' }
+            { title: '执行前', desc: '核对确认决议和工作区，清除 STARVESSEL_* 和已加载的密钥值。' },
+            { title: '执行中', desc: 'macOS 为命令建立单独的进程组。Windows 使用 Job Object，并在关闭时清理关联的进程。' },
+            { title: '结束后', desc: '同组后代即使仍持有输出管道，也要一并清理。命令造成的磁盘改动按外部改动报告。' }
           ],
-          snippetTitle: 'Direction-B 协同与诚实边界',
+          snippetTitle: '命令来源与权限',
           snippet:
-`v2.0 出站: acp-client (~400) + codex-client (~350)  [零 PTY 抓屏]
-v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
-隔离清场 : 清洗 BYOK 密钥 · 确认回调透出主线 · 急停 2s 后进程树清场
-改动归属 : 前后 ignore 扫描列出外部改动 · 用量诚实分账绝不伪装 $0`,
-          rationale: '与 10A 开发者定位严丝合缝：不背 1.24 GB Electron 巨壳，750 行开放协议驱动即可无缝联动外部顶级编码引擎。'
+`exec       用户确认与信任策略
+规则 run   静态 argv，超时上限 30 秒
+macOS      setpgid / killpg
+Windows    Job Object / KILL_ON_JOB_CLOSE`,
+          rationale: '停止命令可以阻止后续执行，已经发生的文件写入需要另外检查。'
         }
       };
 
@@ -801,17 +802,17 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           summary: 'React UI 与桌面壳之间的唯一隔离边界；经 CI 静态门禁保证 ui/ 零壳层依赖，切换 Electron 逃生舱前端 0 行改动。',
           outbound: [
             '会话与撤回：listSessions / forkSession / undoTurn / searchSessions',
-            '循环干预：sendMessage / steer (Enter) / followUp (⌘Enter) / setNotes / resolveConfirm',
-            '规则与协同：saveRule / delegatePeer / setTrustMode（按工作区持久化，支持单会话覆写）',
-            '限域原生原语：pickFolder / revealPath / openExternal (仅 http/https) / assetUrl / keychain.status|set(host)|delete'
+            '循环干预：sendMessage / steer (Enter) / cancelRun / setNotes / resolveConfirm',
+            '规则与信任：saveRule / setTrustMode（按工作区持久化，支持单会话覆写）',
+            '限域原生原语：pickFolder / revealPath / openExternal (仅 http/https) / keychain.status|set(host)|delete'
           ],
           inbound: [
-            '6 类强类型流事件：loop_beat、context_snapshot、hook_applied、confirm_needed、peer_track、delta (30ms 合并)',
+            '5 类强类型流事件：loop_beat、context_snapshot、hook_applied、confirm_needed、delta (30ms 合并)',
             '脱敏凭据状态：{ configured: boolean, hint?: "sk-•••8f2a" }（无明文）'
           ],
           guardrails: [
             '设置页在输入和提交时处理明文，保存成功或关闭后清空输入。WebView 无法回读已保存的密钥。',
-            'WebView 安全：严格 CSP 阻断远程图与脚本；sv-asset:// 仅限当前工作区与会话 .blobs/；Markdown 禁用原始 HTML。'
+            'WebView 安全：严格 CSP 阻断远程图与脚本；本地图片仅可在当前工作区与本次会话 .blobs/ 内手动定位。Markdown 禁用原始 HTML。'
           ]
         },
 
@@ -829,13 +830,13 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           pillW: 120,
           summary: '以操作系统父子匿名管道天然隔离调用者权限，并移除 interprocess 依赖改用原生 Tokio 传输与完整重连回放。',
           outbound: [
-            '特权通道（仅父桌面壳 --stdio）：resolveConfirm、setTrustMode、saveRule、keychain.set/delete、delegatePeer',
+            '特权通道（仅父桌面壳 --stdio）：resolveConfirm、setTrustMode、saveRule、keychain.set/delete、createSession(workspace)',
             '外部通道（UDS / Windows 原生 SDDL Pipe）：仅允许只读订阅 + steer / cancel（防止 exec 子进程提权）',
             '首帧 hello { proto_version, build_id } 握手校验版本'
           ],
           inbound: [
             '~30ms 合并推送的 StreamDelta 与结构化事件',
-            '重连按序补齐 JSONL 增量 → 活跃 Peer 快照 → 在途流缓冲 → 挂起 ConfirmRequest'
+            '重连按序补齐 JSONL 增量 → 在途流缓冲 → 挂起 ConfirmRequest'
           ],
           guardrails: [
             '零 127.0.0.1 TCP 端口，移除 interprocess crate；Win 强制 first_pipe_instance + reject_remote_clients + SDDL DACL。',
@@ -905,10 +906,10 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           pillW: 84,
           summary: '核心架构分水岭：sv-daemon 注入预采集的 PathFacts 与事件，sv-core 纯同步推演状态机并返回声明式 Effect。',
           outbound: [
-            'LoopInput：用户输入、Steer/FollowUp、模型响应、工具结果、预采集 PathFacts、用户确认或改参决议'
+            'LoopInput：用户输入、Steer、模型响应、工具结果、预采集 PathFacts、用户确认或改参决议'
           ],
           inbound: [
-            'Vec<Effect>：StreamModel、RunTool、RunRuleCommand (static argv)、RunPeer、PersistEntry、AskConfirm',
+            'Vec<Effect>：StreamModel、RunTool、RunRuleCommand (static argv)、PersistEntry、AskConfirm',
             'Vec<LoopEvent>：LoopBeat、ContextSnapshot、HookApplied（区分提醒/已执行）'
           ],
           guardrails: [
@@ -958,15 +959,15 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           path: 'M 792 270 L 792 328 Q 792 344 776 344 L 386 344 Q 370 344 370 360 L 370 404',
           labelPos: { x: 584, y: 344 },
           pillW: 96,
-          summary: 'EffectExecutor 通过 RuntimePort 统一派发工具、静态 argv 规则命令、存储操作、PathFacts 预采与外部协同。',
+          summary: 'EffectExecutor 通过 RuntimePort 统一派发工具、静态 argv 规则命令、存储操作、PathFacts 预采与进程清理。',
           outbound: [
             'PathFacts 预解析请求（在 sv-core 判定 Workspace 策略前完成 canonical 与 symlink 检查）',
             'Effect::RunTool（只读并发、写操作有序）与 Tier-1 确定性 RunRuleCommand（30s 超时）',
-            'Effect::PersistEntry / UndoTurn / SearchSessions / RunPeer / CancelPeer'
+            'Effect::PersistEntry / UndoTurn / SearchSessions'
           ],
           inbound: [
-            'UTF-8 安全流式输出、执行摘要、.undo/ Diff 与 exec/Peer 前后扫描外部改动清单',
-            '外部协同 PeerEvent 与确认回调'
+            'UTF-8 安全流式输出、执行摘要、.undo/ Diff 与 exec 前后扫描外部改动清单',
+            '命令退出状态、取消和超时结果'
           ],
           guardrails: [
             '只有通过 sv-core::rules 核验或经父 --stdio 特权确认的写/执行动作才会被派发；急停 2s 后进程组/Job Object 彻底清场。'
@@ -993,8 +994,8 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           ],
           inbound: [
             '目标 <5ms 头尾扫描加载 2,000 会话目录',
-            '并行 grep-searcher + 可见文本字段过滤，按 input_id 合并排队与正式记录，1–2 字中文目标 <15–80ms 精准召回',
-            'exec / Peer 回合前后用 ignore 扫描 (rel_path, size, mtime_ns) 识别外部改动'
+            '并行 grep-searcher + 可见文本字段过滤，按 input_id 合并插话原文与正式记录，1–2 字中文目标 <15–80ms 精准召回',
+            'exec 回合前后用 ignore 扫描 (rel_path, size, mtime_ns) 识别外部改动'
           ],
           guardrails: [
             '一键撤回前核对 mtime_ns + size + content_hash：若用户在外部编辑器改过则先温和提示，绝不静默覆盖。'
@@ -1053,32 +1054,22 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
           ]
         },
 
-        e_runtime_peers: {
-          id: 'e_runtime_peers',
+        e_runtime_process: {
+          id: 'e_runtime_process',
           from: 'runtime',
-          to: 'peers',
-          label: 'ACP / Codex stdio RPC',
-          shortLabel: 'ACP / Codex',
-          protocol: 'Direction-B JSON-RPC 2.0 over stdio（v2.0 首发 2 驱动）',
+          to: 'process',
+          label: '启动与进程清理',
+          shortLabel: '进程监管',
+          protocol: 'macOS 进程组与 Windows Job Object',
           bidir: true,
           dashed: false,
           path: 'M 362 472 L 362 512 Q 362 528 378 528 L 656 528 Q 672 528 672 544 L 672 586',
           labelPos: { x: 516, y: 528 },
           pillW: 102,
-          summary: '通过 ~150 LOC 的统一 AgentPeer 抽象直连本机外部 Agent 引擎，0% Fork Orca Electron、零 PTY 黑魔法。',
-          outbound: [
-            'acp-client：ACP v1 握手与任务派发（打通 DSH / OpenCode / Gemini CLI / Goose / MiniMax Code）',
-            'codex-client：Codex app-server thread/start、turn/start、实时 turn/steer 插话与 turn/interrupt',
-            '后端按授权向本地 Agent 交接任务和目录。桌面输入框暂未接入。外部 Agent 与获准运行的命令可自行联网。'
-          ],
-          inbound: [
-            '流式子轨进度与权限/提问回调（带写路径回调时机会式备份至 .undo/，并汇总至主工作台确认）',
-            '回合前后 ignore 扫描的外部改动清单 + 诚实分账用量 PeerUsage（Exact | ExternalSubscription | Unknown）'
-          ],
-          guardrails: [
-            '急停可靠清场：先发协议取消等待 2s，再用路线 A 进程组 / Job Object 回收整棵子进程树。',
-            '若对端中途异常退出返回 DispatchResult::Uncertain，如实展示最后输出交由用户决定，绝不静默重发。'
-          ]
+          summary: '运行已获准的本地命令，接收取消或超时信号，清理进程并回收输出。',
+          outbound: ['命令或规则静态参数、工作目录、清理后的环境', '取消信号与超时限制'],
+          inbound: ['输出与退出状态', '取消或超时标记'],
+          guardrails: ['内置高影响命令提醒始终保留。', '本地命令拥有当前用户权限，已产生的外部改动不会随取消自动还原。']
         }
       };
 
@@ -1114,7 +1105,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
               focusId: 'e_shell_daemon'
             },
             {
-              title: '3. 先保存排队输入',
+              title: '3. 先保存待消费的插话',
               desc: 'sv-daemon 将原文写入因果链外的 meta。取消或中断后，未消费的输入可手动放回输入框，不会自动发送。',
               nodes: ['daemon', 'runtime', 'storage'],
               edges: ['e_daemon_runtime', 'e_runtime_storage'],
@@ -1193,7 +1184,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
             },
             {
               title: '4. 诚实分层呈现：一键撤回 vs 外部改动',
-              desc: 'UI 清晰分两行展示「可一键撤回（StarVessel 编辑，附 similar 单文件 Diff）」与「外部改动（exec/Codex，查看列表 / git diff）」，点击撤回先核对 mtime_ns+size+hash 绝不冲掉用户手改。',
+              desc: 'UI 清晰分两行展示「可一键撤回（StarVessel 编辑，附 similar 单文件 Diff）」与「外部改动（exec，查看列表 / git diff）」，点击撤回先核对 mtime_ns+size+hash 绝不冲掉用户手改。',
               nodes: ['runtime', 'daemon', 'shell', 'ui'],
               edges: ['e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
               reverseEdges: ['e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
@@ -1202,54 +1193,41 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
             }
           ]
         },
-        delegate: {
-          id: 'delegate',
-          name: '🤖 委派 @Codex / @ACP',
+        cancel: {
+          id: 'cancel',
+          name: '停止运行与进程清理',
           steps: [
             {
-              title: '1. 主流程发起 @Codex / @ACP 委派，先看透明交接卡',
-              desc: '无需离开 StarVessel 也不 Fork 1.24 GB Orca Electron。用户输入「@Codex 按刚才方案重构 src/payment/ 并跑通单测」，先清晰确认 HandoffSpec 摘要与目录。',
-              nodes: ['ui', 'shell', 'daemon'],
-              edges: ['e_ui_shell', 'e_shell_daemon'],
-              reverseEdges: [],
-              focusType: 'node',
-              focusId: 'ui'
+              title: '1. 命令运行中连按两次 Esc',
+              desc: '第一次按键提示停止，再按一次发送 cancelRun。键盘自动重复不会代替第二次按键。',
+              nodes: ['ui', 'shell'], edges: ['e_ui_shell'], reverseEdges: [],
+              focusType: 'edge', focusId: 'e_ui_shell'
             },
             {
-              title: '2. sv-core 产出 Effect::RunPeer',
-              desc: '纯同步内核把委派记入主会话树并产出 Effect::RunPeer，主流程优雅挂起等待协同子轨回流。',
-              nodes: ['daemon', 'core'],
-              edges: ['e_daemon_core'],
-              reverseEdges: [],
-              focusType: 'edge',
-              focusId: 'e_daemon_core'
+              title: '2. 守护进程定位当前会话',
+              desc: '桌面壳通过私有管道转发取消请求。外部终端也可使用 sv cancel 加上会话 ID。',
+              nodes: ['shell', 'daemon'], edges: ['e_shell_daemon'], reverseEdges: [],
+              focusType: 'node', focusId: 'daemon'
             },
             {
-              title: '3. sv-runtime 清洗 BYOK 密钥 + 扫描基线 + 监管拉起',
-              desc: 'sv-runtime 调用 ~150 LOC AgentPeer，拉起前严格清洗 STARVESSEL_* 与当前 BYOK 密钥、记录工作区 ignore 扫描基线，并套上进程组 / Job Object 监管。',
-              nodes: ['daemon', 'runtime'],
-              edges: ['e_daemon_runtime'],
-              reverseEdges: [],
-              focusType: 'node',
-              focusId: 'runtime'
+              title: '3. 将取消信号传给正在执行的命令',
+              desc: '执行器通知运行时停止。尚未发送的插话保留为可恢复的草稿。',
+              nodes: ['daemon', 'runtime'], edges: ['e_daemon_runtime'], reverseEdges: [],
+              focusType: 'edge', focusId: 'e_daemon_runtime'
             },
             {
-              title: '4. 经 acp-client 或 codex-client 通过开放 stdio 协同',
-              desc: 'codex-client 直连 Codex app-server 支持实时 turn/steer；acp-client 打通 DSH / OpenCode / Gemini CLI / Goose / MiniMax Code；收到写文件确认回调时顺手做机会式 .undo/ 备份。',
-              nodes: ['runtime', 'peers'],
-              edges: ['e_runtime_peers'],
-              reverseEdges: [],
-              focusType: 'edge',
-              focusId: 'e_runtime_peers'
+              title: '4. 清理关联的子进程',
+              desc: 'macOS 先向进程组发送终止信号，最多等待两秒后清理残留进程。Windows 使用 Job Object 结束关联进程。',
+              nodes: ['runtime', 'process'], edges: ['e_runtime_process'], reverseEdges: [],
+              focusType: 'node', focusId: 'process'
             },
             {
-              title: '5. 折叠子轨汇总、诚实改动清单与分账用量',
-              desc: '主界面 3 行折叠子轨实时呈现进度，对端确认汇总到主线；结束时如实列出外部改动清单（引导 git diff），用量诚实标出 Exact / ExternalSubscription / Unknown；急停 2s 取消后进程树清场。',
-              nodes: ['peers', 'runtime', 'daemon', 'shell', 'ui'],
-              edges: ['e_runtime_peers', 'e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
-              reverseEdges: ['e_runtime_peers', 'e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
-              focusType: 'node',
-              focusId: 'peers'
+              title: '5. 检查已产生的改动',
+              desc: '命令已经写入的文件可能仍有变化。检查外部改动列表，必要时用 git diff 核对。',
+              nodes: ['process', 'runtime', 'daemon', 'shell', 'ui'],
+              edges: ['e_runtime_process', 'e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
+              reverseEdges: ['e_runtime_process', 'e_daemon_runtime', 'e_shell_daemon', 'e_ui_shell'],
+              focusType: 'node', focusId: 'ui'
             }
           ]
         },
@@ -1268,8 +1246,8 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
               focusId: 'shell'
             },
             {
-              title: '仅换 4 个薄壳文件 (~700 LOC)，其余 9 模块 0 行改动',
-              desc: '将 src-tauri/ 替换为 electron/ 的 4 个等职责 TS 文件。得益于 CoreClient (~150 LOC) + CI 禁止 ui/ import @tauri-apps/* + 私有 --stdio 通道，React UI 与全部 5 个 Rust Crate 0 行返工；M0 拍板后 M1–M3 绝不双维护两套壳。',
+              title: '由新宿主实现相同的桌面接口',
+              desc: '这是备用设计。当前仅维护 Tauri 壳层。若更换宿主，仍需验证私有管道、受限路径、密钥边界与原生输入法。',
               nodes: ['shell'],
               edges: ['e_ui_shell', 'e_shell_daemon'],
               reverseEdges: [],
@@ -1648,14 +1626,14 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
 
             <div class="grid grid-cols-2 gap-2">
               <div class="sv-subsurface rounded-lg p-2.5">
-                <div class="text-xs text-[var(--muted-foreground)]">Rust 核心目标体量</div>
-                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">~8–9k LOC</div>
+                <div class="text-xs text-[var(--muted-foreground)]">Rust 核心实测体量</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,210 LOC</div>
                 <div class="text-xs text-[var(--muted-foreground)] mt-0.5">5 Crates · sv-core 零 I/O</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
-                <div class="text-xs text-[var(--muted-foreground)]">基础包体（目标值）</div>
-                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">~15–25 MB</div>
-                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Win 常规包实测 ~7 MB · 离线版 ~290 MB</div>
+                <div class="text-xs text-[var(--muted-foreground)]">macOS 本地测试包</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">8.8 MiB DMG</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">arm64 · ad-hoc 签名</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">v2.0 定位与节奏</div>
@@ -1663,9 +1641,9 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
                 <div class="text-xs text-[var(--muted-foreground)] mt-0.5">12–14 周 · macOS 14+ / Win11</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
-                <div class="text-xs text-[var(--muted-foreground)]">部署与多 Agent</div>
+                <div class="text-xs text-[var(--muted-foreground)]">部署与权限</div>
                 <div class="text-sm font-semibold text-[var(--foreground)] mt-0.5">100% 本地 BYOK</div>
-                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Direction B · ACP + Codex</div>
+                <div class="text-xs text-[var(--muted-foreground)] mt-0.5">命令按当前用户权限运行</div>
               </div>
             </div>
 
@@ -1682,8 +1660,8 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
             <details class="sv-subsurface rounded-lg p-3 text-xs">
               <summary class="font-medium text-[var(--foreground)] cursor-pointer select-none">架构边界、Non-Goal 与渐进路线</summary>
               <ul class="mt-2 space-y-1.5 text-[var(--muted-foreground)] leading-relaxed">
-                <li><strong class="text-[var(--foreground)]">v2.0（已锁 3B + 10A）</strong>：开发者与技术用户主力；5 Crate 内核 + 纯路线 A（零 OS 沙箱 + 诚实边界）+ 父 <code class="font-mono">--stdio</code> 特权隔离 + JSONL v1 + Tier-1 规则（含静态 <code class="font-mono">run</code>）+ <code class="font-mono">acp-client</code>/<code class="font-mono">codex-client</code>；M0 含 <code class="font-mono">M0-1..M0-5</code> 双端实测门禁。</li>
-                <li><strong class="text-[var(--foreground)]">v2.1 成长跃升</strong>：Tier-2 完整 MCP（自然扩展办公能力包与 <code class="font-mono">web_fetch</code>）+ 5 槽可视化看板 + 影子 <code class="font-mono">GIT_DIR</code> 与 <code class="font-mono">gix</code> 多文件 Diff 划词纠偏 + 入站 <code class="font-mono">sv acp</code> + Win arm64 正式认证。</li>
+                <li><strong class="text-[var(--foreground)]">v2.0（已锁 3B + 10A）</strong>：开发者与技术用户主力；5 Crate 内核 + 纯路线 A（零 OS 沙箱 + 诚实边界）+ 父 <code class="font-mono">--stdio</code> 特权隔离 + JSONL v1 + Tier-1 规则（含静态 <code class="font-mono">run</code>）+ 插话和取消；M0 含 <code class="font-mono">M0-1..M0-5</code> 双端实测门禁。</li>
+                <li><strong class="text-[var(--foreground)]">v2.1 成长跃升</strong>：Tier-2 完整 MCP（自然扩展办公能力包与 <code class="font-mono">web_fetch</code>）+ 5 槽可视化看板 + 影子 <code class="font-mono">GIT_DIR</code> 与 <code class="font-mono">gix</code> 多文件 Diff 划词纠偏 + Win arm64 正式认证。</li>
                 <li><strong class="text-[var(--foreground)]">v2.2 生态延展</strong>：可选 WASM/WIT 插件槽 + 自定义 Artifact 渲染器。</li>
                 <li><strong class="text-[var(--foreground)]">明确 Non-Goal（永久不做）</strong>：v2.x 不做云端执行、不做云同步、不做 v1 PostgreSQL 迁移（仅留 4 条零成本接缝）；不做 Orca Electron Fork、不做 PTY 抓屏、不内嵌 JS/Lua/Rhai/Starlark VM。</li>
               </ul>
@@ -1723,7 +1701,7 @@ v2.1 扩展: claude-client / pi-client / 入站 sv acp / per-peer worktree
               </div>
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ ③ 工具与协同</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ ③ 工具与本机进程</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">after_tool</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：add_hint / run (静态 argv)</div>
