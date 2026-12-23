@@ -34,7 +34,7 @@ Keep the Rust workspace lean with strict dependency direction. Measured `src/` s
 
 ## Build, Test & Verification Commands
 
-Toolchain: Rust `stable` (with `clippy`, `rustfmt`), Node.js `>= 22.13`, `pnpm@11.21.0`. Run what CI runs (`.github/workflows/ci.yml`, `macos-latest` + `windows-latest`) before claiming a change is done:
+Toolchain: Rust `stable` (with `clippy`, `rustfmt`), Node.js `>= 22.13`, `pnpm@11.21.0`. Run what CI runs (`.github/workflows/ci.yml`, Linux and Windows on code PRs, plus macOS on native-sensitive changes, main code pushes, version tags and manual runs) before claiming a change is done:
 
 ```sh
 # Rust workspace (5 crates)

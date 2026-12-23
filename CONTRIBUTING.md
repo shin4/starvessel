@@ -38,6 +38,16 @@ cargo build --locked -p sv-daemon --bin sv
 pnpm run check:desktop && SV_REQUIRE_REAL_DAEMON=1 pnpm run test:desktop
 ```
 
+## CI 平台选择 · CI platforms
+
+普通代码 PR 在 Linux 和 Windows 上检查。Linux 跑 Chromium 和 WebKit，Windows 跑原生桌面和进程树测试。桌面壳、钥匙串、运行时、守护进程、打包和 CI 等敏感改动还要通过 macOS 检查。纯文档变更只跑密钥扫描。具体路径见 [CI 配置](.github/workflows/ci.yml)。
+
+Code PRs run on Linux and Windows. Linux runs Chromium and WebKit. Windows covers the native shell and process tree. Changes to native code, credentials, the runtime, daemon, packaging or CI also run macOS checks. Documentation-only changes run the secrets scan. See the [CI workflow](.github/workflows/ci.yml) for the path filters.
+
+本地 Mac 提交前仍跑完整检查。`main` 的代码推送、`v*` 标签和手动触发都跑三平台。发布前须确认候选提交的完整 CI 通过，并完成真机验收。
+
+Run the full checks locally on a Mac before submitting. Code pushes to `main`, `v*` tags and manual runs cover all three platforms. Before publishing, verify the full CI run for the release commit and the hardware checks.
+
 ## 几条硬规矩 · A few hard rules
 
 - `m0_5` 安全测试不能删除、跳过或放宽。<br>The `m0_5` security tests must never be removed, skipped, or weakened.
