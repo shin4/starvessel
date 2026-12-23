@@ -119,7 +119,7 @@ wire_enum! {
         ExternalPeer,
     }
     pub enum SessionEntryType {
-        SessionMeta, Notes, User, Assistant, ToolResult, Steer, FollowUp, Meta
+        SessionMeta, Notes, User, Assistant, ToolResult, Steer, FollowUp, Feedback, Meta
     }
 }
 
@@ -393,6 +393,29 @@ pub struct ToolCallItem {
     pub args: serde_json::Value,
 }
 
+/// Branch-local model projection. Stored only in non-causal JSONL metadata.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+pub struct StickyPrefix {
+    pub base_system: String,
+    pub initial_rules_and_notes: String,
+    pub active_system: String,
+    pub active_rules: Vec<(String, String)>,
+    pub active_notes: Vec<String>,
+    pub batches: Vec<(usize, Vec<(ContextBucketKey, String)>)>,
+    pub sent_base_msgs: usize,
+    pub epoch: Option<(String, String)>,
+    pub summary_as_message: bool,
+    pub dropped_messages: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+pub struct ContextCheckpoint {
+    pub prefix: StickyPrefix,
+    pub compacted_up_to_id: Option<String>,
+}
+
 sparse_record! {
     /// JSONL v1 retains snake_case even inside an IPC delta. A root always has `parent: null`.
     pub struct SessionEntry {
@@ -424,6 +447,7 @@ sparse_record! {
         pub duration_ms: Option<u64>,
         pub blob: Option<String>,
         pub interrupted: Option<bool>,
+        pub synthetic: Option<bool>,
         pub uncertain: Option<bool>,
         pub context: Option<EntryContext>,
         pub usage: Option<TokenUsage>,
@@ -431,6 +455,9 @@ sparse_record! {
         pub changes: Option<Vec<FileChangeItem>>,
         pub peer_track: Option<PeerTrackUpdate>,
         pub branch_label: Option<String>,
+        pub checkpoint: Option<ContextCheckpoint>,
+        pub queued_kind: Option<SessionEntryType>,
+        pub input_id: Option<String>,
     }
 }
 
@@ -496,6 +523,7 @@ tagged_enum! {
         HookApplied { session_id: String, hook: HookApplied },
         ConfirmNeeded { session_id: String, req: ConfirmRequest },
         PeerTrack { session_id: String, update: PeerTrackUpdate },
+        PeerLog { session_id: String, track_id: String, offset: usize, chunks: Vec<String> },
         Delta { session_id: String, delta: StreamDelta },
     }
 }

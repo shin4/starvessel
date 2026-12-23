@@ -214,6 +214,7 @@ fn session(event: &ServerEvent) -> &str {
         | ContextSnapshot { session_id, .. }
         | ConfirmNeeded { session_id, .. }
         | HookApplied { session_id, .. }
+        | PeerLog { session_id, .. }
         | PeerTrack { session_id, .. } => session_id,
     }
 }

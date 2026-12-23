@@ -35,7 +35,11 @@ impl LlmPort for Model {
         _: BoundSecret,
         output: Stream,
     ) -> Result<()> {
-        assert_eq!(profile.base_url, "https://fixture.invalid:8443/v1");
+        if request.model == "model-b" {
+            assert_eq!(profile.base_url, "https://second.invalid:8443/v1");
+        } else {
+            assert_eq!(profile.base_url, "https://fixture.invalid:8443/v1");
+        }
         let failure = self.1.lock().unwrap().pop_front();
         self.0.send((request, output)).unwrap();
         failure.map_or(Ok(()), |e| Err(e.into()))
@@ -71,8 +75,40 @@ impl RuntimePort for Runtime {
         control: mpsc::UnboundedReceiver<PeerControl>,
         out: mpsc::Sender<PeerEvent>,
     ) -> Result<()> {
+        if spec.task == "wait-for-follow-up" {
+            timeout(WAIT, async {
+                while !spec.workspace_root.join("resume").is_file() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+            out.send(PeerEvent::Completed {
+                track_id: spec.turn_id,
+                summary: "Peer已完成".into(),
+                usage: PeerUsage::Unknown,
+            })
+            .await
+            .unwrap();
+            return Ok(());
+        }
         assert_eq!(spec.byok_secrets, [KEY]);
         assert_eq!(spec.undo_sessions_dir, Some(self.storage().sessions_dir()));
+        if let Some(n) = spec.task.strip_prefix("log-count=") {
+            for i in 0..n.parse::<usize>().unwrap() {
+                out.send(PeerEvent::OutputChunk { track_id: spec.turn_id.clone(), text: format!("{i:040}") })
+                    .await
+                    .unwrap();
+            }
+            out.send(PeerEvent::Completed {
+                track_id: spec.turn_id,
+                summary: "结束".into(),
+                usage: PeerUsage::Unknown,
+            })
+            .await
+            .unwrap();
+            return Ok(());
+        }
         let program = if peer.driver == PeerDriver::Acp { "acp" } else { "peer" };
         peer.id = self.storage().sessions_dir().parent().unwrap().join(program).to_str().unwrap().into();
         self.live.delegate(peer, spec, control, out).await
@@ -798,8 +834,10 @@ read_frame thread/start
 echo '{"id":2,"result":{"thread":{"id":"thread"}}}'
 read_frame turn/start
 echo '{"id":3,"result":{"turn":{"id":"turn"}}}'
+echo '{"method":"item/agentMessage/delta","params":{"delta":"起"}}'
 echo '{"id":42,"method":"item/fileChange/requestApproval","params":{"path":"src/lib.rs"}}'
 read_frame accept
+echo '{"method":"item/agentMessage/delta","params":{"delta":"止"}}'
 echo peer > src/lib.rs
 sleep 60 &
 echo "$$ $!" > processes
@@ -814,6 +852,12 @@ wait
     let req = d.confirm().await;
     assert_eq!(req.command_or_path, "src/lib.rs");
     assert!(matches!(d.replay(None).await.last(),Some(ServerEvent::ConfirmNeeded{req:q,..}) if q==&req));
+    for _ in 0..2 {
+        let events = d.replay(None).await;
+        assert!(
+            matches!(&events[..],[..,ServerEvent::PeerTrack{update,..},ServerEvent::ConfirmNeeded{..}] if update.logs==["起"] && update.status==PeerTrackStatus::NeedsConfirm)
+        );
+    }
     let peer_turn = d.entries().await.last().unwrap().id.clone();
     d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
     loop {
@@ -821,6 +865,11 @@ wait
             break;
         }
     }
+    assert!(d
+        .replay(Some(peer_turn.clone()))
+        .await
+        .iter()
+        .any(|ev| matches!(ev,ServerEvent::PeerTrack{update,..} if update.logs==["起","止"])));
     let undo = d.home.join(format!("sessions/{}.undo/{}", d.id, peer_turn));
     let manifest: Value = serde_json::from_slice(&fs::read(undo.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(
@@ -833,6 +882,7 @@ wait
     assert!(d.root.join("interrupted").exists());
     let last = d.entries().await.pop().unwrap();
     assert_eq!(last.uncertain, Some(true));
+    assert_eq!(last.peer_track.as_ref().unwrap().logs, ["起", "止"]);
     assert_eq!(last.peer_track.unwrap().status, PeerTrackStatus::Uncertain);
     assert!(last.changes.unwrap().iter().any(|c| c.source == FileChangeSource::ExternalPeer && c.path == "src/lib.rs"));
     let report = d.call(UndoTurn { session_id: d.id.clone(), turn_entry_id: peer_turn }).await;
@@ -867,7 +917,8 @@ read_frame session/new
 echo '{"id":2,"result":{"sessionId":"desk"}}'
 read_frame session/prompt
 case "$frame" in
-    *complete*) echo '{"id":3,"result":{"stopReason":"end_turn"}}';;
+    *complete*) while [ ! -f resume ]; do sleep 0.01; done
+       echo '{"id":3,"result":{"stopReason":"end_turn"}}';;
     *) echo '{"method":"session/update","params":{"sessionId":"desk","update":{"sessionUpdate":"tool_call","title":"waiting"}}}'
        read_frame session/cancel
        echo ack > ack
@@ -877,13 +928,23 @@ esac
 IFS= read -r next_prompt
 "#,
     );
+    d.start().await;
+    answer(d.next().await.1, "同一服务商", vec![]).await;
+    d.finish().await;
     let delegate = |task: &str| DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: task.into() };
     let interrupt = delegate("interrupt");
     d.call(delegate("complete")).await;
+    d.call(FollowUp { session_id: d.id.clone(), text: "检查结果".into() }).await;
+    fs::write(d.root.join("resume"), "").unwrap();
+    let (prior, tx) = d.next().await;
+    assert!(matches!(&prior.messages[..], [_, _, _, LlmMessage::Assistant { text, .. }, LlmMessage::User(next)]
+        if text == "处理完成" && next == "检查结果"));
+    answer(tx, "检查完毕", vec![]).await;
     assert_eq!(d.finish().await.0.rationale, None, "{:?}", d.entries().await.last());
-    let completed = d.entries().await.pop().unwrap();
+    let completed = d.entries().await.into_iter().find(|e| e.peer_track.is_some()).unwrap();
     assert_eq!(completed.peer_track.unwrap().status, PeerTrackStatus::Done);
     assert_eq!(completed.text.as_deref(), Some("处理完成"));
+    d.check_next(&prior).await;
     d.call(interrupt).await;
     loop {
         if matches!(d.event().await, ServerEvent::PeerTrack {update,..} if update.progress_text == "waiting") {
@@ -1021,9 +1082,14 @@ async fn cancel_running_exec_waits_for_external_scan_and_prevents_later_writes()
             break;
         }
     }
+    d.call(Steer { session_id: d.id.clone(), text: "未发插话".into() }).await;
+    d.call(FollowUp { session_id: d.id.clone(), text: "未发续做".into() }).await;
     d.call(CancelRun { session_id: d.id.clone() }).await;
     assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
     let entries = d.entries().await;
+    let queued: Vec<_> = entries.iter().filter(|e| e.queued_kind.is_some()).collect();
+    assert_eq!(queued.len(), 2);
+    assert!(queued.iter().all(|e| e.interrupted == Some(false)));
     let result = entries.iter().find(|e| e.call_id.as_deref() == Some("long")).unwrap();
     assert_eq!(result.ok, Some(false));
     assert_eq!(result.changes.as_ref().unwrap()[0].path, "started");
@@ -1148,4 +1214,383 @@ async fn model_selection_pins_each_tool_round_and_rejects_stale_sends() {
         d.exec.dispatch(PrivilegedStdio, SetSessionModel { session_id, target: None }).await,
         Err(DaemonError::HostMismatch)
     ));
+}
+
+impl Desk {
+    async fn restart(&mut self) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let rt = Runtime {
+            live: LiveRuntimePort(SessionStore::new(&self.home)),
+            overlap: Barrier::new(2),
+            order: self.order.clone(),
+        };
+        self.exec =
+            EffectExecutor::new(&self.home, Model(tx, self.failures.clone()), rt, MemorySecretBackend::default())
+                .unwrap();
+        self.events = self.exec.events();
+        self.requests = rx;
+        self.call(KeychainSet {
+            provider: "deepseek".into(),
+            api_key: KEY.into(),
+            allowed_host: "fixture.invalid:8443".into(),
+        })
+        .await;
+    }
+    async fn check_next(&mut self, prior: &LlmRequest) {
+        self.start().await;
+        let (next, tx) = self.next().await;
+        assert_cached_prefix(prior, &next);
+        answer(tx, "结束", vec![]).await;
+        self.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn history_stream_queue_and_steer_replay_in_consumption_order() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    d.call(FollowUp { session_id: d.id.clone(), text: "续做".into() }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "纠偏".into() }).await;
+    answer(tx, "第一步", vec![]).await;
+    answer(d.next().await.1, "已纠偏", vec![]).await;
+    let (last, tx) = d.next().await;
+    answer(tx, "完成", vec![]).await;
+    d.finish().await;
+    d.check_next(&last).await;
+    let entries = d.entries().await;
+    d.call(ForkSession { session_id: d.id.clone(), from_entry_id: entries[1].id.clone() }).await;
+    assert!(!d.entries().await.iter().any(|e| e.queued_kind.is_some()));
+}
+
+#[tokio::test]
+async fn history_confirmation_delays_follow_up_until_after_answer() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "", vec![tool("w", "write", json!({"path":"x","text":"x"}))]).await;
+    let req = d.confirm().await;
+    d.call(FollowUp { session_id: d.id.clone(), text: "后续".into() }).await;
+    d.call(ResolveConfirm { id: req.id, decision: ConfirmDecision::Skip { reason: "暂缓".into() } }).await;
+    answer(d.next().await.1, "已跳过", vec![]).await;
+    let (last, tx) = d.next().await;
+    answer(tx, "完成", vec![]).await;
+    d.finish().await;
+    d.check_next(&last).await;
+}
+
+#[tokio::test]
+async fn history_feedback_survives_reload_without_new_user_turn() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.rule("id='hint'\nname='检查'\nenabled=true\nslot='before_stop'\n[when]\nmax_triggers_per_run=1\n[action]\nkind='continue_with_hint'\ncontent='请复核'").await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    d.failures.lock().unwrap().push_back(LlmError::InvalidToolCall);
+    tx.send(done(Finish::Length, vec![])).await.unwrap();
+    d.next().await;
+    answer(d.next().await.1, "初稿", vec![]).await;
+    let (last, tx) = d.next().await;
+    assert!(last.messages.iter().any(|m| matches!(m,LlmMessage::User(s) if s.contains("请复核"))));
+    answer(tx, "完成", vec![]).await;
+    d.finish().await;
+    assert_eq!(d.entries().await.iter().filter(|e| e.entry_type == SessionEntryType::User).count(), 1);
+    d.start().await;
+    let (next, tx) = d.next().await;
+    assert_cached_prefix(&last, &next);
+    answer(tx, "再检查", vec![]).await;
+    answer(d.next().await.1, "通过", vec![]).await;
+    d.finish().await;
+}
+
+async fn compressed() -> (Desk, LlmRequest) {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    for text in ["切点", "尾部"] {
+        d.call(Steer { session_id: d.id.clone(), text: text.into() }).await;
+    }
+    answer(tx, "原始回答", vec![]).await;
+    d.next().await.1.send(done(Finish::Other("context_overflow".into()), vec![])).await.unwrap();
+    let (summary, tx) = d.next().await;
+    assert!(matches!(&summary.messages[2],LlmMessage::User(s) if s=="切点"));
+    answer(tx, "仅有的摘要", vec![]).await;
+    let (last, tx) = d.next().await;
+    assert_eq!(last.messages.len(), 1);
+    answer(tx, "完成", vec![]).await;
+    d.finish().await;
+    (d, last)
+}
+
+#[tokio::test]
+async fn history_cut_on_steer_excludes_old_messages() {
+    let (mut d, last) = compressed().await;
+    d.check_next(&last).await;
+}
+
+#[tokio::test]
+async fn history_restart_restores_summary_and_prefix() {
+    let (mut d, last) = compressed().await;
+    d.restart().await;
+    d.check_next(&last).await;
+}
+
+#[tokio::test]
+async fn history_fork_does_not_inherit_summary() {
+    let (mut d, _) = compressed().await;
+    let entries = d.entries().await;
+    d.call(ForkSession { session_id: d.id.clone(), from_entry_id: entries[1].id.clone() }).await;
+    d.restart().await;
+    d.start().await;
+    let (next, tx) = d.next().await;
+    assert!(next.system.iter().all(|s| !s.text.contains("仅有的摘要")));
+    assert_eq!(next.messages.len(), 2);
+    answer(tx, "分叉", vec![]).await;
+    d.finish().await;
+}
+
+#[tokio::test]
+async fn history_cancel_retains_unconsumed_inputs_off_chain() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let _stream = d.next().await;
+    d.call(Steer { session_id: d.id.clone(), text: "未发插话".into() }).await;
+    d.call(FollowUp { session_id: d.id.clone(), text: "未发续做".into() }).await;
+    let file = d.home.join(format!("sessions/{}.jsonl", d.id));
+    let before = fs::read(&file).unwrap();
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    d.finish().await;
+    for crashed in [false, true] {
+        if crashed {
+            fs::write(&file, &before).unwrap();
+        }
+        d.restart().await;
+        let entries = d.entries().await;
+        let queued: Vec<_> = entries.iter().filter(|e| e.queued_kind.is_some()).collect();
+        assert_eq!(queued.len(), 2);
+        assert!(queued.iter().all(|e| e.entry_type == SessionEntryType::Meta && e.interrupted == Some(crashed)));
+        assert_eq!(queued[0].text.as_deref(), Some("未发插话"));
+        assert_eq!(queued[1].text.as_deref(), Some("未发续做"));
+        let hits = d.call(SearchSessions { query: "未发续做".into() }).await;
+        assert_eq!(hits.as_array().unwrap().len(), 1);
+        assert_eq!(hits[0]["entryId"], queued[1].id);
+        d.start().await;
+        let (next, tx) = d.next().await;
+        assert!(!next.messages.iter().any(|m| matches!(m,LlmMessage::User(s) if s.contains("未发"))));
+        answer(tx, "结束", vec![]).await;
+        d.finish().await;
+        assert!(d.requests.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn history_checkpoint_restores_frozen_notes_and_rejects_missing_cut() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let (_, tx) = d.next().await;
+    d.call(SetNotes { session_id: d.id.clone(), notes: vec!["记住甲".into()] }).await;
+    d.call(Steer { session_id: d.id.clone(), text: "继续".into() }).await;
+    answer(tx, "初稿", vec![]).await;
+    let (prior, tx) = d.next().await;
+    answer(tx, "已完成", vec![]).await;
+    d.finish().await;
+    d.restart().await;
+    d.check_next(&prior).await;
+    let (mut d, _) = compressed().await;
+    let file = d.home.join(format!("sessions/{}.jsonl", d.id));
+    let mut content = String::new();
+    for line in fs::read_to_string(&file).unwrap().lines() {
+        let mut entry: SessionEntry = serde_json::from_str(line).unwrap();
+        if let Some(c) = &mut entry.checkpoint {
+            if c.compacted_up_to_id.is_some() {
+                c.compacted_up_to_id = Some("e_deadbeef".into());
+            }
+        }
+        content.push_str(&serde_json::to_string(&entry).unwrap());
+        content.push('\n');
+    }
+    fs::write(file, content).unwrap();
+    d.restart().await;
+    d.start().await;
+    let (next, tx) = d.next().await;
+    assert!(next.system.iter().all(|s| !s.text.contains("仅有的摘要")));
+    assert!(next.messages.iter().any(|m| matches!(m,LlmMessage::User(s) if s=="切点")));
+    answer(tx, "结束", vec![]).await;
+    d.finish().await;
+}
+
+#[tokio::test]
+async fn history_overflow_without_retained_tail_keeps_summary_in_place() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    d.next().await.1.send(done(Finish::Other("context_overflow".into()), vec![])).await.unwrap();
+    answer(d.next().await.1, "小结", vec![]).await;
+    let (prior, tx) = d.next().await;
+    assert!(matches!(prior.messages.as_slice(),[LlmMessage::User(t)] if t.contains("小结")));
+    answer(tx, "完成", vec![]).await;
+    d.finish().await;
+    d.restart().await;
+    d.check_next(&prior).await;
+}
+
+#[tokio::test]
+async fn peer_published_bytes_grow_linearly_including_terminal_snapshots() {
+    let mut sizes = vec![];
+    for n in [2000, 8000] {
+        let mut d = Desk::new(TrustMode::Ask).await;
+        d.call(DelegatePeer { session_id: d.id.clone(), peer_id: "fixture".into(), task: format!("log-count={n}") })
+            .await;
+        let (mut bytes, mut fragments) = (0, 0);
+        loop {
+            let event = d.event().await;
+            bytes += serde_json::to_vec(&event).unwrap().len();
+            match event {
+                ServerEvent::PeerLog { offset, chunks, .. } => {
+                    assert_eq!(offset, fragments);
+                    for text in chunks {
+                        assert_eq!(text, format!("{fragments:040}"));
+                        fragments += 1;
+                    }
+                }
+                ServerEvent::LoopBeat { beat, .. } if beat.state == LoopBeatKind::Done => break,
+                _ => {}
+            }
+        }
+        assert_eq!(fragments, n);
+        let entries = d.entries().await;
+        let logs = &entries.last().unwrap().peer_track.as_ref().unwrap().logs;
+        assert_eq!(logs.len(), n);
+        assert_eq!(logs[n - 1], format!("{:040}", n - 1));
+        eprintln!("{n} fragments: {bytes} serialized event bytes");
+        sizes.push(bytes);
+    }
+    assert!(sizes[1] < 5 * sizes[0]);
+}
+
+#[tokio::test]
+async fn history_compaction_after_cancelled_tool_uses_durable_cut() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "", vec![tool("stop", "write", json!({"path":"x","text":"x"}))]).await;
+    d.confirm().await;
+    d.call(CancelRun { session_id: d.id.clone() }).await;
+    d.finish().await;
+    let before = d.entries().await;
+    assert_eq!(before.last().unwrap().uncertain, Some(true));
+    d.start().await;
+    d.next().await.1.send(done(Finish::Other("context_overflow".into()), vec![])).await.unwrap();
+    let (_, tx) = d.next().await;
+    answer(tx, "已取消写入的摘要", vec![]).await;
+    let (prior, tx) = d.next().await;
+    assert!(prior.system.iter().any(|e| e.text.contains("已取消写入的摘要")));
+    answer(tx, "完成", vec![]).await;
+    d.finish().await;
+    let file = fs::read_to_string(d.home.join(format!("sessions/{}.jsonl", d.id))).unwrap();
+    let report = sv_core::tree::parse_jsonl(&file);
+    let cut =
+        report.meta_entries.iter().rev().find_map(|e| e.checkpoint.as_ref()?.compacted_up_to_id.as_ref()).unwrap();
+    assert_eq!(report.tree.get(cut).unwrap().entry_type, SessionEntryType::Assistant);
+    d.restart().await;
+    d.check_next(&prior).await;
+}
+
+#[tokio::test]
+async fn history_search_returns_one_formal_hit_per_consumed_input() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    let query = "相同的输入";
+    d.start().await;
+    let (_, tx) = d.next().await;
+    d.call(Steer { session_id: d.id.clone(), text: query.into() }).await;
+    d.call(FollowUp { session_id: d.id.clone(), text: query.into() }).await;
+    answer(tx, "OK", vec![]).await;
+    answer(d.next().await.1, "继续", vec![]).await;
+    answer(d.next().await.1, "完成", vec![]).await;
+    d.finish().await;
+    let entries = d.entries().await;
+    let formal: Vec<_> = entries.iter().filter(|e| e.input_id.is_some()).collect();
+    assert_eq!(formal.len(), 2);
+    let hits = d.call(SearchSessions { query: query.into() }).await;
+    assert_eq!(hits.as_array().unwrap().len(), 2);
+    assert_eq!(hits[0]["entryId"], formal[0].id);
+    assert_eq!(hits[1]["entryId"], formal[1].id);
+    let first = SessionStore::new(&d.home).search_sessions(query, 1).unwrap();
+    assert_eq!(first[0].entry_id, formal[0].id);
+}
+
+impl Desk {
+    async fn queue_peer_follow_up(&self) {
+        self.call(DelegatePeer {
+            session_id: self.id.clone(),
+            peer_id: "fixture".into(),
+            task: "wait-for-follow-up".into(),
+        })
+        .await;
+        self.call(FollowUp { session_id: self.id.clone(), text: "继续".into() }).await;
+    }
+    async fn assert_peer_follow_up_unsent(&mut self) {
+        fs::write(self.root.join("resume"), "").unwrap();
+        assert_eq!(self.finish().await.0.rationale, None);
+        assert!(self.requests.is_empty());
+        self.restart().await;
+        let history = self.entries().await;
+        assert!(history.iter().any(|e| e.peer_track.as_ref().is_some_and(|p| p.status == PeerTrackStatus::Done)));
+        assert!(!history.iter().any(|e| e.entry_type == SessionEntryType::FollowUp));
+        let receipt = history.last().unwrap();
+        assert_eq!(receipt.queued_kind, Some(SessionEntryType::FollowUp));
+        assert_eq!(receipt.interrupted, Some(true));
+        assert_eq!(receipt.text.as_deref(), Some("继续"));
+    }
+}
+
+#[tokio::test]
+async fn peer_follow_up_needs_a_known_previous_provider() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.queue_peer_follow_up().await;
+    d.assert_peer_follow_up_unsent().await;
+}
+
+#[tokio::test]
+async fn peer_follow_up_checks_the_target_again_on_completion() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "同一服务商", vec![]).await;
+    d.finish().await;
+    d.queue_peer_follow_up().await;
+    let changed = ModelTarget { provider: "deepseek".into(), model: "changed".into() };
+    SessionStore::new(&d.home).set_session_model(&d.id, Some(&changed)).unwrap();
+    d.assert_peer_follow_up_unsent().await;
+}
+
+#[tokio::test]
+async fn peer_follow_up_cannot_forward_history_to_a_changed_provider() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "来自原服务商的历史内容", vec![]).await;
+    d.finish().await;
+    fs::write(
+        d.home.join("providers.toml"),
+        r#"
+[providers.deepseek]
+base_url='https://fixture.invalid:8443/v1'
+[providers.second]
+wire='openai_chat'
+base_url='https://second.invalid:8443/v1'
+"#,
+    )
+    .unwrap();
+    let key = || KeychainSet {
+        provider: "second".into(),
+        api_key: "mock-second-test-key".into(),
+        allowed_host: "second.invalid:8443".into(),
+    };
+    d.call(key()).await;
+    let target = ModelTarget { provider: "second".into(), model: "model-b".into() };
+    d.call(SetSessionModel { session_id: d.id.clone(), target: Some(target.clone()) }).await;
+    d.queue_peer_follow_up().await;
+    d.assert_peer_follow_up_unsent().await;
+    d.call(key()).await;
+    d.call(SendMessage { session_id: d.id.clone(), text: "继续".into(), attachments: None, expected: Some(target) })
+        .await;
+    let (next, tx) = d.next().await;
+    assert_eq!(next.model, "model-b");
+    answer(tx, "结束", vec![]).await;
+    d.finish().await;
 }

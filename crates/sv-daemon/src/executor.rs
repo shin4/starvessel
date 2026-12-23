@@ -3,7 +3,7 @@ use crate::{config::*, ports::*, DaemonError::*, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -46,7 +46,11 @@ struct Run {
     workspace: Option<String>,
     cancel: watch::Sender<bool>,
     input: mpsc::UnboundedSender<Input>,
-    // Keep the assistant's tool results adjacent while a confirmation is outstanding.
+    // Receipts are off-chain until the kernel consumes them.
+    queued: VecDeque<SessionEntry>,
+    peer: Option<PeerTrackUpdate>,
+    peer_target: Option<ModelTarget>,
+    // Only note edits may need to wait for a tool pair.
     deferred: Vec<SessionEntry>,
     outstanding: usize,
     tail: String,
@@ -69,7 +73,7 @@ struct State<B> {
     trusted: TrustedProjects,
     modes: HashMap<String, TrustMode>,
     runs: HashMap<String, Run>,
-    contexts: HashMap<String, runs::Context>,
+    snapshots: HashMap<String, ContextSnapshot>,
     pending: BTreeMap<String, Pending>,
     sequence: u64,
     events: broadcast::Sender<(u64, ServerEvent)>,
@@ -184,7 +188,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             trusted: TrustedProjects::load(home)?,
             modes: HashMap::new(),
             runs: HashMap::new(),
-            contexts: HashMap::new(),
+            snapshots: HashMap::new(),
             pending: BTreeMap::new(),
             sequence: 0,
             events: broadcast::channel(512).0,
@@ -219,17 +223,44 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         Ok(())
     }
     fn load(&self, id: &str) -> Result<SessionTree> {
+        Ok(self.report(id)?.tree)
+    }
+    fn report(&self, id: &str) -> Result<tree::ParseReport> {
         self.require_session(id)?;
         self.rt.storage().heal_truncated_tail(id)?;
         let report = tree::parse_jsonl(&fs::read_to_string(self.path(id))?);
         if report.fatal_error.is_some() {
             return Err(Invalid);
         }
-        Ok(report.tree)
+        Ok(report)
+    }
+    // Unconsumed receipts survive a crash as recoverable text, never as model input.
+    fn visible(&self, s: &State<B>, id: &str) -> Result<(SessionTree, Vec<SessionEntry>)> {
+        let report = self.report(id)?;
+        let run = s.runs.get(id);
+        let mut entries = history(&report.tree, run.is_some())?;
+        let mut seen: HashSet<_> = report.tree.consumed_inputs().cloned().collect();
+        if let Some(run) = run {
+            seen.extend(run.queued.iter().map(|q| q.id.clone()));
+        }
+        let cancelled: HashSet<_> = report.meta_entries.iter().filter_map(|m| m.input_id.clone()).collect();
+        let branch: HashSet<_> = entries.iter().map(|e| e.id.clone()).collect();
+        for mut m in report.meta_entries {
+            if m.queued_kind.is_some() && !seen.contains(&m.id) && m.parent.as_ref().is_some_and(|p| branch.contains(p))
+            {
+                m.interrupted = Some(!cancelled.contains(&m.id));
+                entries.push(m);
+            }
+        }
+        Ok((report.tree, entries))
+    }
+    fn metadata(&self, id: &str, m: &SessionEntry) -> Result<()> {
+        self.rt.storage().append_entry_line(id, &serde_json::to_string(m)?)?;
+        Ok(())
     }
     fn append(&self, s: &mut State<B>, id: &str, mut e: SessionEntry) -> Result<()> {
         if let Some(run) = s.runs.get_mut(id) {
-            if run.outstanding > 0 && matches!(e.entry_type, Kind::Steer | Kind::FollowUp | Kind::Notes) {
+            if run.outstanding > 0 && e.entry_type == Kind::Notes {
                 run.deferred.push(e);
                 return Ok(());
             }
@@ -313,14 +344,14 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 reply.result = json!(row);
             }
             OpenSession { session_id: id } => {
-                let tree = self.load(&id)?;
+                let (tree, entries) = self.visible(s, &id)?;
                 reply.asset_scope = Some(self.scope(&id, root(&tree).map(str::to_owned))?);
-                reply.result = json!(history(&tree, s.runs.contains_key(&id))?);
+                reply.result = json!(entries);
             }
             ForkSession { session_id: id, from_entry_id } => {
                 s.require_idle(&id)?;
                 let branch = self.load(&id)?.fork_from(&from_entry_id).map_err(|_| NotFound)?;
-                s.contexts.remove(&id);
+                s.snapshots.remove(&id);
                 let mut e = new_entry(Kind::Notes, Some(&branch.parent_id));
                 e.branch_label = Some("对话已分叉，磁盘文件保持原样".into());
                 reply.result = json!(e);
@@ -346,7 +377,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 self.require_session(&id)?;
                 store.delete_session(&id)?;
                 s.modes.remove(&id);
-                s.contexts.remove(&id);
+                s.snapshots.remove(&id);
                 s.pending.retain(|_, p| p.req.session_id != id);
                 reply.asset_scope = Some(AssetScopeUpdate::default());
             }
@@ -380,10 +411,19 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                     Steer { .. } => (Kind::Steer, Input::Steer(text.clone())),
                     _ => (Kind::FollowUp, Input::FollowUp(text.clone())),
                 };
-                let mut e = new_entry(kind, None);
-                e.text = Some(text.clone());
-                self.append(s, session_id, e)?;
-                s.forward(session_id, cmd)?;
+                let mut receipt = new_entry(Kind::Meta, None);
+                receipt.text = Some(text.clone());
+                receipt.queued_kind = Some(kind);
+                if let Some(run) = s.runs.get_mut(session_id) {
+                    receipt.parent = Some(run.tail.clone());
+                    self.metadata(session_id, &receipt)?;
+                    run.queued.push_back(receipt);
+                    run.input.send(cmd).map_err(|_| NotFound)?;
+                } else {
+                    // An input racing completion stays recoverable, but cannot start another run.
+                    receipt.interrupted = Some(true);
+                    self.append(s, session_id, receipt)?;
+                }
             }
             SetNotes { session_id: id, notes } => {
                 let mut e = new_entry(Kind::Notes, None);
@@ -410,10 +450,13 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 s.forward(&id, Input::SetTrustMode(mode))?;
             }
             Subscribe { session_id: id, after_entry_id: after } => {
-                let entries = history(&self.load(&id)?, s.runs.contains_key(&id))?;
+                let (_, entries) = self.visible(s, &id)?;
                 let start = entries.iter().position(|e| Some(&e.id) == after.as_ref()).map_or(0, |i| i + 1);
                 reply.events.extend(entries.into_iter().skip(start).map(|e| delta(&id, entry_added(e))));
                 if let Some(run) = s.runs.get(&id) {
+                    if let Some(update) = &run.peer {
+                        reply.events.push(ServerEvent::PeerTrack { session_id: id.clone(), update: update.clone() });
+                    }
                     reply.events.extend(run.buffer.iter().cloned().map(|d| delta(&id, d)));
                 }
                 for p in s.pending.values().filter(|p| p.req.session_id == id) {

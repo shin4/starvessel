@@ -376,9 +376,29 @@ impl SessionStore {
             let mut matches = Vec::new();
             for file in chunk {
                 let path = file.path();
-                let sink = Bytes(|_, line| {
-                    matches.extend(visible_match(line, query));
-                    Ok(hits.len() + matches.len() < limit)
+                // Reserve one slot per matching receipt until its formal entry arrives, even at the limit.
+                let mut receipts = HashMap::new();
+                let sink = Bytes(|_, line: &[u8]| {
+                    let Ok(v) = serde_json::from_slice::<Value>(line) else {
+                        return Ok(true);
+                    };
+                    let Some(hit) = visible_match(&v, query) else {
+                        return Ok(true);
+                    };
+                    let consumed = matches!(v["type"].as_str(), Some("steer" | "follow_up"));
+                    if let Some(index) = v["input_id"]
+                        .as_str()
+                        .filter(|_| consumed)
+                        .and_then(|id| receipts.remove(id))
+                    {
+                        matches[index] = hit;
+                    } else if hits.len() + matches.len() < limit {
+                        if v["type"] == "meta" && v["queued_kind"].is_string() {
+                            receipts.insert(hit.0.clone(), matches.len());
+                        }
+                        matches.push(hit);
+                    }
+                    Ok(!receipts.is_empty() || hits.len() + matches.len() < limit)
                 });
                 searcher.search_path(&matcher, &path, sink)?;
                 if matches.is_empty() {
@@ -431,8 +451,7 @@ fn parallel<T: Send>(
     })
 }
 
-fn visible_match(line: &[u8], query: &str) -> Option<(String, String)> {
-    let v: Value = serde_json::from_slice(line).ok()?;
+fn visible_match(v: &Value, query: &str) -> Option<(String, String)> {
     let fields = ["title", "text", "summary", "output"].map(|key| &v[key]);
     let snippet = fields
         .into_iter()

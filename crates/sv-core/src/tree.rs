@@ -161,6 +161,7 @@ impl ParseReport {
     }
 
     fn insert(&mut self, mut entry: SessionEntry) -> Option<String> {
+        entry.synthetic = None; // Only project_lineage may mark a temporary result.
         let tree = &mut self.tree;
         if !tree.entries.is_empty() && entry.entry_type == SessionMeta {
             return Some("重复的 session_meta".into());
@@ -219,6 +220,9 @@ pub struct SyntheticToolRepair {
 impl SessionTree {
     pub fn get(&self, id: &str) -> Option<&SessionEntry> {
         self.index.get(id)?.map(|i| &self.entries[i])
+    }
+    pub fn consumed_inputs(&self) -> impl Iterator<Item = &String> {
+        self.entries.iter().filter_map(|e| e.input_id.as_ref())
     }
     pub fn root_id(&self) -> Option<&str> {
         self.entries.first().map(|e| e.id.as_str())
@@ -286,6 +290,7 @@ impl SessionTree {
                     tool_name: Some(call.name.clone()),
                     ok: Some(false),
                     interrupted: Some(true),
+                    synthetic: Some(true),
                     uncertain: Some(true),
                     summary: Some("会话中断，工具执行结果不确定。请先核实实际状态。".into()),
                     ..empty_entry()
@@ -313,7 +318,7 @@ pub(crate) fn empty_entry() -> SessionEntry {
         default {
             id, ts, parent, v, reparented_from, title, workspace, provider, model, turn_index, text, items,
             thought, tool_calls, call_id, tool_name, ok, summary, output, duration_ms, blob,
-            interrupted, uncertain, context, usage, hook_applied, changes, peer_track, branch_label,
+            interrupted, synthetic, uncertain, context, usage, hook_applied, changes, peer_track, branch_label, checkpoint, queued_kind, input_id,
         }
     }
 }

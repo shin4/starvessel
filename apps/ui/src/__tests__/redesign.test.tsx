@@ -4,6 +4,7 @@ import { diffContentLines, extractContextFilePath, splitContextWindow } from '..
 import { handleTabListKeyDown } from '../components/tablist-keys';
 import { LoopKineticStage, deriveKineticLoopModel } from '../components/LoopKineticStage';
 import { PortholeDrawer } from '../components/PortholeDrawer';
+import { PeerLog } from '../core/peer-log';
 import { TurnStream } from '../components/TurnStream';
 import { createFixtureClient } from '../core/fixture-client';
 import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
@@ -450,4 +451,55 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
     expect(onWindowKey).not.toHaveBeenCalled();
     window.removeEventListener('keydown', onWindowKey);
   });
+});
+
+it('recovers canceled text manually and appends peer fragments once across resubscription', () => {
+  const client = createFixtureClient();
+  const recover = vi.fn();
+  const log = new PeerLog();
+  log.snapshot('p', ['起']);
+  const entries: SessionEntry[] = [
+    { id: 'u', parent: null, ts: 1, type: 'user', text: '检查' },
+    { id: 'm', parent: 'u', ts: 2, type: 'meta', queued_kind: 'follow_up', interrupted: false, text: '下次再做' },
+    { id: 'f', parent: 'u', ts: 3, type: 'feedback', text: '工具格式有误' },
+    { id: 'p', parent: 'f', ts: 4, type: 'assistant', peer_track: {
+      trackId: 'p', peerId: 'test', peerName: 'Test', status: 'running', logs: [],
+      filesTouched: 0, filesPlanned: 0, elapsedSecs: 1, progressText: '检查中',
+      handoffDir: '.', handoffSummary: '检查', usage: { kind: 'unknown' },
+    } },
+  ];
+  render(
+    <TurnStream
+      sessionId="sess_test"
+      entries={entries}
+      onRecoverInput={recover}
+      peerLog={log}
+      sessionJsonlPath="~/.starvessel/sessions/test.jsonl"
+      streamingEntryId={null}
+      isRunning={false}
+      selectedTurnIndex={1}
+      lastUndoReport={null}
+      onDismissUndoReport={vi.fn()}
+      onSelectTurn={vi.fn()}
+      onForkFromEntry={vi.fn()}
+      onUndoTurn={vi.fn()}
+      onSaveSteerAsRule={vi.fn()}
+      onOpenDiff={vi.fn()}
+      onUpdateNotes={vi.fn()}
+      onPeerAction={vi.fn()}
+      client={client}
+      onNotify={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('已取消')).toBeVisible();
+  expect(screen.getByText('工具格式有误')).toBeVisible();
+  expect(recover).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('放回输入框'));
+  expect(recover).toHaveBeenCalledWith('下次再做');
+  fireEvent.click(screen.getByText('展开'));
+  log.append('p', 1, '中');
+  log.snapshot('p', ['起', '中', '止']);
+  log.append('p', 2, '止');
+  log.append('other', 3, '串线');
+  expect(screen.getByTestId('peer-subtrack-card').querySelector('ul')?.textContent).toBe('起中止');
 });

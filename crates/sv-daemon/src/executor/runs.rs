@@ -1,7 +1,7 @@
 use super::*;
 use crate::keychain::BoundSecret;
 use std::mem::take;
-use sv_core::context::{PromptMessage, StickyPrefix, WirePrompt};
+use sv_core::context::{PromptMessage, WirePrompt};
 use sv_core::loop_fsm::{Effect::*, *};
 use sv_llm::{
     FinishReason as WireFinish, LlmError, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile,
@@ -47,7 +47,30 @@ pub(super) struct Credentials {
     first: Option<BoundSecret>,
 }
 
-pub(super) type Context = (Option<StickyPrefix>, Option<ContextSnapshot>, Option<String>, Option<String>);
+// Only a checkpoint anchored on this branch can restore a projection.
+fn restore(state: &mut LoopState, lineage: &[SessionEntry], tree: &SessionTree, meta: Vec<SessionEntry>) {
+    let branch = lineage.iter().rposition(|e| e.branch_label.is_some()).unwrap_or(0);
+    let Some((checkpoint, anchor)) = meta.into_iter().rev().find_map(|m| {
+        let checkpoint = m.checkpoint?;
+        let parent = m.parent?;
+        let offset = lineage[branch..].iter().position(|e| e.id == parent)?;
+        Some((checkpoint, branch + offset))
+    }) else {
+        return;
+    };
+    match (&checkpoint.compacted_up_to_id, &checkpoint.prefix.epoch) {
+        (Some(cut), Some((summary, _)))
+            if tree.get(cut).is_some()
+                && sv_core::context::cut_index(lineage, cut).is_some_and(|end| end <= anchor + 1) =>
+        {
+            state.compacted_up_to_id = Some(cut.clone());
+            state.compaction_summary = Some(summary.clone());
+        }
+        (None, None) => {}
+        _ => return,
+    }
+    state.sticky_prefix = Some(checkpoint.prefix);
+}
 
 #[derive(Clone)]
 struct Turn {
@@ -59,6 +82,7 @@ struct Turn {
 struct Peer {
     control: mpsc::UnboundedSender<PeerControl>,
     events: mpsc::Receiver<PeerEvent>,
+    buffered: Option<PeerEvent>,
     task: tokio::task::JoinHandle<(Vec<FileChangeItem>, Result<()>)>,
 }
 
@@ -67,7 +91,7 @@ impl<B> State<B> {
         let mut notice = None;
         for event in events {
             let session_id = id.to_owned();
-            self.emit(match event {
+            let published = match event {
                 LoopEvent::Beat(beat) if beat.state == LoopBeatKind::Done => return Some(beat),
                 LoopEvent::Beat(beat) => {
                     ServerEvent::LoopBeat { session_id, beat: LoopBeat { rationale: notice.take(), ..beat } }
@@ -77,12 +101,26 @@ impl<B> State<B> {
                     hooks.push(hook.clone());
                     ServerEvent::HookApplied { session_id, hook }
                 }
-                LoopEvent::PeerTrack(update) => ServerEvent::PeerTrack { session_id, update },
+                LoopEvent::PeerTrack(update) => {
+                    if matches!(update.status, PeerTrackStatus::Running | PeerTrackStatus::NeedsConfirm) {
+                        let latest = &mut self.runs.get_mut(id).unwrap().peer;
+                        let logs = latest.take().map(|p| p.logs).unwrap_or_default();
+                        *latest = Some(PeerTrackUpdate { logs, ..update.clone() });
+                    }
+                    ServerEvent::PeerTrack { session_id, update }
+                }
+                LoopEvent::PeerLog(chunks) => {
+                    let peer = self.runs.get_mut(id).unwrap().peer.as_mut().expect("active peer");
+                    let offset = peer.logs.len();
+                    peer.logs.extend(chunks.iter().cloned());
+                    ServerEvent::PeerLog { session_id, track_id: peer.track_id.clone(), offset, chunks }
+                }
                 LoopEvent::Notice(text) => {
                     notice = Some(text);
                     continue;
                 }
-            });
+            };
+            self.emit(published);
         }
         None
     }
@@ -115,7 +153,8 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         expected: Option<ModelTarget>,
     ) -> Result<()> {
         s.require_idle(&id)?;
-        let tree = self.load(&id)?;
+        let report = self.report(&id)?;
+        let tree = report.tree;
         let root = root(&tree);
         let credentials = if peer.is_none() {
             let target = self.target(s, &id)?;
@@ -127,6 +166,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             None
         };
         let lineage = history(&tree, false)?;
+        // Peer delegation never confirms a destination for sending the session history.
+        let peer_target = peer.as_ref().and_then(|_| {
+            let previous = lineage.iter().rfind(|e| e.entry_type == Kind::User)?.provider.as_ref()?;
+            self.target(s, &id).ok().filter(|target| &target.provider == previous)
+        });
         let notes = lineage.iter().rev().filter(|e| e.entry_type == Kind::Notes).find_map(|e| e.items.clone());
         let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
         let notes = notes.unwrap_or_default();
@@ -145,6 +189,8 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             base_system: "你是星舟，帮助用户完成开发任务。请使用相对工作区路径，如实说明执行结果。".into(),
             ..Default::default()
         });
+        restore(&mut state, &lineage, &tree, report.meta_entries);
+        state.last_snapshot = s.snapshots.remove(&id);
         let first = if let Some(info) = &peer {
             state.lineage = lineage;
             (state.notes, state.rules, state.project_hash, state.trusted_project) =
@@ -160,9 +206,12 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         } else {
             Input::StartTurn { text, lineage, notes, rules, project_hash, trusted_project }
         };
-        self.append(s, &id, user)?;
-        (state.sticky_prefix, state.last_snapshot, state.compaction_summary, state.compacted_up_to_id) =
-            s.contexts.remove(&id).unwrap_or_default();
+        let mut initial = step(state, first);
+        let index = initial.append.start;
+        initial.state.assign_id(index, turn.clone());
+        self.append(s, &id, user.clone())?;
+        initial.state.lineage[index] = user;
+        initial.append.start += 1;
         let (input, rx) = mpsc::unbounded_channel();
         let (stop, cancel) = watch::channel(false);
         let job = Turn { id: id.clone(), turn: turn.clone(), root: root.map(PathBuf::from), cancel };
@@ -171,6 +220,9 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             input,
             cancel: stop,
             tail: turn,
+            queued: VecDeque::new(),
+            peer: None,
+            peer_target,
             deferred: vec![],
             outstanding: 0,
             buffer: VecDeque::new(),
@@ -180,14 +232,27 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         let busy = self.active();
         tokio::spawn(async move {
             let _busy = busy;
-            let result = this.drive(job, step(state, first), rx, credentials, peer).await;
+            let result = this.drive(job, initial, rx, credentials, peer).await;
             let s = &mut *this.state.lock().unwrap();
             let run = s.runs.remove(&id).unwrap();
             s.pending.retain(|_, p| p.req.session_id != id);
-            let mut beat = result.unwrap_or_else(|err| {
+            let (mut beat, cancelled) = result.unwrap_or_else(|err| {
                 let (state, stage, rationale) = (LoopBeatKind::Done, LoopStage::Next, Some(err.to_string()));
-                LoopBeat { state, stage, headline: "运行失败".into(), turn_index: 1, step_index: 0, rationale }
+                (LoopBeat { state, stage, headline: "运行失败".into(), turn_index: 1, step_index: 0, rationale }, false)
             });
+            for mut receipt in run.queued {
+                let mut end = new_entry(Kind::Meta, Some(&run.tail));
+                end.input_id = Some(receipt.id.clone());
+                receipt.interrupted = Some(true);
+                if cancelled {
+                    if let Err(err) = this.metadata(&id, &end) {
+                        beat.rationale = Some(err.to_string());
+                    } else {
+                        receipt.interrupted = Some(false);
+                    }
+                }
+                s.emit(delta(&id, entry_added(receipt)));
+            }
             for e in run.deferred {
                 if let Err(e) = this.append(s, &id, e) {
                     beat.rationale = Some(e.to_string());
@@ -205,13 +270,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         mut input: mpsc::UnboundedReceiver<Input>,
         mut credentials: Option<Credentials>,
         mut info: Option<PeerInfo>,
-    ) -> Result<LoopBeat> {
+    ) -> Result<(LoopBeat, bool)> {
         let id = &job.id;
-        out.state.lineage.last_mut().unwrap().id = job.turn.clone();
         let mut hooks = vec![];
         let mut peer: Option<Peer> = None;
-        let mut records = HashMap::new();
-        let mut terminal = false;
+        let mut settled_stream = None;
         let mut edited = false;
         let mut stream = None;
         let mut next = None;
@@ -223,11 +286,22 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                     p.send(PeerControl::Cancel);
                 }
                 let Some(LoopEvent::PeerTrack(update)) = out.events.first_mut() else { return Err(Invalid) };
-                let entry = p.finish(update).await?;
-                self.append(&mut self.state.lock().unwrap(), id, entry)?;
+                let mut entry = p.finish(update).await?;
+                let mut guard = self.state.lock().unwrap();
+                if let Some(mut live) = guard.runs.get_mut(id).unwrap().peer.take() {
+                    live.logs.append(&mut update.logs);
+                    update.logs = live.logs;
+                }
+                entry.peer_track = Some(update.clone());
+                if let Some(item) = state.lineage.get_mut(out.append.start).filter(|e| e.peer_track.is_some()) {
+                    *item = entry;
+                } else {
+                    self.append(&mut guard, id, entry)?;
+                }
             }
             let done = {
                 let s = &mut *self.state.lock().unwrap();
+                self.commit(s, &mut state, out.append, settled_stream.take(), &mut hooks, &mut credentials)?;
                 // Replace an edited approval atomically, before publishing the new checking beats.
                 if let Some(req) = state.pending_confirm.as_ref().filter(|_| edited) {
                     s.confirm(req.clone(), false);
@@ -238,7 +312,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             for effect in out.effects {
                 match effect {
                     // Commit an in-flight batch before cancelling. No further effects may start.
-                    _ if stopping && !matches!(effect, RecordToolResult(_)) => {
+                    _ if stopping => {
                         next = Some(Input::Cancel);
                         break;
                     }
@@ -257,12 +331,17 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                         .map_err(|_| Invalid)?;
                         next = Some(Input::PathFactsResolved { facts });
                     }
-                    StreamModel { .. } if take(&mut terminal) => {
-                        // Stop with final actions is terminal on legacy ports. Live wires always use ToolCalls.
-                        next = Some(Input::ModelDone(ModelOutcome::default()));
-                    }
-                    StreamModel { prompt, .. } | CompactContext { prompt } => {
+                    StreamModel { prompt } | CompactContext { prompt } => {
                         let compact = state.phase == LoopBeatKind::Compacting;
+                        if !compact {
+                            let s = &mut *self.state.lock().unwrap();
+                            let mut meta = new_entry(Kind::Meta, Some(&s.runs[id].tail));
+                            meta.checkpoint = Some(ContextCheckpoint {
+                                prefix: state.sticky_prefix.clone().ok_or(Invalid)?,
+                                compacted_up_to_id: state.compacted_up_to_id.clone(),
+                            });
+                            self.metadata(id, &meta)?;
+                        }
                         stream = (!compact).then(|| tree::format_entry_id(rand::random()));
                         let beat = LoopBeat {
                             state: state.phase,
@@ -289,7 +368,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                             ..Default::default()
                         });
                         let stopped = m.finish_reason == FinishReason::Stop && !m.truncated_tool_calls;
-                        terminal = !compact && stopped && !m.tool_calls.is_empty();
                         next = Some(match m.finish_reason {
                             _ if !compact => Input::ModelDone(m),
                             FinishReason::Error(error) => Input::CompactionFailed { error },
@@ -299,24 +377,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                             _ => Input::CompactionFailed { error: "精简历史失败".into() },
                         });
                     }
-                    RunToolBatch { mode, calls } => next = Some(self.batch(&job, mode, calls, &mut records).await?),
-                    RecordToolResult(note) => {
-                        let e = records.remove(&note.call_id).unwrap_or_else(|| new_entry(Kind::ToolResult, None));
-                        let matches_call = |e: &&mut SessionEntry| e.call_id.as_ref() == Some(&note.call_id);
-                        let item = state.lineage.iter_mut().rfind(matches_call).ok_or(Invalid)?;
-                        (item.id, item.ts, item.changes) = (e.id, e.ts, e.changes);
-                        item.summary = e.summary.or(Some(note.output));
-                        let s = &mut *self.state.lock().unwrap();
-                        self.append(s, id, item.clone())?;
-                        let run = s.runs.get_mut(id).unwrap();
-                        run.buffer.clear();
-                        run.outstanding -= 1;
-                        if run.outstanding == 0 {
-                            for e in take(&mut run.deferred) {
-                                self.append(s, id, e)?;
-                            }
-                        }
-                    }
+                    RunToolBatch { mode, calls } => next = Some(self.batch(&job, mode, calls).await?),
                     RunRuleCommand { rule_id, argv, timeout_secs, .. } => {
                         let (keys, scrub_wildcard_secrets, _) = self.environment();
                         let timeout = Duration::from_secs(timeout_secs.min(30));
@@ -351,12 +412,13 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                             meta.hook_applied = Some(hooks);
                             self.append(s, id, meta)?;
                         }
-                        let (summary, cut) = (state.compaction_summary, state.compacted_up_to_id);
-                        let ctx = (state.sticky_prefix, state.last_snapshot, summary, cut);
-                        s.contexts.insert(id.clone(), ctx);
+                        if let Some(snapshot) = state.last_snapshot {
+                            s.snapshots.insert(id.clone(), snapshot);
+                        }
                         let mut beat = done.ok_or(Invalid)?;
+                        let cancelled = reason == StopReason::Cancelled;
                         beat.rationale = stop_message(reason);
-                        return Ok(beat);
+                        return Ok((beat, cancelled));
                     }
                 }
             }
@@ -365,7 +427,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 tokio::select! {
                     biased;
                     cmd = input.recv() => cmd.ok_or(NotFound)?,
-                    e = p.events.recv() => Input::PeerEvent(peer_event(e,&job.turn,id)),
+                    e = p.next() => Input::PeerEvent(peer_event(e,&job.turn,id)),
                 }
             } else if let Some(result) = next.take() {
                 match input.try_recv() {
@@ -380,38 +442,104 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 input.recv().await.ok_or(NotFound)?
             };
             edited = matches!(event, Input::ConfirmResolved { decision: ConfirmDecision::EditAndApprove { .. }, .. });
-            let prev = state.lineage.len();
             let settled = matches!(event, Input::ModelDone(_) | Input::Cancel);
             let confirming_in_ask =
                 matches!(event, Input::ConfirmResolved { .. }) && state.config.trust_mode == TrustMode::Ask;
+            if matches!(event, Input::PeerEvent(PeerEvent::Completed { .. })) && !state.follow_up_queue.is_empty() {
+                let s = self.state.lock().unwrap();
+                let pinned = s.runs[id].peer_target.as_ref();
+                if pinned.is_none() || self.target(&s, id).ok().as_ref() != pinned {
+                    // Leave the receipts unsent for the normal destination confirmation flow.
+                    state.follow_up_queue.clear();
+                }
+            }
             out = step(state, event);
+            if let (Some(p), [LoopEvent::PeerLog(chunks)]) = (&mut peer, out.events.as_mut_slice()) {
+                p.drain_log(chunks);
+            }
             if confirming_in_ask && out.state.config.trust_mode == TrustMode::Workspace {
                 self.state.lock().unwrap().modes.insert(id.clone(), TrustMode::Workspace);
             }
-            if let Some(entry_id) = stream.take_if(|_| settled) {
-                let item = out.state.lineage.get_mut(prev).filter(|e| e.entry_type == Kind::Assistant);
-                self.commit_stream(id, entry_id, item, &mut hooks)?;
+            if settled {
+                settled_stream = stream.take();
             }
         }
     }
 
-    fn commit_stream(
+    // The kernel supplies a single ordered append range. Assign durable identities
+    // before another effect can observe a compaction cut or publish a request.
+    fn commit(
         &self,
-        id: &str,
-        entry_id: String,
-        item: Option<&mut SessionEntry>,
+        s: &mut State<B>,
+        state: &mut LoopState,
+        range: std::ops::Range<usize>,
+        stream: Option<String>,
         hooks: &mut Vec<HookApplied>,
+        credentials: &mut Option<Credentials>,
     ) -> Result<()> {
-        let s = &mut *self.state.lock().unwrap();
-        let run = s.runs.get_mut(id).unwrap();
-        let tokens_generated = item.as_ref().and_then(|e| e.usage.as_ref()).map(|u| u.output);
-        if let Some(e) = item {
-            (e.id, e.ts) = (entry_id.clone(), timestamp());
-            run.outstanding = e.tool_calls.as_ref().map_or(0, Vec::len);
-            e.hook_applied = (!hooks.is_empty()).then(|| take(hooks));
+        let session = state.config.session_id.clone();
+        let id = session.as_str();
+        let mut tokens_generated = None;
+        for index in range {
+            let kind = state.lineage[index].entry_type;
+            let run = s.runs.get(id).ok_or(Invalid)?;
+            if matches!(kind, Kind::Steer | Kind::FollowUp) {
+                // A cancelled tool batch can still settle, but cannot start the next model call.
+                if *run.cancel.borrow() && state.active_peer.is_none() {
+                    continue;
+                }
+                let pos = run.queued.iter().position(|e| e.queued_kind == Some(kind)).ok_or(Invalid)?;
+                state.lineage[index].input_id = Some(run.queued[pos].id.clone());
+                // A peer runs without model credentials. Only an explicit follow-up after
+                // definite success may resume the session model.
+                if kind == Kind::FollowUp && credentials.is_none() {
+                    let previous = &state.lineage[index - 1];
+                    if previous.interrupted == Some(true) {
+                        return Err(Invalid);
+                    }
+                    let target = self.target(s, id)?;
+                    if run.peer_target.as_ref() != Some(&target) {
+                        return Err(Invalid);
+                    }
+                    *credentials = Some(self.credentials(s, &target)?);
+                }
+            }
+            let run = s.runs.get_mut(id).unwrap();
+            let durable = match kind {
+                Kind::Assistant if state.lineage[index].peer_track.is_some() => state.lineage[index].id.clone(),
+                Kind::Assistant => stream.clone().ok_or(Invalid)?,
+                Kind::ToolResult if state.lineage[index].ts != 0 => state.lineage[index].id.clone(),
+                _ => tree::format_entry_id(rand::random()),
+            };
+            state.assign_id(index, durable);
+            let e = &mut state.lineage[index];
+            if e.ts == 0 {
+                e.ts = timestamp();
+            }
+            e.parent = Some(run.tail.clone());
+            if kind == Kind::Assistant && e.peer_track.is_none() {
+                tokens_generated = e.usage.as_ref().map(|u| u.output);
+                e.hook_applied = (!hooks.is_empty()).then(|| take(hooks));
+                run.outstanding = e.tool_calls.as_ref().map_or(0, Vec::len);
+            }
             self.append(s, id, e.clone())?;
+            let run = s.runs.get_mut(id).unwrap();
+            if let Some(input_id) = &e.input_id {
+                run.queued.retain(|q| q.id != *input_id);
+            }
+            if kind == Kind::ToolResult {
+                run.buffer.clear();
+                run.outstanding -= 1;
+                if run.outstanding == 0 {
+                    for note in take(&mut run.deferred) {
+                        self.append(s, id, note)?;
+                    }
+                }
+            }
         }
-        s.delta(id, StreamDelta::StreamDone { entry_id, tokens_generated });
+        if let Some(entry_id) = stream {
+            s.delta(id, StreamDelta::StreamDone { entry_id, tokens_generated });
+        }
         Ok(())
     }
 
@@ -437,32 +565,22 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             let result = observe(&this.rt, &root, FileChangeSource::ExternalPeer, &mut changes, run).await;
             (changes, result)
         });
-        Ok(Peer { control, events, task })
+        Ok(Peer { control, events, task, buffered: None })
     }
 
-    async fn batch(
-        self: &Arc<Self>,
-        job: &Turn,
-        mode: BatchMode,
-        calls: Vec<ApprovedToolCall>,
-        records: &mut HashMap<String, SessionEntry>,
-    ) -> Result<Input> {
+    async fn batch(self: &Arc<Self>, job: &Turn, mode: BatchMode, calls: Vec<ApprovedToolCall>) -> Result<Input> {
         let mut tasks = JoinSet::new();
         let mut results = Vec::with_capacity(calls.len());
-        let mut record = |(note, entry): (ToolExecutionResult, SessionEntry)| {
-            records.insert(note.call_id.clone(), entry);
-            results.push(note);
-        };
         for call in calls {
             if mode == BatchMode::SerialWrite {
-                record(self.tool(job, call).await);
+                results.push(self.tool(job, call).await);
             } else {
                 let (this, job) = (self.clone(), job.clone());
                 tasks.spawn(async move { this.tool(&job, call).await });
             }
         }
         while let Some(r) = tasks.join_next().await {
-            record(r.map_err(|_| Invalid)?);
+            results.push(r.map_err(|_| Invalid)?);
         }
         Ok(Input::ToolBatchCompleted { results })
     }
@@ -471,12 +589,12 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         (s.keys.loaded_secrets(), s.config.scrub_wildcard_secrets, s.config.shell_override.clone())
     }
 
-    async fn tool(&self, job: &Turn, approved: ApprovedToolCall) -> (ToolExecutionResult, SessionEntry) {
+    async fn tool(&self, job: &Turn, approved: ApprovedToolCall) -> ToolExecutionResult {
         let Turn { id, turn, root, cancel } = job;
         let root = root.as_deref().expect("kernel only approves tools with a workspace");
         let (byok_secrets, scrub_wildcard_secrets, shell_override) = self.environment();
         let call = approved.call;
-        let mut e = new_entry(Kind::ToolResult, None);
+        let entry_id = tree::format_entry_id(rand::random());
         let mut changes = vec![];
         let req = ToolDispatchRequest {
             workspace_root: root,
@@ -491,7 +609,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             exec_timeout: None,
         };
         let effect = self.rt.dispatch_tool(req, Some(cancel.clone()), |chunk| {
-            let d = StreamDelta::TextDelta { entry_id: e.id.clone(), chunk: chunk.into() };
+            let d = StreamDelta::TextDelta { entry_id: entry_id.clone(), chunk: chunk.into() };
             self.state.lock().unwrap().delta(id, d);
         });
         let result = if call.name == "exec" {
@@ -508,13 +626,19 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         }
         changes.extend(out.file_change);
         let modified_paths = changes.iter().map(|c| c.path.clone()).collect();
-        e.changes = (!changes.is_empty()).then_some(changes);
-        e.summary = Some(out.summary);
-        let ToolExecution { ok, output, duration_ms, blob, .. } = out;
-        let (call_id, tool_name) = (call.id, call.name);
-        let note =
-            ToolExecutionResult { call_id, tool_name, ok, output, duration_ms, blob, modified_paths, skipped: false };
-        (note, e)
+        let ToolExecution { ok, output, duration_ms, blob, summary, .. } = out;
+        ToolExecutionResult {
+            call_id: call.id,
+            tool_name: call.name,
+            ok,
+            output,
+            duration_ms,
+            blob,
+            modified_paths,
+            summary: Some(summary),
+            changes: (!changes.is_empty()).then_some(changes),
+            identity: Some((entry_id, timestamp())),
+        }
     }
 
     async fn model(
@@ -715,15 +839,39 @@ fn stop_message(reason: StopReason) -> Option<String> {
 }
 
 impl Peer {
+    async fn next(&mut self) -> Option<PeerEvent> {
+        if self.buffered.is_some() {
+            return self.buffered.take();
+        }
+        self.events.recv().await
+    }
+    // Coalesce only immediately available output. Never cross a control/status event.
+    fn drain_log(&mut self, chunks: &mut Vec<String>) {
+        while chunks.len() < 32 {
+            match self.events.try_recv() {
+                Ok(PeerEvent::OutputChunk { text, .. }) => chunks.push(text),
+                Ok(other) => {
+                    self.buffered = Some(other);
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+    }
     fn send(&self, cmd: PeerControl) {
         let _ = self.control.send(cmd);
     }
     async fn finish(mut self, update: &mut PeerTrackUpdate) -> Result<SessionEntry> {
         let mut entry = new_entry(Kind::Assistant, None);
         drop(self.control);
-        while let Some(e) = self.events.recv().await {
-            if let PeerEvent::Cancelled { uncertain: false, .. } = e {
-                update.status = PeerTrackStatus::Cancelled;
+        while let Some(e) = match self.buffered.take() {
+            Some(e) => Some(e),
+            None => self.events.recv().await,
+        } {
+            match e {
+                PeerEvent::Cancelled { uncertain: false, .. } => update.status = PeerTrackStatus::Cancelled,
+                PeerEvent::OutputChunk { text, .. } => update.logs.push(text),
+                _ => {}
             }
         }
         let (changes, result) = self.task.await.map_err(|_| Invalid)?;
@@ -739,7 +887,6 @@ impl Peer {
                 if entry.uncertain == Some(true) { "已停止，外部改动需核实" } else { "已取消" }.into();
         }
         entry.text = Some(update.progress_text.clone());
-        entry.peer_track = Some(update.clone());
         Ok(entry)
     }
 }

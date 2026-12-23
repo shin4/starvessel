@@ -174,19 +174,13 @@ fn beats(o: &StepOutput) -> Vec<LoopBeatKind> {
 }
 
 fn prompt(o: &StepOutput) -> &WirePrompt {
-    let Some(StreamModel {
-        prompt,
-        context_snapshot,
-        entry_context,
-    }) = o.effects.last()
-    else {
+    let Some(StreamModel { prompt }) = o.effects.last() else {
         panic!("{:?}", o.effects)
     };
-    assert_eq!(
-        entry_context.buckets.iter().sum::<u64>(),
-        context_snapshot.total_tokens
-    );
-    assert_eq!(Some(context_snapshot), o.state.last_snapshot.as_ref());
+    assert!(o
+        .events
+        .iter()
+        .any(|e| matches!(e,Context(snapshot) if Some(snapshot)==o.state.last_snapshot.as_ref())));
     prompt
 }
 
@@ -446,13 +440,9 @@ fn batch_order_is_proposal_order_even_when_parallel_reads_finish_in_reverse() {
         check_batch(&o, mode, ids);
         let reversed: Vec<_> = ids.iter().copied().rev().collect();
         o = completed(o.state, &reversed, true);
-        let recorded: Vec<_> = o
-            .effects
+        let recorded: Vec<_> = o.state.lineage[o.append.clone()]
             .iter()
-            .filter_map(|e| match e {
-                RecordToolResult(r) => Some(r.call_id.as_str()),
-                _ => None,
-            })
+            .filter_map(|e| e.call_id.as_deref())
             .collect();
         assert_eq!(recorded, ids);
     }
@@ -636,7 +626,8 @@ fn skipped_calls_pair_with_the_proposal_and_resume_without_acting() {
         vec![call("r", "read", "a"), call("w", "edit", "b")],
     ));
     assert!(
-        matches!(&o.effects[..],[RecordToolResult(a),RequestConfirm(_)] if a.skipped && a.call_id=="r")
+        matches!(&o.effects[..], [RequestConfirm(_)])
+            && o.state.lineage[o.append.start].call_id.as_deref() == Some("r")
     );
     let o = decide(
         o.state,
@@ -647,7 +638,12 @@ fn skipped_calls_pair_with_the_proposal_and_resume_without_acting() {
     );
     assert_eq!(beats(&o), [Settling, Assembling, Reasoning]);
     assert!(
-        matches!(&o.effects[..],[RecordToolResult(b),StreamModel{..}] if b.skipped && b.output.contains("暂缓"))
+        matches!(&o.effects[..], [StreamModel { .. }])
+            && o.state.lineage[o.append.start]
+                .output
+                .as_ref()
+                .unwrap()
+                .contains("暂缓")
     );
     assert!(matches!(
         prompt(&o).messages.as_slice(),
@@ -1043,69 +1039,24 @@ fn peer_pause(s: LoopState) -> StepOutput {
 }
 
 #[test]
-fn delegate_peer_from_done_resets_previous_turn_queues_and_counters() {
-    let mut s = step(
-        compacting().state,
-        In::CompactionDone {
-            summary: "前情".into(),
-        },
-    )
-    .state;
-    let guard = rule("guard", "before_tool", "ask");
-    s.rules.push(guard.clone());
-    s.project_hash = Some("project".into());
-    s.trusted_project = Some(TrustedProjectState {
-        workspace_sha256: s.project_hash.clone(),
-        confirmed_run_rule_hashes: ["build".into()].into(),
-    });
-    s.rule_trigger_counts.insert("build".into(), 2);
-    s.stuck_interventions = 2;
-    s.consecutive_failures = 1;
-    s.last_failure_sig = Some("error".into());
-    s.modified_paths.push("old.rs".into());
-    s.overflow_compacted_this_turn = true;
-    s.length_retries = 2;
-    let s = step(s, In::Steer("旧指令".into())).state;
-    let s = step(s, In::FollowUp("旧追问".into())).state;
-    let s = step(s, In::Cancel).state;
-    assert_eq!(s.phase, Done);
-    let history = s.lineage.clone();
-    let prefix = s.sticky_prefix.clone();
-    let snapshot = s.last_snapshot.clone();
-    let index = s.step_index;
-
+fn completed_runs_cannot_be_reused() {
+    let s = step(compacting().state, In::Cancel).state;
     let o = delegate_from(s);
-    assert!(matches!(o.effects.as_slice(), [RunPeer { .. }]));
-    let s = o.state;
-    assert!(s.steer_queue.is_empty() && s.follow_up_queue.is_empty());
-    assert!(s.rule_trigger_counts.is_empty() && s.modified_paths.is_empty());
-    assert_eq!((s.stuck_interventions, s.consecutive_failures), (0, 0));
-    assert!(s.last_failure_sig.is_none());
-    assert!(!s.overflow_compacted_this_turn);
-    assert_eq!(s.length_retries, 0);
-    assert_eq!(s.step_index, index + 1);
-    assert_eq!(s.sticky_prefix, prefix);
-    assert_eq!(s.last_snapshot, snapshot);
-    assert_eq!(s.compacted_up_to_id.as_deref(), Some("e_00000003"));
-    assert_eq!(s.compaction_summary.as_deref(), Some("前情"));
-    assert_eq!(&s.lineage[..history.len()], history);
-    assert_eq!(s.lineage.last().unwrap().text.as_deref(), Some("测试"));
-    assert_eq!(s.notes, ["常驻"]);
-    assert_eq!(s.rules, [guard]);
-    assert_eq!(s.project_hash.as_deref(), Some("project"));
-    let trusted = s.trusted_project.as_ref().unwrap();
-    assert_eq!(trusted.workspace_sha256, s.project_hash);
-    assert!(trusted.confirmed_run_rule_hashes.contains("build"));
-
-    let o = step(
-        s,
-        In::PeerEvent(PeerEvent::Completed {
-            track_id: "p".into(),
-            summary: "完成".into(),
-            usage: PeerUsage::Unknown,
-        }),
+    assert!(o.effects.is_empty() && o.append.is_empty());
+    assert_eq!(o.state.phase, Done);
+    let late = step(
+        o.state,
+        In::StartTurn {
+            text: "不会执行".into(),
+            lineage: vec![],
+            notes: vec![],
+            rules: vec![],
+            project_hash: None,
+            trusted_project: None,
+        },
     );
-    done(&o, StopReason::Completed);
+    assert!(late.effects.is_empty() && late.append.is_empty());
+    assert_eq!(late.state.phase, Done);
 }
 
 #[test]
@@ -1142,7 +1093,8 @@ fn peer_progress_confirmation_steer_usage_and_completion() {
         }),
     );
     let p = o.state.active_peer.as_ref().unwrap();
-    assert_eq!(p.logs, ["输出"]);
+    assert!(p.logs.is_empty());
+    assert!(matches!(o.events.as_slice(),[PeerLog(chunks)] if chunks==&["输出"]));
     assert_eq!(p.files_touched, 1);
     assert_eq!(p.usage, PeerUsage::Unknown);
     let o = step(o.state, In::Steer("暂停修改".into()));
@@ -1254,41 +1206,6 @@ fn cancel_is_terminal_in_every_active_phase_including_transient_beats() {
 }
 
 #[test]
-fn subsequent_turn_reuses_summary_only_on_its_own_branch() {
-    let input = |lineage| In::StartTurn {
-        text: "再检查".into(),
-        lineage,
-        notes: vec![],
-        rules: vec![],
-        project_hash: None,
-        trusted_project: None,
-    };
-    let o = step(
-        compacting().state,
-        In::CompactionDone {
-            summary: "旧分支摘要".into(),
-        },
-    );
-    let mut s = stop(o.state).state;
-    s.config.context_limit_tokens = 128_000;
-    let history = s.lineage.clone();
-    let o = step(s, input(history));
-    assert!(prompt(&o)
-        .system_segments
-        .iter()
-        .any(|seg| seg.text.contains("旧分支摘要")));
-    assert!(prompt(&o)
-        .messages
-        .ends_with(&[PromptMessage::User("再检查".into())]));
-    let o = step(stop(o.state).state, input(previous()[..2].to_vec()));
-    assert!(o.state.compaction_summary.is_none());
-    assert!(prompt(&o)
-        .system_segments
-        .iter()
-        .all(|seg| !seg.text.contains("旧分支摘要")));
-}
-
-#[test]
 fn approval_cannot_reuse_a_stale_path_or_override_new_skip_policy() {
     let s = write(Ask, "a").state;
     let o = decide(
@@ -1313,7 +1230,10 @@ fn approval_cannot_reuse_a_stale_path_or_override_new_skip_policy() {
         },
     );
     let o = approve(o.state, None);
-    assert!(matches!(&o.effects[..],[RecordToolResult(r),StreamModel{..}] if r.skipped));
+    assert!(
+        matches!(&o.effects[..], [StreamModel { .. }])
+            && o.state.lineage[o.append.start].ok == Some(false)
+    );
 }
 
 #[test]

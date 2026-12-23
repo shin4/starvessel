@@ -62,13 +62,14 @@ pub struct ToolExecutionResult {
     pub call_id: String,
     pub tool_name: String,
     pub ok: bool,
-    pub skipped: bool,
+    pub identity: Option<(String, u64)>,
+    pub changes: Option<Vec<FileChangeItem>>,
+    pub summary: Option<String>,
     pub output: String,
     pub duration_ms: u64,
     pub blob: Option<String>,
     pub modified_paths: Vec<String>,
 }
-pub type ToolResultNote = ToolExecutionResult;
 
 #[derive(Debug)]
 pub enum LoopInput {
@@ -131,8 +132,6 @@ pub enum Effect {
     },
     StreamModel {
         prompt: WirePrompt,
-        context_snapshot: ContextSnapshot,
-        entry_context: EntryContext,
     },
     ResolvePathFacts {
         requests: Vec<PathFactsRequest>,
@@ -169,7 +168,6 @@ pub enum Effect {
     CancelPeer {
         track_id: String,
     },
-    RecordToolResult(ToolResultNote),
     CompleteTurn {
         reason: StopReason,
     },
@@ -180,11 +178,14 @@ pub enum LoopEvent {
     Context(ContextSnapshot),
     Hook(HookApplied),
     PeerTrack(PeerTrackUpdate),
+    PeerLog(Vec<String>),
     Notice(String),
 }
 #[derive(Debug)]
 pub struct StepOutput {
     pub state: LoopState,
+    /// Commit this range of lineage in order before starting any further effect.
+    pub append: std::ops::Range<usize>,
     pub effects: Vec<Effect>,
     pub events: Vec<LoopEvent>,
 }
@@ -244,25 +245,6 @@ impl LoopState {
             }
         }
     }
-    fn reset_from_done(&mut self) {
-        if self.phase != Done {
-            return;
-        }
-        let mut next = Self::new(take(&mut self.config));
-        next.sticky_prefix = self.sticky_prefix.take();
-        next.last_snapshot = self.last_snapshot.take();
-        next.step_index = self.step_index;
-        let on_branch = |id: &String| self.lineage.iter().any(|e| &e.id == id);
-        if self.compacted_up_to_id.as_ref().is_some_and(on_branch) {
-            next.compacted_up_to_id = self.compacted_up_to_id.take();
-            next.compaction_summary = self.compaction_summary.take();
-        }
-        next.lineage = take(&mut self.lineage);
-        (next.notes, next.rules) = (take(&mut self.notes), take(&mut self.rules));
-        next.project_hash = self.project_hash.take();
-        next.trusted_project = self.trusted_project.take();
-        *self = next;
-    }
     // Local IDs are only for projection. The storage owner assigns durable IDs and timestamps.
     fn append(&mut self, kind: Entry, text: Option<String>) -> &mut SessionEntry {
         let id = (self.lineage.len() as u32..)
@@ -279,10 +261,18 @@ impl LoopState {
         });
         self.lineage.last_mut().unwrap()
     }
+    pub fn assign_id(&mut self, index: usize, id: String) {
+        let old = std::mem::replace(&mut self.lineage[index].id, id.clone());
+        if self.pending.cut.as_ref() == Some(&old) {
+            self.pending.cut = Some(id);
+        }
+    }
     fn tail(&self) -> &[SessionEntry] {
-        let boundary = self.compacted_up_to_id.as_ref();
-        let end = boundary.and_then(|id| self.lineage.iter().position(|e| e.id == *id));
-        &self.lineage[end.map_or(0, |i| i + 1)..]
+        let start = self
+            .compacted_up_to_id
+            .as_deref()
+            .and_then(|id| cut_index(&self.lineage, id));
+        &self.lineage[start.unwrap_or(0)..]
     }
     fn policy<'a>(&'a self, paths: &'a [&str], tool: Option<&'a ApprovedToolCall>) -> Policy<'a> {
         Policy {
@@ -321,8 +311,13 @@ fn hook(r: &Rule, run: Option<(i32, u64)>) -> LoopEvent {
 }
 
 pub fn step(state: LoopState, input: LoopInput) -> StepOutput {
-    let mut out = with_defaults! { StepOutput { state, } default { effects, events } };
+    let start = match &input {
+        LoopInput::StartTurn { lineage, .. } if state.phase == Idle => lineage.len(),
+        _ => state.lineage.len(),
+    };
+    let mut out = with_defaults! { StepOutput { state, } default { effects, events, append } };
     out.apply(input);
+    out.append = start..out.state.lineage.len();
     out
 }
 
@@ -360,7 +355,7 @@ impl StepOutput {
     fn apply(&mut self, input: LoopInput) {
         use LoopInput::*;
         let s = &mut self.state;
-        let idle = matches!(s.phase, Idle | Done);
+        let idle = s.phase == Idle;
         match input {
             StartTurn {
                 text,
@@ -372,7 +367,6 @@ impl StepOutput {
             } if idle => {
                 (s.lineage, s.notes, s.rules) = (lineage, notes, rules);
                 (s.project_hash, s.trusted_project) = (project_hash, trusted_project);
-                s.reset_from_done();
                 s.turn_index = 1;
                 s.append(Entry::User, Some(text));
                 self.assemble();
@@ -392,7 +386,7 @@ impl StepOutput {
                 s.pending.hooks.clear();
                 s.pending.recheck |= !s.pending.ready.is_empty();
             }
-            Cancel if !idle => {
+            Cancel if !idle && s.phase != Done => {
                 if let Some(mut p) = s.active_peer.take() {
                     let track_id = p.track_id.clone();
                     self.effects.push(CancelPeer { track_id });
@@ -402,15 +396,19 @@ impl StepOutput {
                 }
                 self.finish(StopReason::Cancelled);
             }
-            FollowUp(text) if !idle => s.follow_up_queue.push_back(text),
-            Steer(text) if !idle => match &s.active_peer {
+            FollowUp(text) if !idle && s.phase != Done => s.follow_up_queue.push_back(text),
+            Steer(text) if !idle && s.phase != Done => match &s.active_peer {
                 Some(p) => {
                     let track_id = p.track_id.clone();
+                    s.append(Entry::Steer, Some(text.clone()));
                     self.effects.push(SteerPeer { track_id, text });
                 }
                 None => s.steer_queue.push_back(text),
             },
             CompactionDone { summary } if s.phase == Compacting => {
+                if let Some(prefix) = &mut s.sticky_prefix {
+                    prefix.epoch = None;
+                }
                 s.compaction_summary = Some(summary);
                 s.compacted_up_to_id = s.pending.cut.take();
                 self.assemble();
@@ -475,7 +473,6 @@ impl StepOutput {
                 handoff_summary,
                 handoff_dir,
             } if idle => {
-                s.reset_from_done();
                 s.turn_index = 1;
                 s.append(Entry::User, Some(task.clone()));
                 self.effects.push(RunPeer {
@@ -516,9 +513,9 @@ impl StepOutput {
             base_system: &s.config.base_system,
             before_prompt_rules: &hooks,
             pinned_notes: &s.notes,
-            lineage: s.tail(),
+            lineage: &s.lineage,
             compaction_summary: s.compaction_summary.as_deref(),
-            compacted_before_id: None,
+            compacted_up_to_id: s.compacted_up_to_id.as_deref(),
             sticky_prefix: s.sticky_prefix.as_ref(),
             previous_snapshot: s.last_snapshot.as_ref(),
             last_usage: last.and_then(|e| e.usage.as_ref()),
@@ -527,16 +524,14 @@ impl StepOutput {
         });
         s.last_snapshot = Some(view.snapshot.clone());
         s.sticky_prefix = Some(view.sticky_prefix);
-        self.events.push(LoopEvent::Context(view.snapshot.clone()));
+        self.events.push(LoopEvent::Context(view.snapshot));
         if view.needs_compaction && !compacted && !s.overflow_compacted_this_turn {
             return self.compact();
         }
-        s.pending.context = view.entry_context.clone();
+        s.pending.context = view.entry_context;
         self.beat(Reasoning);
         self.effects.push(StreamModel {
             prompt: view.wire_prompt,
-            context_snapshot: view.snapshot,
-            entry_context: view.entry_context,
         });
     }
     fn compact(&mut self) {
@@ -550,7 +545,7 @@ impl StepOutput {
         if let Some(summary) = &s.compaction_summary {
             prompt.segment(summary.clone(), false);
         }
-        s.pending.cut = Some(tail[plan.kept_tail_start - 1].id.clone());
+        s.pending.cut = Some(plan.compacted_up_to_id);
         self.beat(Compacting);
         self.effects.push(CompactContext { prompt });
     }
@@ -576,7 +571,7 @@ impl StepOutput {
                 }
                 s.length_retries += 1;
                 self.events.push(LoopEvent::Notice(msg.into()));
-                s.append(Entry::User, Some(msg.into()));
+                s.append(Entry::Feedback, Some(msg.into()));
                 return self.assemble();
             }
             _ => {}
@@ -628,7 +623,7 @@ impl StepOutput {
                     continue;
                 }
                 Skip { rule_id } => {
-                    s.skip(&mut self.effects, format!("规则 {rule_id} 已跳过"));
+                    s.skip(format!("规则 {rule_id} 已跳过"));
                     continue;
                 }
                 Ask {
@@ -693,7 +688,7 @@ impl StepOutput {
                 return self.resolve(vec![]);
             }
             ConfirmDecision::Skip { reason } => {
-                s.skip(&mut self.effects, reason);
+                s.skip(reason);
                 if s.pending.checking.is_empty() && s.pending.ready.is_empty() {
                     return self.advance();
                 }
@@ -743,7 +738,7 @@ impl StepOutput {
                     s.modified_paths.push(path.clone());
                 }
             }
-            s.record(&mut self.effects, r);
+            s.record(r);
             s.pending.hooks.extend(s.hook_rules(AfterTool, Some(&t)));
         }
         self.advance();
@@ -822,7 +817,7 @@ impl StepOutput {
         let s = &mut self.state;
         let again = s.pending.had_tools || !s.pending.feedback.is_empty();
         for text in take(&mut s.pending.feedback) {
-            s.append(Entry::User, Some(text));
+            s.append(Entry::Feedback, Some(text));
         }
         let stuck = s.consecutive_failures >= s.config.stuck_repeat_threshold.max(1);
         let steered = !s.steer_queue.is_empty();
@@ -848,6 +843,9 @@ impl StepOutput {
                 if !s.pending.hooks.is_empty() {
                     return self.advance();
                 }
+            }
+            if !s.follow_up_queue.is_empty() && s.turn_index >= s.config.max_turns {
+                return self.finish(StopReason::MaxTurns);
             }
             let Some(text) = s.follow_up_queue.pop_front() else {
                 return self.finish(StopReason::Completed);
@@ -888,7 +886,9 @@ impl StepOutput {
                 p.progress_text = message;
                 (p.files_touched, p.files_planned) = (files_touched, files_planned);
             }
-            OutputChunk { track_id, text } if track_id == *id => p.logs.push(text),
+            OutputChunk { track_id, text } if track_id == *id => {
+                return self.events.push(LoopEvent::PeerLog(vec![text]))
+            }
             ConfirmRequested { track_id, req, .. }
                 if track_id == *id && s.pending_confirm.is_none() =>
             {
@@ -956,22 +956,25 @@ impl LoopState {
             default { command_or_path, is_high_impact, is_config_write, can_upgrade_to_workspace }
         }
     }
-    fn skip(&mut self, effects: &mut Vec<Effect>, reason: String) {
+    fn skip(&mut self, reason: String) {
         let t = self.pending.checking.pop_front().unwrap();
         let skipped = ToolExecutionResult {
             call_id: t.call.id,
             tool_name: t.call.name,
-            skipped: true,
             output: format!("已跳过：{reason}"),
             ..Default::default()
         };
-        self.record(effects, skipped);
+        self.record(skipped);
     }
-    fn record(&mut self, effects: &mut Vec<Effect>, r: ToolResultNote) {
+    fn record(&mut self, r: ToolExecutionResult) {
         let entry = self.append(Entry::ToolResult, None);
-        (entry.call_id, entry.tool_name) = (Some(r.call_id.clone()), Some(r.tool_name.clone()));
+        (entry.call_id, entry.tool_name) = (Some(r.call_id), Some(r.tool_name));
         (entry.ok, entry.duration_ms) = (Some(r.ok), Some(r.duration_ms));
-        (entry.output, entry.blob) = (Some(r.output.clone()), r.blob.clone());
-        effects.push(RecordToolResult(r));
+        if let Some(identity) = r.identity {
+            (entry.id, entry.ts) = identity;
+        }
+        entry.changes = r.changes;
+        entry.summary = r.summary;
+        (entry.output, entry.blob) = (Some(r.output), r.blob);
     }
 }

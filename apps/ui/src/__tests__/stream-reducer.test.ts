@@ -38,6 +38,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       chunk: 'src/auth.rs。',
     });
     expect(s3.entries).toHaveLength(3);
+    expect(s3.entries[2].synthetic).toBe(true);
     expect(s3.entries[2].text).toBe('我已读取 src/auth.rs。');
 
     // Real sv-daemon commit_stream emits durable entry_added with same ID
@@ -54,6 +55,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       },
     });
     expect(s4.entries).toHaveLength(3);
+    expect(s4.entries[2].synthetic).toBeUndefined();
     expect(s4.entries[2].usage?.out).toBe(18);
 
     // Reconnect replay of the same entry_added must stay idempotent
@@ -79,6 +81,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       chunk: 'running 8 tests...\n',
     });
     expect(streaming.entries).toHaveLength(3);
+    expect(streaming.entries[2].synthetic).toBe(true);
     expect(streaming.activeStreamId).toBe('e_exec01');
 
     // Real sv-daemon `runs.rs:443` commits `tool_result` with output/summary and NO `text` and NO `stream_done`
@@ -96,6 +99,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       },
     });
     expect(committed.entries).toHaveLength(3);
+    expect(committed.entries[2].synthetic).toBeUndefined();
     expect(committed.activeStreamId).toBeNull();
     expect(committed.entries[2].type).toBe('tool_result');
     expect(committed.entries[2].text).toBeUndefined();
@@ -108,6 +112,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       { id: 'e_0002', parent: 'e_0001', ts: 2, type: 'user', turn_index: 1, text: '交给 @Codex' },
       {
         id: 'e_peer_trk_01',
+        synthetic: true,
         parent: 'e_0002',
         ts: 3,
         type: 'assistant',
@@ -156,6 +161,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
     });
 
     expect(durable.entries).toHaveLength(3);
+    expect(durable.entries[2].synthetic).toBeUndefined();
     expect(durable.entries[2].id).toBe('e_9a8b7c6d');
     expect(durable.entries[2].peer_track?.status).toBe('done');
     expect(durable.entries[2].turn_index).toBe(1);
