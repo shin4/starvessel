@@ -106,65 +106,20 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
     expect(committed.entries[2].output).toBe('running 8 tests...\nok');
   });
 
-  it('replaces synthetic e_peer_<trackId> card in place when durable peer entry_added arrives with fresh 8-hex id', () => {
-    const base: SessionEntry[] = [
-      { id: 'e_0001', parent: null, ts: 1, type: 'session_meta' },
-      { id: 'e_0002', parent: 'e_0001', ts: 2, type: 'user', turn_index: 1, text: '交给 @Codex' },
-      {
-        id: 'e_peer_trk_01',
-        synthetic: true,
-        parent: 'e_0002',
-        ts: 3,
-        type: 'assistant',
-        turn_index: 1,
-        text: '已派发外部协作者 Codex：',
-        peer_track: {
-          trackId: 'trk_01',
-          peerId: 'codex-cli',
-          peerName: 'Codex',
-          status: 'running',
-          elapsedSecs: 4,
-          handoffSummary: '重构支付路由',
-          handoffDir: './server',
-          progressText: '进行中',
-          filesTouched: 1,
-          filesPlanned: 2,
-          usage: { kind: 'unknown' },
-          logs: [],
-        },
+  it('keeps distinct historical entries even if an old track ID is reused', () => {
+    const entry: SessionEntry = {
+      id: 'e_00000001', parent: null, ts: 1, type: 'assistant',
+      peer_track: {
+        trackId: 'shared', peerId: 'legacy', peerName: 'Legacy', status: 'done', elapsedSecs: 1,
+        handoffSummary: '', handoffDir: '.', progressText: '', filesTouched: 0, filesPlanned: 0,
+        usage: { kind: 'unknown' }, logs: [],
       },
-    ];
-
-    const durable = applyStreamDelta(base, {
-      kind: 'entry_added',
-      entry: {
-        id: 'e_9a8b7c6d',
-        parent: 'e_0002',
-        ts: 12,
-        type: 'assistant',
-        text: '已完成支付路由重构',
-        peer_track: {
-          trackId: 'trk_01',
-          peerId: 'codex-cli',
-          peerName: 'Codex',
-          status: 'done',
-          elapsedSecs: 12,
-          handoffSummary: '重构支付路由',
-          handoffDir: './server',
-          progressText: '已完成',
-          filesTouched: 2,
-          filesPlanned: 2,
-          usage: { kind: 'unknown' },
-          logs: ['done'],
-        },
-      },
-    });
-
-    expect(durable.entries).toHaveLength(3);
-    expect(durable.entries[2].synthetic).toBeUndefined();
-    expect(durable.entries[2].id).toBe('e_9a8b7c6d');
-    expect(durable.entries[2].peer_track?.status).toBe('done');
-    expect(durable.entries[2].turn_index).toBe(1);
+    };
+    const next = { ...entry, id: 'e_00000002', parent: entry.id, ts: 2 };
+    const delta = { kind: 'entry_added' as const, entry: next };
+    const result = applyStreamDelta([entry], delta);
+    expect(result.entries).toHaveLength(2);
+    expect(applyStreamDelta(result.entries, delta).entries).toHaveLength(2);
   });
 
   it('picks latest notes with items and ignores fork marker notes without items', () => {

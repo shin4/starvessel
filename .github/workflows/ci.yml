@@ -3,11 +3,12 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -19,13 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.changes.outputs.docs_only }}
+      skip_macos: ${{ steps.changes.outputs.skip_macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Reuse the full checkout. A manual run, missing base or failed diff runs all checks.
-      - name: Identify documentation-only changes
+      # Only a successful diff may reduce coverage. Dispatches and version tags run everything.
+      - name: Select platforms from the complete diff
         id: changes
         shell: bash
         env:
@@ -38,17 +40,26 @@ jobs:
               [[ -n "$PR_BASE" && -n "$PR_HEAD" ]] || exit 0
               range="$PR_BASE...$PR_HEAD" ;;
             push)
+              [[ "$GITHUB_REF" == refs/heads/main ]] || exit 0
               [[ -n "$BEFORE" && "$BEFORE" != "0000000000000000000000000000000000000000" ]] || exit 0
               range="$BEFORE..$GITHUB_SHA" ;;
             *) exit 0 ;;
           esac
 
           git diff --quiet "$range" && exit 0
+          [[ $? == 1 ]] || exit 0
           # Check both sides of renames, including code moved into docs.
           if git diff --quiet --no-renames "$range" -- . \
             ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude)docs/architecture.html' \
             ':(exclude,glob)docs/assets/**/*.png' ':(exclude,glob)docs/assets/**/*.svg'; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet --no-renames "$range" -- \
+            .github/workflows .cargo scripts packaging apps/desktop-tauri \
+            Cargo.toml Cargo.lock ':(glob)crates/*/Cargo.toml' ':(glob)**/build.rs' \
+            crates/sv-runtime crates/sv-daemon/src crates/sv-daemon/tests/m0_5_security.rs \
+            apps/ui/src/core/tauri-bridge.ts apps/ui/src/components/SettingsDialog.tsx \
+            ':(icase,glob)**/*keychain*' ':(icase,glob)**/*macos*'; then
+            echo "skip_macos=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Verify Gitleaks and scan all commits
@@ -65,14 +76,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # Share one macOS runner and its build outputs. Keep Windows lanes parallel.
       matrix:
+        os: ${{ fromJSON(needs.secrets.outputs.skip_macos == 'true' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
         include:
-          - os: macos-latest
-            name: Rust, Security, UI, Tauri & Playwright
+          # Defaults for the Unix rows above. Linux runs browser tests without the native shell.
+          - name: Rust, Security, UI, Tauri & Playwright
             core: true
             desktop: true
             ui: true
+            e2e: true
+          - os: ubuntu-latest
+            name: Rust, Security, UI & Playwright
+            desktop: false
+          # Windows is not on the os axis. Each entry adds a separate parallel job.
           - os: windows-latest
             name: Rust & Security
             core: true
@@ -123,7 +139,7 @@ jobs:
           cargo test --workspace
           cargo test -p sv-types --all-features
 
-      - name: Run M0-5 security gate tests (macOS UDS & Windows Named Pipe SDDL)
+      - name: Run M0-5 security gate tests (Unix sockets & Windows Named Pipe SDDL)
         if: ${{ !cancelled() && matrix.core }}
         shell: bash
         run: cargo test --workspace m0_5 -- --nocapture
@@ -186,18 +202,18 @@ jobs:
         run: cargo test --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml --locked
 
       - name: Install Playwright browsers (Chromium & WebKit)
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
-        run: pnpm --filter @starvessel/ui exec playwright install chromium webkit
+        if: ${{ !cancelled() && matrix.e2e }}
+        run: pnpm --filter @starvessel/ui exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium webkit
 
       - name: Run Playwright E2E regression suite
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && matrix.e2e }}
         run: pnpm run test:e2e
 
       - name: Upload Playwright artifacts on failure
-        if: failure() && runner.os == 'macOS'
+        if: failure() && matrix.e2e
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-failure-artifacts
+          name: playwright-failure-artifacts-${{ matrix.os }}
           path: |
             apps/ui/test-results/
             apps/ui/playwright-report/

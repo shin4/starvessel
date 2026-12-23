@@ -8,14 +8,13 @@ export interface TopBarProps {
   portholeOpen: boolean;
   hasPendingConfirm: boolean;
   onTogglePorthole: () => void;
-  onOpenCommandPalette: () => void;
   onRevealWorkspace: () => void;
   onPickWorkspace: () => void;
 }
 
 /**
- * Single 48px hairline header: session title, workspace binding,
- * collapsed Porthole pill (micro context bar + ⌘.), and ⌘K.
+ * Single 48px hairline header: session title, workspace binding, and
+ * collapsed Porthole pill (micro context bar + ⌘.).
  */
 export function TopBar({
   session,
@@ -23,7 +22,6 @@ export function TopBar({
   portholeOpen,
   hasPendingConfirm,
   onTogglePorthole,
-  onOpenCommandPalette,
   onRevealWorkspace,
   onPickWorkspace,
 }: TopBarProps) {
@@ -95,18 +93,6 @@ export function TopBar({
           <span className="sv-num text-[11px] hidden md:inline" style={{ color: 'var(--sv-ink-subtle)' }}>
             ⌘.
           </span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="open-command-palette"
-          className="sv-btn sv-mono h-[28px] min-h-[28px] px-2 text-[11.5px]"
-          style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-muted)' }}
-          onClick={onOpenCommandPalette}
-          aria-label={t.openPalette}
-          title={t.palette}
-        >
-          ⌘K
         </button>
       </div>
     </header>

@@ -213,9 +213,7 @@ fn session(event: &ServerEvent) -> &str {
         | LoopBeat { session_id, .. }
         | ContextSnapshot { session_id, .. }
         | ConfirmNeeded { session_id, .. }
-        | HookApplied { session_id, .. }
-        | PeerLog { session_id, .. }
-        | PeerTrack { session_id, .. } => session_id,
+        | HookApplied { session_id, .. } => session_id,
     }
 }
 

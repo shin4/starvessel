@@ -1,10 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { diffContentLines, extractContextFilePath, splitContextWindow } from '../components/context-ruler';
 import { handleTabListKeyDown } from '../components/tablist-keys';
 import { LoopKineticStage, deriveKineticLoopModel } from '../components/LoopKineticStage';
 import { PortholeDrawer } from '../components/PortholeDrawer';
-import { PeerLog } from '../core/peer-log';
 import { TurnStream } from '../components/TurnStream';
 import { createFixtureClient } from '../core/fixture-client';
 import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
@@ -172,8 +171,7 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
     expect(toolModel.settledCenterSub).toBe('缓存复用');
   });
 
-  it('steps through 4 beats on click and settles cleanly without looping, plus node freeze & ledger link', () => {
-    vi.useFakeTimers();
+  it('inspects each beat on request and clears the selection on a second click', () => {
     const entries: SessionEntry[] = [
       { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 2, text: '重构 auth.rs' },
       {
@@ -201,40 +199,14 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
       />,
     );
 
-    const playBtn = screen.getByTestId('kinetic-play-btn');
-    expect(playBtn).not.toHaveAttribute('aria-pressed');
-    expect(playBtn).toHaveTextContent('演示');
+    expect(screen.queryByTestId('kinetic-play-btn')).toBeNull();
     expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
-    expect(screen.getByTestId('compact-pips')).toBeInTheDocument();
-
-    // Start 4-beat playback
-    fireEvent.click(playBtn);
-    expect(playBtn).toHaveTextContent('停止');
-    expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '1');
-    expect(screen.getByTestId('compact-pip-1')).toHaveAttribute('data-state', 'active');
-    expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('78% 缓存复用');
-
-    act(() => {
-      vi.advanceTimersByTime(900);
-    });
-    expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '2');
-
-    act(() => {
-      vi.advanceTimersByTime(900);
-    });
-    expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
-    expect(screen.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
-
-    act(() => {
-      vi.advanceTimersByTime(900);
-    });
-    expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '4');
-
-    // Settles cleanly after beat 4
-    act(() => {
-      vi.advanceTimersByTime(900);
-    });
-    expect(playBtn).toHaveTextContent('演示');
+    for (const beat of [1, 2, 3, 4]) {
+      fireEvent.click(screen.getByTestId(`compact-pip-${beat}`));
+      expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', String(beat));
+      if (beat === 1) expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('78% 缓存复用');
+    }
+    fireEvent.click(screen.getByTestId('compact-pip-4'));
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', 'settled');
     expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
 
@@ -243,8 +215,6 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
     expect(screen.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
     expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('edit auth.rs');
-
-    vi.useRealTimers();
   });
 
   it('shows two tabs (Inspect | Rules) by default, reveals Branches only when forked, and keeps rules in plain language', () => {
@@ -403,7 +373,6 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
         onSaveSteerAsRule={vi.fn()}
         onOpenDiff={vi.fn()}
         onUpdateNotes={vi.fn()}
-        onPeerAction={vi.fn()}
         client={client}
         onNotify={vi.fn()}
       />,
@@ -453,17 +422,16 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
   });
 });
 
-it('recovers canceled text manually and appends peer fragments once across resubscription', () => {
+it('restores an unsent draft manually and renders legacy approvals as read-only history', () => {
   const client = createFixtureClient();
   const recover = vi.fn();
-  const log = new PeerLog();
-  log.snapshot('p', ['起']);
   const entries: SessionEntry[] = [
     { id: 'u', parent: null, ts: 1, type: 'user', text: '检查' },
     { id: 'm', parent: 'u', ts: 2, type: 'meta', queued_kind: 'follow_up', interrupted: false, text: '下次再做' },
     { id: 'f', parent: 'u', ts: 3, type: 'feedback', text: '工具格式有误' },
-    { id: 'p', parent: 'f', ts: 4, type: 'assistant', peer_track: {
-      trackId: 'p', peerId: 'test', peerName: 'Test', status: 'running', logs: [],
+    { id: 'sent', parent: 'f', ts: 4, type: 'follow_up', text: '旧对话' },
+    { id: 'p', parent: 'sent', ts: 5, type: 'assistant', peer_track: {
+      trackId: 'p', peerId: 'test', peerName: 'Test', status: 'needs_confirm', pendingConfirmLabel: '旧请求', logs: ['起', '中', '止'],
       filesTouched: 0, filesPlanned: 0, elapsedSecs: 1, progressText: '检查中',
       handoffDir: '.', handoffSummary: '检查', usage: { kind: 'unknown' },
     } },
@@ -473,7 +441,6 @@ it('recovers canceled text manually and appends peer fragments once across resub
       sessionId="sess_test"
       entries={entries}
       onRecoverInput={recover}
-      peerLog={log}
       sessionJsonlPath="~/.starvessel/sessions/test.jsonl"
       streamingEntryId={null}
       isRunning={false}
@@ -486,7 +453,6 @@ it('recovers canceled text manually and appends peer fragments once across resub
       onSaveSteerAsRule={vi.fn()}
       onOpenDiff={vi.fn()}
       onUpdateNotes={vi.fn()}
-      onPeerAction={vi.fn()}
       client={client}
       onNotify={vi.fn()}
     />,
@@ -496,10 +462,11 @@ it('recovers canceled text manually and appends peer fragments once across resub
   expect(recover).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('放回输入框'));
   expect(recover).toHaveBeenCalledWith('下次再做');
-  fireEvent.click(screen.getByText('展开'));
-  log.append('p', 1, '中');
-  log.snapshot('p', ['起', '中', '止']);
-  log.append('p', 2, '止');
-  log.append('other', 3, '串线');
-  expect(screen.getByTestId('peer-subtrack-card').querySelector('ul')?.textContent).toBe('起中止');
+  expect(screen.getByText('旧对话')).toBeVisible();
+  const summary = screen.getByText(/Test 历史记录/);
+  expect(summary).toHaveTextContent('结果不确定');
+  fireEvent.click(summary);
+  expect(screen.getByText('旧请求')).toBeVisible();
+  expect(summary.closest('details')?.querySelector('button')).toBeNull();
+  expect(screen.getByText('起 中 止')).toBeVisible();
 });

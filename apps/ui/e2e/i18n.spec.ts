@@ -12,7 +12,7 @@ test.describe('StarVessel v2 English interface', () => {
     await expect(page).toHaveTitle('StarVessel');
     await expect(page.getByTestId('empty-desk-state')).toContainText('The easiest Agent Harness to understand');
     await expect(page.getByTestId('toggle-porthole')).toContainText('Porthole');
-    await expect(page.getByTestId('open-command-palette')).toHaveAttribute('aria-label', 'Open command palette (⌘K)');
+    await expect(page.getByTestId('open-command-palette')).toHaveCount(0);
 
     // The empty desk holds no session content, so everything on screen is interface text.
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
@@ -28,7 +28,7 @@ test.describe('StarVessel v2 English interface', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Refactor JWT refresh logic');
     await expect(page.getByTestId('confirm-card-full')).toContainText('Waiting on you');
-    await expect(page.getByTestId('peer-subtrack-card')).toContainText('Codex wants to run npm test');
+    await expect(page.getByTestId('peer-subtrack-card')).toHaveCount(0);
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
 
     await page.getByTestId('toggle-porthole').click();

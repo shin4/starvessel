@@ -126,9 +126,8 @@ for (const scheme of ['light', 'dark']) {
     },
   });
 
-  const peer = page.getByTestId('peer-subtrack-card');
   const confirm = page.getByTestId('confirm-card-full');
-  const decisionClip = await clipAround(page, { top: peer, left: confirm, padTop: 44 });
+  const decisionClip = await clipAround(page, { top: turnNo(page, '03'), left: confirm, padTop: 12 });
   decisionClip.height = page.viewportSize().height - decisionClip.y;
   await save('decision', scheme, await page.screenshot({ clip: decisionClip }));
 
@@ -185,9 +184,7 @@ for (const scheme of ['light', 'dark']) {
   await save('rules', scheme, await panel.screenshot());
 
   // Fork to reveal the on-demand Branches tab
-  await page.getByTestId('open-command-palette').click();
-  await page.keyboard.type(locale === 'zh' ? '分叉' : 'Fork');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Shift+f');
   await page.getByTestId('porthole-fork-btn').waitFor();
   await save('branches', scheme, await panel.screenshot());
   await page.close();

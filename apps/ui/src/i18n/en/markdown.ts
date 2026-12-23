@@ -5,14 +5,8 @@ export const markdown: Messages['markdown'] = {
     `Remote image not loaded automatically · ${host}${alt ? ` (${alt})` : ''}`,
   openRemote: 'Open in browser',
 
-  // Local workspace assets (sv-asset://)
-  outOfScope: 'Out of scope · blocked',
-  revealedInFileManager: (path: string) => `Revealed ${path} in the file manager`,
-  revealFile: 'Reveal file',
-  outOfScopeNote:
-    'This path is outside the authorized workspace and the current session’s .blobs/, so the sv-asset:// scope blocked it.',
-  assetChannelNote: (url: string) =>
-    `Local workspace preview is mapped (${url}); the Tauri host streams it directly at runtime.`,
+  revealFile: (path: string) => `Reveal ${path} in the file manager`,
+  revealFailed: (path: string) => `Could not locate file: ${path}`,
 
   // Links and blocked schemes
   unsafeImageScheme: (src: string) => `[Blocked unsafe image scheme: ${src}]`,

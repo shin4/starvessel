@@ -12,5 +12,5 @@ export const emptyDesk: Messages['emptyDesk'] = {
   headline: 'The easiest Agent Harness to understand',
   tagline: 'This is how AI and a Harness get work done. Open the Porthole anytime to see the loop, context, and rules.',
   pledge:
-    'No telemetry · no cloud account · no cloud sync. Model requests go to your configured provider. Authorized commands, rules and external agents can also access the network.',
+    'No telemetry · no cloud account · no cloud sync. Model requests go to your configured provider. Authorized commands and rules can also access the network.',
 };

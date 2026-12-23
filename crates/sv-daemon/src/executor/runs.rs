@@ -7,7 +7,7 @@ use sv_llm::{
     FinishReason as WireFinish, LlmError, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile,
     SystemSegment, ToolDefinition,
 };
-use sv_runtime::{HandoffSpec, RuleRunSpec, ToolDispatchRequest, ToolExecution};
+use sv_runtime::{RuleRunSpec, ToolDispatchRequest, ToolExecution};
 use tokio::task::JoinSet;
 
 fn tools() -> Vec<ToolDefinition> {
@@ -79,13 +79,6 @@ struct Turn {
     root: Option<PathBuf>,
     cancel: watch::Receiver<bool>,
 }
-struct Peer {
-    control: mpsc::UnboundedSender<PeerControl>,
-    events: mpsc::Receiver<PeerEvent>,
-    buffered: Option<PeerEvent>,
-    task: tokio::task::JoinHandle<(Vec<FileChangeItem>, Result<()>)>,
-}
-
 impl<B> State<B> {
     fn publish(&mut self, id: &str, events: Vec<LoopEvent>, hooks: &mut Vec<HookApplied>) -> Option<LoopBeat> {
         let mut notice = None;
@@ -100,20 +93,6 @@ impl<B> State<B> {
                 LoopEvent::Hook(hook) => {
                     hooks.push(hook.clone());
                     ServerEvent::HookApplied { session_id, hook }
-                }
-                LoopEvent::PeerTrack(update) => {
-                    if matches!(update.status, PeerTrackStatus::Running | PeerTrackStatus::NeedsConfirm) {
-                        let latest = &mut self.runs.get_mut(id).unwrap().peer;
-                        let logs = latest.take().map(|p| p.logs).unwrap_or_default();
-                        *latest = Some(PeerTrackUpdate { logs, ..update.clone() });
-                    }
-                    ServerEvent::PeerTrack { session_id, update }
-                }
-                LoopEvent::PeerLog(chunks) => {
-                    let peer = self.runs.get_mut(id).unwrap().peer.as_mut().expect("active peer");
-                    let offset = peer.logs.len();
-                    peer.logs.extend(chunks.iter().cloned());
-                    ServerEvent::PeerLog { session_id, track_id: peer.track_id.clone(), offset, chunks }
                 }
                 LoopEvent::Notice(text) => {
                     notice = Some(text);
@@ -149,36 +128,24 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         id: String,
         text: String,
         items: Option<Vec<String>>,
-        peer: Option<PeerInfo>,
         expected: Option<ModelTarget>,
     ) -> Result<()> {
         s.require_idle(&id)?;
         let report = self.report(&id)?;
         let tree = report.tree;
         let root = root(&tree);
-        let credentials = if peer.is_none() {
-            let target = self.target(s, &id)?;
-            if expected.is_some_and(|seen| seen != target) {
-                return Err(Invalid);
-            }
-            Some(self.credentials(s, &target)?)
-        } else {
-            None
-        };
+        let target = self.target(s, &id)?;
+        if expected.is_some_and(|seen| seen != target) {
+            return Err(Invalid);
+        }
+        let credentials = self.credentials(s, &target)?;
         let lineage = history(&tree, false)?;
-        // Peer delegation never confirms a destination for sending the session history.
-        let peer_target = peer.as_ref().and_then(|_| {
-            let previous = lineage.iter().rfind(|e| e.entry_type == Kind::User)?.provider.as_ref()?;
-            self.target(s, &id).ok().filter(|target| &target.provider == previous)
-        });
         let notes = lineage.iter().rev().filter(|e| e.entry_type == Kind::Notes).find_map(|e| e.items.clone());
         let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
         let notes = notes.unwrap_or_default();
         let mut user = new_entry(Kind::User, Some(leaf(&tree)?));
-        if let Some(Credentials { profile, model, .. }) = &credentials {
-            user.provider = Some(profile.name.clone());
-            user.model = Some(model.clone());
-        }
+        user.provider = Some(credentials.profile.name.clone());
+        user.model = Some(credentials.model.clone());
         user.text = Some(text.clone());
         user.items = items;
         let turn = user.id.clone();
@@ -191,21 +158,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         });
         restore(&mut state, &lineage, &tree, report.meta_entries);
         state.last_snapshot = s.snapshots.remove(&id);
-        let first = if let Some(info) = &peer {
-            state.lineage = lineage;
-            (state.notes, state.rules, state.project_hash, state.trusted_project) =
-                (notes, rules, project_hash, trusted_project);
-            Input::DelegatePeer {
-                track_id: turn.clone(),
-                peer_id: info.id.clone(),
-                peer_name: info.name.clone(),
-                task: text.clone(),
-                handoff_summary: text,
-                handoff_dir: root.ok_or(Invalid)?.into(),
-            }
-        } else {
-            Input::StartTurn { text, lineage, notes, rules, project_hash, trusted_project }
-        };
+        let first = Input::StartTurn { text, lineage, notes, rules, project_hash, trusted_project };
         let mut initial = step(state, first);
         let index = initial.append.start;
         initial.state.assign_id(index, turn.clone());
@@ -221,8 +174,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             cancel: stop,
             tail: turn,
             queued: VecDeque::new(),
-            peer: None,
-            peer_target,
             deferred: vec![],
             outstanding: 0,
             buffer: VecDeque::new(),
@@ -232,7 +183,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         let busy = self.active();
         tokio::spawn(async move {
             let _busy = busy;
-            let result = this.drive(job, initial, rx, credentials, peer).await;
+            let result = this.drive(job, initial, rx, credentials).await;
             let s = &mut *this.state.lock().unwrap();
             let run = s.runs.remove(&id).unwrap();
             s.pending.retain(|_, p| p.req.session_id != id);
@@ -268,47 +219,26 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         job: Turn,
         mut out: StepOutput,
         mut input: mpsc::UnboundedReceiver<Input>,
-        mut credentials: Option<Credentials>,
-        mut info: Option<PeerInfo>,
+        mut credentials: Credentials,
     ) -> Result<(LoopBeat, bool)> {
         let id = &job.id;
         let mut hooks = vec![];
-        let mut peer: Option<Peer> = None;
         let mut settled_stream = None;
         let mut edited = false;
         let mut stream = None;
         let mut next = None;
         loop {
             let mut state = out.state;
-            // A peer's last event is not durable until the supervisor and the post-scan have finished.
-            if let Some(p) = peer.take_if(|_| state.active_peer.is_none()) {
-                if matches!(out.effects.first(), Some(CancelPeer { .. })) {
-                    p.send(PeerControl::Cancel);
-                }
-                let Some(LoopEvent::PeerTrack(update)) = out.events.first_mut() else { return Err(Invalid) };
-                let mut entry = p.finish(update).await?;
-                let mut guard = self.state.lock().unwrap();
-                if let Some(mut live) = guard.runs.get_mut(id).unwrap().peer.take() {
-                    live.logs.append(&mut update.logs);
-                    update.logs = live.logs;
-                }
-                entry.peer_track = Some(update.clone());
-                if let Some(item) = state.lineage.get_mut(out.append.start).filter(|e| e.peer_track.is_some()) {
-                    *item = entry;
-                } else {
-                    self.append(&mut guard, id, entry)?;
-                }
-            }
             let done = {
                 let s = &mut *self.state.lock().unwrap();
-                self.commit(s, &mut state, out.append, settled_stream.take(), &mut hooks, &mut credentials)?;
+                self.commit(s, &mut state, out.append, settled_stream.take(), &mut hooks)?;
                 // Replace an edited approval atomically, before publishing the new checking beats.
                 if let Some(req) = state.pending_confirm.as_ref().filter(|_| edited) {
-                    s.confirm(req.clone(), false);
+                    s.confirm(req.clone());
                 }
                 s.publish(id, out.events, &mut hooks)
             };
-            let stopping = *job.cancel.borrow() && state.phase != LoopBeatKind::Done && state.active_peer.is_none();
+            let stopping = *job.cancel.borrow() && state.phase != LoopBeatKind::Done;
             for effect in out.effects {
                 match effect {
                     // Commit an in-flight batch before cancelling. No further effects may start.
@@ -316,7 +246,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                         next = Some(Input::Cancel);
                         break;
                     }
-                    RequestConfirm(req) if !edited => self.state.lock().unwrap().confirm(req, peer.is_some()),
+                    RequestConfirm(req) if !edited => self.state.lock().unwrap().confirm(req),
                     RequestConfirm(_) => {}
                     ResolvePathFacts { requests } => {
                         let (this, root) = (self.clone(), job.root.clone());
@@ -351,8 +281,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                             step_index: state.step_index,
                             rationale: None,
                         };
-                        let credentials = credentials.as_mut().ok_or(Invalid)?;
-                        let call = self.model(&job, prompt, credentials, stream.as_deref(), beat);
+                        let call = self.model(&job, prompt, &mut credentials, stream.as_deref(), beat);
                         let mut cancel = job.cancel.clone();
                         let result = tokio::select! {
                             biased;
@@ -397,14 +326,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                         };
                         next = Some(Input::RuleRunCompleted { rule_id, exit_code, stderr_snippet, duration_ms });
                     }
-                    RunPeer { task, handoff_summary, .. } => {
-                        peer = Some(self.peer(&job, info.take().ok_or(Invalid)?, task, handoff_summary)?);
-                    }
-                    SteerPeer { text, .. } => peer.as_ref().ok_or(Invalid)?.send(PeerControl::Steer(text)),
-                    ResolvePeerConfirm { confirm_id, decision, .. } => {
-                        peer.as_ref().ok_or(Invalid)?.send(PeerControl::Confirm(confirm_id, decision));
-                    }
-                    CancelPeer { .. } => continue, // Handled before publishing the terminal track.
                     CompleteTurn { reason } => {
                         let s = &mut *self.state.lock().unwrap();
                         if !hooks.is_empty() {
@@ -423,13 +344,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 }
             }
             // User commands queued while an atomic effect ran go through the same step/event path.
-            let event = if let Some(p) = &mut peer {
-                tokio::select! {
-                    biased;
-                    cmd = input.recv() => cmd.ok_or(NotFound)?,
-                    e = p.next() => Input::PeerEvent(peer_event(e,&job.turn,id)),
-                }
-            } else if let Some(result) = next.take() {
+            let event = if let Some(result) = next.take() {
                 match input.try_recv() {
                     Ok(Input::Cancel) if matches!(result, Input::ToolBatchCompleted { .. }) => result,
                     Ok(command) => {
@@ -445,18 +360,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             let settled = matches!(event, Input::ModelDone(_) | Input::Cancel);
             let confirming_in_ask =
                 matches!(event, Input::ConfirmResolved { .. }) && state.config.trust_mode == TrustMode::Ask;
-            if matches!(event, Input::PeerEvent(PeerEvent::Completed { .. })) && !state.follow_up_queue.is_empty() {
-                let s = self.state.lock().unwrap();
-                let pinned = s.runs[id].peer_target.as_ref();
-                if pinned.is_none() || self.target(&s, id).ok().as_ref() != pinned {
-                    // Leave the receipts unsent for the normal destination confirmation flow.
-                    state.follow_up_queue.clear();
-                }
-            }
             out = step(state, event);
-            if let (Some(p), [LoopEvent::PeerLog(chunks)]) = (&mut peer, out.events.as_mut_slice()) {
-                p.drain_log(chunks);
-            }
             if confirming_in_ask && out.state.config.trust_mode == TrustMode::Workspace {
                 self.state.lock().unwrap().modes.insert(id.clone(), TrustMode::Workspace);
             }
@@ -475,7 +379,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         range: std::ops::Range<usize>,
         stream: Option<String>,
         hooks: &mut Vec<HookApplied>,
-        credentials: &mut Option<Credentials>,
     ) -> Result<()> {
         let session = state.config.session_id.clone();
         let id = session.as_str();
@@ -483,30 +386,15 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         for index in range {
             let kind = state.lineage[index].entry_type;
             let run = s.runs.get(id).ok_or(Invalid)?;
-            if matches!(kind, Kind::Steer | Kind::FollowUp) {
-                // A cancelled tool batch can still settle, but cannot start the next model call.
-                if *run.cancel.borrow() && state.active_peer.is_none() {
+            if kind == Kind::Steer {
+                // A cancelled batch can settle, but cannot start the next model call.
+                if *run.cancel.borrow() {
                     continue;
                 }
-                let pos = run.queued.iter().position(|e| e.queued_kind == Some(kind)).ok_or(Invalid)?;
-                state.lineage[index].input_id = Some(run.queued[pos].id.clone());
-                // A peer runs without model credentials. Only an explicit follow-up after
-                // definite success may resume the session model.
-                if kind == Kind::FollowUp && credentials.is_none() {
-                    let previous = &state.lineage[index - 1];
-                    if previous.interrupted == Some(true) {
-                        return Err(Invalid);
-                    }
-                    let target = self.target(s, id)?;
-                    if run.peer_target.as_ref() != Some(&target) {
-                        return Err(Invalid);
-                    }
-                    *credentials = Some(self.credentials(s, &target)?);
-                }
+                state.lineage[index].input_id = Some(run.queued.front().ok_or(Invalid)?.id.clone());
             }
             let run = s.runs.get_mut(id).unwrap();
             let durable = match kind {
-                Kind::Assistant if state.lineage[index].peer_track.is_some() => state.lineage[index].id.clone(),
                 Kind::Assistant => stream.clone().ok_or(Invalid)?,
                 Kind::ToolResult if state.lineage[index].ts != 0 => state.lineage[index].id.clone(),
                 _ => tree::format_entry_id(rand::random()),
@@ -517,15 +405,15 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 e.ts = timestamp();
             }
             e.parent = Some(run.tail.clone());
-            if kind == Kind::Assistant && e.peer_track.is_none() {
+            if kind == Kind::Assistant {
                 tokens_generated = e.usage.as_ref().map(|u| u.output);
                 e.hook_applied = (!hooks.is_empty()).then(|| take(hooks));
                 run.outstanding = e.tool_calls.as_ref().map_or(0, Vec::len);
             }
             self.append(s, id, e.clone())?;
             let run = s.runs.get_mut(id).unwrap();
-            if let Some(input_id) = &e.input_id {
-                run.queued.retain(|q| q.id != *input_id);
+            if kind == Kind::Steer {
+                run.queued.pop_front();
             }
             if kind == Kind::ToolResult {
                 run.buffer.clear();
@@ -541,31 +429,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             s.delta(id, StreamDelta::StreamDone { entry_id, tokens_generated });
         }
         Ok(())
-    }
-
-    fn peer(self: &Arc<Self>, job: &Turn, info: PeerInfo, task: String, handoff_summary: String) -> Result<Peer> {
-        let (control, rx) = mpsc::unbounded_channel();
-        let (tx, events) = mpsc::channel(32);
-        let (byok_secrets, scrub_wildcard_secrets, _) = self.environment();
-        let root = job.root.clone().ok_or(Invalid)?;
-        let spec = HandoffSpec {
-            session_id: job.id.clone(),
-            turn_id: job.turn.clone(),
-            workspace_root: root.clone(),
-            task,
-            handoff_summary,
-            byok_secrets,
-            scrub_wildcard_secrets,
-            undo_sessions_dir: Some(self.rt.storage().sessions_dir()),
-        };
-        let this = self.clone();
-        let task = tokio::spawn(async move {
-            let mut changes = vec![];
-            let run = this.rt.delegate(info, spec, rx, tx);
-            let result = observe(&this.rt, &root, FileChangeSource::ExternalPeer, &mut changes, run).await;
-            (changes, result)
-        });
-        Ok(Peer { control, events, task, buffered: None })
     }
 
     async fn batch(self: &Arc<Self>, job: &Turn, mode: BatchMode, calls: Vec<ApprovedToolCall>) -> Result<Input> {
@@ -612,11 +475,8 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             let d = StreamDelta::TextDelta { entry_id: entry_id.clone(), chunk: chunk.into() };
             self.state.lock().unwrap().delta(id, d);
         });
-        let result = if call.name == "exec" {
-            observe(&self.rt, root, FileChangeSource::ExternalExec, &mut changes, effect).await
-        } else {
-            effect.await
-        };
+        let result =
+            if call.name == "exec" { observe(&self.rt, root, &mut changes, effect).await } else { effect.await };
         let mut out = result.unwrap_or_else(|err| {
             let output = if let Runtime(e) = err { e.to_string() } else { err.to_string() };
             ToolExecution { summary: output.clone(), output, ..Default::default() }
@@ -802,29 +662,6 @@ fn finish(reason: WireFinish) -> FinishReason {
     }
 }
 
-fn peer_event(event: Option<PeerEvent>, turn: &str, id: &str) -> PeerEvent {
-    use PeerEvent::*;
-    let Some(mut e) = event else {
-        return Failed { track_id: turn.into(), error: "外部引擎连接中断".into(), uncertain: true };
-    };
-    // A dedicated delegate owns one channel. Runtime IDs originate after the handshake.
-    let track = match &mut e {
-        Started { track_id, .. }
-        | Progress { track_id, .. }
-        | OutputChunk { track_id, .. }
-        | Completed { track_id, .. }
-        | Failed { track_id, .. }
-        | Cancelled { track_id, .. } => track_id,
-        ConfirmRequested { track_id, req, .. } => {
-            req.session_id = id.into();
-            req.can_upgrade_to_workspace = Some(false);
-            track_id
-        }
-    };
-    *track = turn.into();
-    e
-}
-
 fn stop_message(reason: StopReason) -> Option<String> {
     Some(match reason {
         StopReason::Completed => return None,
@@ -836,57 +673,4 @@ fn stop_message(reason: StopReason) -> Option<String> {
         StopReason::Stuck => "工具连续失败".into(),
         StopReason::MaxTurns => "达到轮次上限".into(),
     })
-}
-
-impl Peer {
-    async fn next(&mut self) -> Option<PeerEvent> {
-        if self.buffered.is_some() {
-            return self.buffered.take();
-        }
-        self.events.recv().await
-    }
-    // Coalesce only immediately available output. Never cross a control/status event.
-    fn drain_log(&mut self, chunks: &mut Vec<String>) {
-        while chunks.len() < 32 {
-            match self.events.try_recv() {
-                Ok(PeerEvent::OutputChunk { text, .. }) => chunks.push(text),
-                Ok(other) => {
-                    self.buffered = Some(other);
-                    break;
-                }
-                Err(_) => break,
-            }
-        }
-    }
-    fn send(&self, cmd: PeerControl) {
-        let _ = self.control.send(cmd);
-    }
-    async fn finish(mut self, update: &mut PeerTrackUpdate) -> Result<SessionEntry> {
-        let mut entry = new_entry(Kind::Assistant, None);
-        drop(self.control);
-        while let Some(e) = match self.buffered.take() {
-            Some(e) => Some(e),
-            None => self.events.recv().await,
-        } {
-            match e {
-                PeerEvent::Cancelled { uncertain: false, .. } => update.status = PeerTrackStatus::Cancelled,
-                PeerEvent::OutputChunk { text, .. } => update.logs.push(text),
-                _ => {}
-            }
-        }
-        let (changes, result) = self.task.await.map_err(|_| Invalid)?;
-        entry.changes = Some(changes);
-        if let Err(err) = result {
-            update.status = PeerTrackStatus::Uncertain;
-            entry.summary = Some(err.to_string());
-        }
-        if update.status != PeerTrackStatus::Done {
-            entry.interrupted = Some(true);
-            entry.uncertain = Some(update.status == PeerTrackStatus::Uncertain);
-            update.progress_text =
-                if entry.uncertain == Some(true) { "已停止，外部改动需核实" } else { "已取消" }.into();
-        }
-        entry.text = Some(update.progress_text.clone());
-        Ok(entry)
-    }
 }

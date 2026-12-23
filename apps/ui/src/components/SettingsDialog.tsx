@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { providerName } from '../core/models';
 import { X } from 'lucide-react';
-import type { CoreClient, KeychainStatus, PeerInfo } from '../core/client';
+import type { CoreClient, KeychainStatus } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
 import type { ThemePreference } from '../hooks/useTheme';
 import { useLocale, useT } from '../i18n';
@@ -53,7 +53,6 @@ export function isValidAllowedHost(raw: string): boolean {
  * Settings as a full page (`⌘,` / rail button), still a native modal <dialog> so Esc and focus stay native:
  * - Manages BYOK API keys strictly via `host.keychain.status/set/delete` (ZERO `keychain.get()`).
  * - Enforces `allowedHost` binding and clears plaintext input immediately on save/close.
- * - Surfaces Direction-B external peers (`listPeers`) and 3-state theme selector.
  */
 export function SettingsDialog({
   open,
@@ -73,7 +72,6 @@ export function SettingsDialog({
   const [presets, setPresets] = useState(PROVIDER_PRESETS);
   const [selectedProvider, setSelectedProvider] = useState<string>(PROVIDER_PRESETS[0].id);
   const [statuses, setStatuses] = useState<Record<string, KeychainStatus>>({});
-  const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [allowedHostInput, setAllowedHostInput] = useState(PROVIDER_PRESETS[0].defaultHost);
   const [hostError, setHostError] = useState<string | null>(null);
@@ -96,22 +94,18 @@ export function SettingsDialog({
     setSelectedProvider(preset.id);
     setAllowedHostInput(preset.defaultHost);
     setLoading(false);
-    const [statusEntries, peerList] = await Promise.all([
-      Promise.all(
-        providers.map(async (p) => {
-          try {
-            const st = await client.host.keychain.status(p.id);
-            return [p.id, st] as const;
-          } catch {
-            return [p.id, { configured: false }] as const;
-          }
-        }),
-      ),
-      client.listPeers().catch(() => [] as PeerInfo[]),
-    ]);
+    const statusEntries = await Promise.all(
+      providers.map(async (p) => {
+        try {
+          const st = await client.host.keychain.status(p.id);
+          return [p.id, st] as const;
+        } catch {
+          return [p.id, { configured: false }] as const;
+        }
+      }),
+    );
     if (token !== request.current) return;
     setStatuses(Object.fromEntries(statusEntries));
-    setPeers(peerList);
   }, [client, initialProvider, selectedProvider]);
 
   useEffect(() => {
@@ -137,6 +131,8 @@ export function SettingsDialog({
 
   const handleSaveKey = async (e: FormEvent) => {
     e.preventDefault();
+    // Native close() hides the dialog before its close event clears React state.
+    if (!open || !dialogRef.current?.open || loading || saving) return;
     const key = apiKeyInput.trim();
     const host = allowedHostInput.trim();
     if (!key) return;
@@ -160,6 +156,7 @@ export function SettingsDialog({
   };
 
   const handleDeleteKey = async (providerId: string) => {
+    if (!open || !dialogRef.current?.open || loading || saving) return;
     await client.host.keychain.delete(providerId);
     setStatuses((prev) => ({ ...prev, [providerId]: { configured: false } }));
     onNotify(t.cleared(providerId));
@@ -171,9 +168,8 @@ export function SettingsDialog({
 
   const sections = [
     { id: 'sv-settings-keys', num: '01', label: t.keysTitle },
-    { id: 'sv-settings-peers', num: '02', label: t.peersTitle },
-    { id: 'sv-settings-theme', num: '03', label: t.themeTitle },
-    { id: 'sv-settings-language', num: '04', label: t.languageTitle },
+    { id: 'sv-settings-theme', num: '02', label: t.themeTitle },
+    { id: 'sv-settings-language', num: '03', label: t.languageTitle },
   ];
 
   return (
@@ -183,7 +179,9 @@ export function SettingsDialog({
       className="sv-dialog sv-page"
       aria-labelledby="sv-settings-title"
       closedby="any"
+      onCancel={() => setApiKeyInput('')}
       onClose={() => {
+        if (dialogRef.current?.open) return;
         request.current++;
         if (dialogRef.current) dialogRef.current.returnValue = '';
         setApiKeyInput('');
@@ -306,7 +304,7 @@ export function SettingsDialog({
                         data-testid="keychain-apikey-input"
                         type="password"
                         autoComplete="off"
-                        value={apiKeyInput}
+                        value={open ? apiKeyInput : ''}
                         onChange={(e) => setApiKeyInput(e.target.value)}
                         placeholder={t.apiKeyPlaceholder}
                         className="sv-input-line sv-mono"
@@ -364,33 +362,7 @@ export function SettingsDialog({
               </div>
             </section>
 
-            {/* Section 2: Direction-B external peers */}
-            <section id="sv-settings-peers" className="sv-set-sec" aria-label={t.peersAria}>
-              <div>
-                <h2 className="sv-set-title">{t.peersTitle}</h2>
-                <p className="sv-set-note">{t.peersNote}</p>
-              </div>
-              <div className="sv-peer-list">
-                {peers.length === 0 ? (
-                  <p className="sv-empty" style={{ paddingBlock: 12 }}>
-                    {t.peersEmpty}
-                  </p>
-                ) : (
-                  peers.map((peer) => (
-                    <div key={peer.id} className="flex items-center justify-between gap-3 min-h-[40px] text-[13.5px]">
-                      <span className="truncate" style={{ fontWeight: 600 }}>
-                        {peer.name}
-                      </span>
-                      <span style={{ color: peer.available ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)' }}>
-                        {peer.available ? t.peerReady : t.peerMissing}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-
-            {/* Section 3: theme */}
+            {/* Section 2: theme */}
             <section id="sv-settings-theme" className="sv-set-sec" aria-label={t.themeAria}>
               <div>
                 <h2 className="sv-set-title">{t.themeTitle}</h2>
@@ -419,7 +391,7 @@ export function SettingsDialog({
               </div>
             </section>
 
-            {/* Section 4: language — language names stay in their own language in every locale */}
+            {/* Section 3: language — language names stay in their own language in every locale */}
             <section id="sv-settings-language" className="sv-set-sec" aria-label={t.languageAria}>
               <div>
                 <h2 className="sv-set-title">{t.languageTitle}</h2>

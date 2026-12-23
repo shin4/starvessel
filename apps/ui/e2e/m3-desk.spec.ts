@@ -30,6 +30,58 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(draft).toHaveValue('旧会话');
   });
 
+  test('clears credentials on dismissal and refuses a late form submission', async ({ page }) => {
+    await page.goto('/');
+    const settings = page.getByTestId('open-settings-btn');
+    const input = page.getByTestId('keychain-apikey-input');
+    const deepseek = page.getByTestId('provider-btn-deepseek');
+    await settings.click();
+    await expect(deepseek).toContainText('9f2a');
+    await deepseek.click();
+    await input.fill('unsaved-on-escape');
+    await input.press('Escape');
+    await expect(input).toBeHidden();
+    await expect(input).toHaveValue('');
+
+    await settings.click();
+    await expect(deepseek).toContainText('9f2a');
+    await input.fill('unsaved-on-close');
+    // Native close() hides the dialog before the browser dispatches its close event.
+    await input.evaluate((el: HTMLInputElement) => {
+      el.closest('dialog')!.close();
+      el.form!.requestSubmit();
+    });
+    await expect(input).toHaveValue('');
+    await settings.click();
+    await expect(input).toBeEditable();
+    await expect(input).toHaveValue('');
+    await expect(deepseek).toContainText('9f2a');
+    await expect(page.getByTestId('keychain-save-btn')).toBeDisabled();
+  });
+
+  test('keeps retired shortcuts inert while Enter steers and Stop cancels the run', async ({ page }) => {
+    await page.goto('/?spike=1');
+    await page.getByTestId('confirm-approve-btn').click();
+    const draft = page.getByTestId('composer-textarea');
+    const submit = page.getByTestId('composer-submit');
+    await expect(submit).toHaveText('发送');
+    await draft.fill('保留草稿');
+    for (const key of ['Control+Enter', 'Alt+Enter', 'Meta+Enter']) {
+      await draft.press(key);
+      await expect(draft).toHaveValue('保留草稿');
+    }
+    await page.getByTestId('start-stress-btn').click();
+    await expect(submit).toHaveText('插话');
+    await expect(page.getByTestId('composer-followup-btn')).toHaveCount(0);
+    await draft.press('Control+Enter');
+    await expect(draft).toHaveValue('保留草稿');
+    await draft.press('Enter');
+    await expect(draft).toHaveValue('');
+    await expect(page.getByTestId('turn-stream-scroller').getByText('保留草稿', { exact: true })).toHaveCount(1);
+    await page.getByRole('button', { name: '停止', exact: true }).click();
+    await expect(submit).toHaveText('发送');
+  });
+
   test('supports multi-note editing, routine process folding, honest undo, on-demand forks, and plain-language rule creation', async ({
     page,
   }) => {
@@ -54,7 +106,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(processToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('hook-applied-row').first()).toBeVisible();
 
-    // 3. Honest Undo (separates StarVessel edit from external exec/Codex changes)
+    // 3. Honest Undo (separates StarVessel edit from external exec changes)
     await page.getByRole('button', { name: '撤回' }).first().click();
     const undoBanner = page.getByTestId('undo-report-banner');
     await expect(undoBanner).toBeVisible();
@@ -70,9 +122,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(page.getByTestId('porthole-tab-rules')).toBeVisible();
     await expect(page.getByTestId('porthole-tab-branches')).toHaveCount(0);
 
-    // Fork via shortcut ⌘⇧F (or command palette) -> reveals Branches tab and shows honest toast
-    await page.getByTestId('open-command-palette').click();
-    await page.getByText('从当前轮分叉试新思路').click();
+    await page.keyboard.press('Control+Shift+f');
     await expect(page.getByTestId('desk-toast')).toContainText('对话已分叉，磁盘文件保持原样');
     await expect(page.getByTestId('porthole-tab-branches')).toBeVisible();
     await expect(panel).toContainText('分支 B · 原子版本号');
@@ -110,15 +160,12 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(portholePill).toContainText('24.6k');
     await expect(portholePill).toHaveAttribute('aria-expanded', 'false');
 
-    // Idle composer hides FollowUp button (`排队`) and redundant shortcut essay
+    // The retired queue action is absent at rest
     await expect(page.getByTestId('composer-followup-btn')).toHaveCount(0);
 
-    // M0-1 remains reachable via Command Palette
-    await page.getByTestId('open-command-palette').click();
-    await expect(page.getByText('打开 M0-1 技术门禁验证台')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('m0-spike-panel')).toHaveCount(0);
 
-    // 2. Open single 380px Porthole drawer: 4-beat quiet loop, demo playback, single tape, 4-bucket drill-down
+    // 2. Open single 380px Porthole drawer: 4-beat quiet loop, single tape, 4-bucket drill-down
     await portholePill.click();
     await expect(portholePill).toHaveAttribute('aria-expanded', 'true');
     const panel = page.getByTestId('porthole-panel');
@@ -129,23 +176,16 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(page.getByTestId('compact-pips')).toBeVisible();
 
     // Turn stepper inside Porthole header
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T02');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T03');
     await page.getByTestId('porthole-prev-turn').click();
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T01');
-    await page.getByTestId('porthole-next-turn').click();
     await expect(page.getByTestId('porthole-turn-label')).toHaveText('T02');
+    await page.getByTestId('porthole-next-turn').click();
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T03');
 
-    // Demo playback starts on click and stops cleanly
-    const playBtn = page.getByTestId('kinetic-play-btn');
-    await expect(playBtn).toContainText('演示');
-    await expect(playBtn).not.toHaveAttribute('aria-pressed');
-    await playBtn.click();
-    await expect(playBtn).toContainText('停止');
-    await expect(stage).toHaveAttribute('data-active-beat', '1');
-    await expect(page.getByTestId('porthole-turn-status')).toContainText('演示 1/4');
-    await playBtn.click();
-    await expect(playBtn).toContainText('演示');
-    await expect(stage).toHaveAttribute('data-active-beat', 'settled');
+    await expect(page.getByTestId('kinetic-play-btn')).toHaveCount(0);
+    await page.keyboard.press('Control+k');
+    await expect(page.getByTestId('open-command-palette')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // Click node 03 to freeze inspection and highlight bucket 03
     await page.getByTestId('loop-node-tools').click();
@@ -169,14 +209,21 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     const dialog = page.getByTestId('settings-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('密钥保存在系统钥匙串。保存后，界面仅显示脱敏提示。');
+    const deepseek = page.getByTestId('provider-btn-deepseek');
+    await expect(deepseek).toContainText('9f2a');
+    await deepseek.click();
+    await page.getByTestId('keychain-apikey-input').fill('not-submitted');
 
     await page.getByTestId('provider-btn-local-magpie').click();
+    await expect(page.getByTestId('keychain-apikey-input')).toHaveValue('');
+    await expect(page.getByTestId('keychain-save-btn')).toBeDisabled();
     await page.getByTestId('keychain-apikey-input').fill('sk-magpie-secret-9988');
     await page.getByTestId('keychain-host-input').fill('192.0.2.10:3425');
     await page.getByTestId('keychain-save-btn').click();
 
     await expect(page.getByTestId('keychain-apikey-input')).toHaveValue('');
     await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('9988');
+    await expect(deepseek).toContainText('9f2a');
     await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('192.0.2.10:3425');
 
     await dialog.getByRole('button', { name: '关闭设置' }).click();
@@ -224,6 +271,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     // Open BYOK Settings directly from empty onboarding
     await page.getByTestId('empty-configure-key-btn').click();
     await expect(page.getByTestId('settings-dialog')).toBeVisible();
+    await expect(page.locator('#sv-settings-peers')).toHaveCount(0);
     await page.getByRole('button', { name: '关闭设置' }).click();
 
     // Start pure chat session -> empty state disappears and composer becomes active
@@ -264,6 +312,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
 
     await page.getByTestId('error-open-settings-btn').click();
     await expect(page.getByTestId('settings-dialog')).toBeVisible();
+    await expect(page.locator('#sv-settings-peers')).toHaveCount(0);
     await page.getByRole('button', { name: '关闭设置' }).click();
 
     // 3. Normal live stream (thought_delta + text_delta before durable entry_added) renders cleanly once

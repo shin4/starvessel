@@ -659,14 +659,12 @@ fn skipped_calls_pair_with_the_proposal_and_resume_without_acting() {
 }
 
 #[test]
-fn steer_drains_before_follow_up_and_hot_updates_preserve_frozen_bytes() {
+fn steers_drain_in_order_and_hot_updates_preserve_frozen_bytes() {
     let o = start(config(Ask), vec![], vec![]);
     let frozen = prompt(&o).clone();
     let mut s = o.state;
     for input in [
-        In::FollowUp("排队一".into()),
         In::Steer("先做一".into()),
-        In::FollowUp("排队二".into()),
         In::Steer("先做二".into()),
         In::UpdateNotes(vec!["新备忘".into()]),
         In::SetTrustMode(Workspace),
@@ -692,9 +690,8 @@ fn steer_drains_before_follow_up_and_hot_updates_preserve_frozen_bytes() {
     );
     assert_eq!(o.state.config.trust_mode, Workspace);
     assert!(o.state.steer_queue.is_empty());
-    assert_eq!(o.state.follow_up_queue.len(), 2);
     assert_eq!(o.state.last_snapshot.as_ref().unwrap().cached_tokens, 3);
-    let mut previous = prompt(&o).clone();
+    let previous = prompt(&o).clone();
     assert_eq!(previous.system_segments, frozen.system_segments);
     assert!(previous.system().eq(frozen.system()));
     assert!(previous.messages.starts_with(&frozen.messages));
@@ -718,19 +715,7 @@ fn steer_drains_before_follow_up_and_hot_updates_preserve_frozen_bytes() {
             PromptMessage::User("先做二".into())
         ]
     );
-    let mut s = o.state;
-    for expected in ["排队一", "排队二"] {
-        let o = stop(s);
-        assert!(prompt(&o).system().eq(frozen.system()));
-        assert!(prompt(&o).messages.starts_with(&previous.messages));
-        assert_eq!(prompt(&o).messages.len(), previous.messages.len() + 2);
-        previous = prompt(&o).clone();
-        let last = o.state.lineage.last().unwrap();
-        assert_eq!(last.text.as_deref(), Some(expected));
-        assert_eq!(last.entry_type, Entry::FollowUp);
-        s = o.state;
-    }
-    done(&stop(s), StopReason::Completed);
+    done(&stop(o.state), StopReason::Completed);
 }
 
 fn fail(s: LoopState) -> StepOutput {
@@ -900,28 +885,25 @@ fn before_stop_runs_on_matching_changes_and_success_stops() {
 }
 
 #[test]
-fn before_stop_feedback_is_bounded_and_precedes_followup() {
+fn before_stop_feedback_is_bounded() {
     let s = start(
         config(Workspace),
         vec![],
         vec![rule("cargo", "before_stop", "run")],
     )
     .state;
-    let mut s = step(s, In::FollowUp("下一题".into())).state;
+    let mut s = s;
     for i in 1..=2 {
         let o = stop(s);
         assert_run(&o, RuleSlot::BeforeStop, "cargo");
         let o = run_done(o.state, "cargo", 101);
         assert_eq!(o.state.rule_trigger_counts["cargo"], i);
-        assert_eq!(o.state.follow_up_queue.len(), 1);
         assert!(
             matches!(prompt(&o).messages.last(),Some(PromptMessage::User(t)) if t.contains("编译错误") && t.contains("101") && !t.contains("尾部"))
         );
         s = o.state;
     }
-    let o = stop(s);
-    assert_eq!(o.state.lineage.last().unwrap().entry_type, Entry::FollowUp);
-    done(&stop(o.state), StopReason::Completed);
+    done(&stop(s), StopReason::Completed);
 }
 
 #[test]
@@ -998,180 +980,6 @@ fn project_requires_both_workspace_and_command_hash_even_in_trust() {
     }
 }
 
-fn delegate() -> StepOutput {
-    delegate_from(LoopState::new(config(Workspace)))
-}
-
-fn delegate_from(s: LoopState) -> StepOutput {
-    step(
-        s,
-        In::DelegatePeer {
-            track_id: "p".into(),
-            peer_id: "codex".into(),
-            peer_name: "Codex".into(),
-            task: "测试".into(),
-            handoff_summary: "先验证".into(),
-            handoff_dir: "src".into(),
-        },
-    )
-}
-
-fn peer_status(o: &StepOutput) -> PeerTrackStatus {
-    o.events
-        .iter()
-        .find_map(|e| match e {
-            PeerTrack(p) => Some(p.status),
-            _ => None,
-        })
-        .unwrap()
-}
-
-fn peer_pause(s: LoopState) -> StepOutput {
-    let req = command(begin(Ask)).state.pending_confirm.unwrap();
-    step(
-        s,
-        In::PeerEvent(PeerEvent::ConfirmRequested {
-            track_id: "p".into(),
-            req,
-            target_paths: vec![],
-        }),
-    )
-}
-
-#[test]
-fn completed_runs_cannot_be_reused() {
-    let s = step(compacting().state, In::Cancel).state;
-    let o = delegate_from(s);
-    assert!(o.effects.is_empty() && o.append.is_empty());
-    assert_eq!(o.state.phase, Done);
-    let late = step(
-        o.state,
-        In::StartTurn {
-            text: "不会执行".into(),
-            lineage: vec![],
-            notes: vec![],
-            rules: vec![],
-            project_hash: None,
-            trusted_project: None,
-        },
-    );
-    assert!(late.effects.is_empty() && late.append.is_empty());
-    assert_eq!(late.state.phase, Done);
-}
-
-#[test]
-fn peer_progress_confirmation_steer_usage_and_completion() {
-    let o = delegate();
-    assert_eq!(peer_status(&o), PeerTrackStatus::Running);
-    assert_eq!(o.state.phase, Acting);
-    assert!(
-        matches!(&o.effects[..],[RunPeer{task,peer_id,..}] if task=="测试" && peer_id=="codex")
-    );
-    let o = step(
-        o.state,
-        In::PeerEvent(PeerEvent::Started {
-            track_id: "p".into(),
-            peer_id: "codex".into(),
-            handoff_summary: "已交接".into(),
-            handoff_dir: "src".into(),
-        }),
-    );
-    let o = step(
-        o.state,
-        In::PeerEvent(PeerEvent::Progress {
-            track_id: "p".into(),
-            message: "处理中".into(),
-            files_touched: 1,
-            files_planned: 2,
-        }),
-    );
-    let o = step(
-        o.state,
-        In::PeerEvent(PeerEvent::OutputChunk {
-            track_id: "p".into(),
-            text: "输出".into(),
-        }),
-    );
-    let p = o.state.active_peer.as_ref().unwrap();
-    assert!(p.logs.is_empty());
-    assert!(matches!(o.events.as_slice(),[PeerLog(chunks)] if chunks==&["输出"]));
-    assert_eq!(p.files_touched, 1);
-    assert_eq!(p.usage, PeerUsage::Unknown);
-    let o = step(o.state, In::Steer("暂停修改".into()));
-    assert!(
-        matches!(&o.effects[..],[SteerPeer{track_id,text}] if track_id=="p" && text=="暂停修改")
-    );
-    let o = peer_pause(o.state);
-    assert_eq!(o.state.phase, Paused);
-    assert_eq!(peer_status(&o), PeerTrackStatus::NeedsConfirm);
-    assert!(matches!(&o.effects[..], [RequestConfirm(_)]));
-    let o = approve(o.state, None);
-    assert!(
-        matches!(&o.effects[..],[ResolvePeerConfirm {track_id,decision:ConfirmDecision::Approve{..},..}] if track_id=="p")
-    );
-    assert_eq!(o.state.phase, Acting);
-    let usage = PeerUsage::ExternalSubscription {
-        label: "外部订阅".into(),
-    };
-    let o = step(
-        o.state,
-        In::PeerEvent(PeerEvent::Completed {
-            track_id: "p".into(),
-            summary: "已验证".into(),
-            usage: usage.clone(),
-        }),
-    );
-    assert_eq!(beats(&o), [Settling, Done]);
-    assert!(o
-        .events
-        .iter()
-        .any(|e| matches!(e,PeerTrack(p) if p.status==PeerTrackStatus::Done && p.usage==usage)));
-    done(&o, StopReason::Completed);
-}
-
-#[test]
-fn peer_failures_and_cancellation_do_not_retry_or_accept_other_tracks() {
-    let o = step(
-        delegate().state,
-        In::PeerEvent(PeerEvent::Cancelled {
-            track_id: "other".into(),
-            uncertain: false,
-        }),
-    );
-    assert!(o.effects.is_empty() && o.events.is_empty());
-    assert_eq!(o.state.phase, Acting);
-    for event in [
-        PeerEvent::Cancelled {
-            track_id: "p".into(),
-            uncertain: true,
-        },
-        PeerEvent::Failed {
-            track_id: "p".into(),
-            error: "断开".into(),
-            uncertain: true,
-        },
-    ] {
-        let o = step(delegate().state, In::PeerEvent(event));
-        assert_eq!(peer_status(&o), PeerTrackStatus::Uncertain);
-        assert!(matches!(o.effects.as_slice(), [CompleteTurn { .. }]));
-        assert!(o.state.active_peer.is_none());
-    }
-    let o = step(
-        delegate().state,
-        In::PeerEvent(PeerEvent::Cancelled {
-            track_id: "p".into(),
-            uncertain: false,
-        }),
-    );
-    assert_eq!(peer_status(&o), PeerTrackStatus::Cancelled);
-    done(&o, StopReason::Cancelled);
-    for o in [delegate(), peer_pause(delegate().state)] {
-        let o = step(o.state, In::Cancel);
-        assert!(matches!(&o.effects[..],[CancelPeer{track_id},CompleteTurn{..}] if track_id=="p"));
-        done(&o, StopReason::Cancelled);
-    }
-}
-
 #[test]
 fn cancel_is_terminal_in_every_active_phase_including_transient_beats() {
     let mut assembling = begin(Ask);
@@ -1234,33 +1042,6 @@ fn approval_cannot_reuse_a_stale_path_or_override_new_skip_policy() {
         matches!(&o.effects[..], [StreamModel { .. }])
             && o.state.lineage[o.append.start].ok == Some(false)
     );
-}
-
-#[test]
-fn peer_followup_only_runs_after_definite_success() {
-    let s = step(delegate().state, In::FollowUp("查看变更".into())).state;
-    let o = step(
-        s,
-        In::PeerEvent(PeerEvent::Completed {
-            track_id: "p".into(),
-            summary: "完成".into(),
-            usage: PeerUsage::Unknown,
-        }),
-    );
-    assert!(
-        matches!(prompt(&o).messages.as_slice(),[PromptMessage::User(_),PromptMessage::Assistant{text,..},PromptMessage::User(next)] if text=="完成" && next=="查看变更")
-    );
-    let s = step(delegate().state, In::FollowUp("暂勿继续".into())).state;
-    let o = step(
-        s,
-        In::PeerEvent(PeerEvent::Failed {
-            track_id: "p".into(),
-            error: "中断".into(),
-            uncertain: true,
-        }),
-    );
-    done(&o, StopReason::Error("中断".into()));
-    assert_eq!(o.effects.len(), 1);
 }
 
 #[test]

@@ -32,22 +32,14 @@ export const settings = {
   clearKey: '清除当前密钥',
   saveKey: '保存至钥匙串',
 
-  // Section 2: external agents
-  peersTitle: '外部协作者',
-  peersAria: '外部协同引擎',
-  peersNote: '这里只显示本机检测结果，桌面端暂不支持发起委派。',
-  peersEmpty: '未检测到外部协作者',
-  peerReady: '已就绪',
-  peerMissing: '未检测',
-
-  // Section 3: appearance
+  // Section 2: appearance
   themeTitle: '外观',
   themeAria: '外观主题',
   themeLight: '晨纸',
   themeDark: '星夜',
   themeSystem: '跟随系统',
 
-  // Section 4: language
+  // Section 3: language
   languageTitle: '语言',
   languageAria: '界面语言',
   languageNote: '只切换界面文案；本地服务的报错与规则提示暂时仍是中文。',

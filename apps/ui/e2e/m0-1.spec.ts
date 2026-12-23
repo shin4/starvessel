@@ -75,13 +75,14 @@ test.describe('StarVessel v2 M0-1 Workbench Gate', () => {
     await expect(page.getByTestId('confirm-card-full')).toBeVisible();
   });
 
-  test('enforces strict CSP external-browser remote image placeholder, zero raw HTML, and sv-asset:// scope', async ({
+  test('enforces strict CSP external-browser remote image placeholder, zero raw HTML, and inert local images', async ({
     page,
   }) => {
     await page.goto('/?spike=1');
 
     const panel = page.getByTestId('m0-spike-panel');
     await expect(panel).toBeVisible();
+    await expect(panel.getByRole('button', { name: '测试写入' })).toHaveCount(0);
 
     // Remote image must not auto-render an <img> tag inside placeholder
     const remotePlaceholder = panel.getByTestId('remote-image-placeholder');
@@ -92,10 +93,9 @@ test.describe('StarVessel v2 M0-1 Workbench Gate', () => {
     await expect(panel.locator('script')).toHaveCount(0);
     await expect(panel).toContainText('<script>alert("xss")</script>');
 
-    // sv-asset:// out-of-scope path flagged
-    const assetCards = panel.getByTestId('local-asset-card');
-    await expect(assetCards).toHaveCount(2);
-    await expect(assetCards.nth(1)).toContainText('越界已拦截');
+    await expect(panel.locator('img, [data-asset-url]')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: '本地文件 · docs/jwt-flow.svg' })).toBeVisible();
+    await expect(panel).toContainText('已拦截链接: 越界探测');
   });
 
   test('streams 200 tok/s markdown with smart auto-follow scroll and pauses cleanly when user scrolls up', async ({

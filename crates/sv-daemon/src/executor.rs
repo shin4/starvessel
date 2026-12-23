@@ -48,8 +48,6 @@ struct Run {
     input: mpsc::UnboundedSender<Input>,
     // Receipts are off-chain until the kernel consumes them.
     queued: VecDeque<SessionEntry>,
-    peer: Option<PeerTrackUpdate>,
-    peer_target: Option<ModelTarget>,
     // Only note edits may need to wait for a tool pair.
     deferred: Vec<SessionEntry>,
     outstanding: usize,
@@ -59,7 +57,6 @@ struct Run {
 struct Pending {
     req: ConfirmRequest,
     internal: String,
-    peer: bool,
 }
 struct SessionRules {
     rules: Vec<Rule>,
@@ -110,10 +107,10 @@ impl<B> State<B> {
         }
         Ok(())
     }
-    fn confirm(&mut self, mut req: ConfirmRequest, peer: bool) {
+    fn confirm(&mut self, mut req: ConfirmRequest) {
         // Kernel IDs are local to a turn. A stale decision must never authorize a new request.
         let internal = std::mem::replace(&mut req.id, format!("{:016x}", rand::random::<u64>()));
-        self.pending.insert(req.id.clone(), Pending { req: req.clone(), internal, peer });
+        self.pending.insert(req.id.clone(), Pending { req: req.clone(), internal });
         self.emit(ServerEvent::ConfirmNeeded { session_id: req.session_id.clone(), req });
     }
     fn delta(&mut self, id: &str, d: StreamDelta) {
@@ -403,25 +400,21 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 reply.result = json!(next);
             }
             SendMessage { session_id, text, attachments, expected } => {
-                self.start(s, session_id, text, attachments, None, expected)?;
+                self.start(s, session_id, text, attachments, expected)?;
             }
-            Steer { ref session_id, ref text } | FollowUp { ref session_id, ref text } => {
-                let (kind, cmd) = match command {
-                    Steer { .. } => (Kind::Steer, Input::Steer(text.clone())),
-                    _ => (Kind::FollowUp, Input::FollowUp(text.clone())),
-                };
+            Steer { session_id, text } => {
                 let mut receipt = new_entry(Kind::Meta, None);
                 receipt.text = Some(text.clone());
-                receipt.queued_kind = Some(kind);
-                if let Some(run) = s.runs.get_mut(session_id) {
+                receipt.queued_kind = Some(Kind::Steer);
+                if let Some(run) = s.runs.get_mut(&session_id) {
                     receipt.parent = Some(run.tail.clone());
-                    self.metadata(session_id, &receipt)?;
+                    self.metadata(&session_id, &receipt)?;
                     run.queued.push_back(receipt);
-                    run.input.send(cmd).map_err(|_| NotFound)?;
+                    run.input.send(Input::Steer(text)).map_err(|_| NotFound)?;
                 } else {
                     // An input racing completion stays recoverable, but cannot start another run.
                     receipt.interrupted = Some(true);
-                    self.append(s, session_id, receipt)?;
+                    self.append(s, &session_id, receipt)?;
                 }
             }
             SetNotes { session_id: id, notes } => {
@@ -453,9 +446,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 let start = entries.iter().position(|e| Some(&e.id) == after.as_ref()).map_or(0, |i| i + 1);
                 reply.events.extend(entries.into_iter().skip(start).map(|e| delta(&id, entry_added(e))));
                 if let Some(run) = s.runs.get(&id) {
-                    if let Some(update) = &run.peer {
-                        reply.events.push(ServerEvent::PeerTrack { session_id: id.clone(), update: update.clone() });
-                    }
                     reply.events.extend(run.buffer.iter().cloned().map(|d| delta(&id, d)));
                 }
                 for p in s.pending.values().filter(|p| p.req.session_id == id) {
@@ -483,11 +473,6 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                     let _ = input.send(update);
                 }
             }
-            ListPeers => reply.result = json!(self.rt.peers()),
-            DelegatePeer { session_id: id, peer_id, task } => {
-                let peer = self.rt.peers().into_iter().find(|p| p.id == peer_id && p.available).ok_or(NotFound)?;
-                self.start(s, id, task, None, Some(peer), None)?;
-            }
             KeychainStatus { provider } => reply.result = json!(s.keys.status(&provider)?),
             KeychainSet { provider, api_key, allowed_host } => s.keys.set(&provider, &api_key, &allowed_host)?,
             KeychainDelete { provider } => s.keys.delete(&provider)?,
@@ -497,11 +482,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
     }
 
     fn resolve(&self, s: &mut State<B>, id: &str, decision: ConfirmDecision) -> Result<()> {
-        let Pending { req, internal, peer } = s.pending.get(id).ok_or(NotFound)?;
+        let Pending { req, internal } = s.pending.get(id).ok_or(NotFound)?;
         let sid = &req.session_id;
         let mut updated_path_facts = None;
         if let ConfirmDecision::EditAndApprove { ref edited_args_json } = decision {
-            if *peer || req.tool_name == "rule" {
+            if req.tool_name == "rule" {
                 return Err(Invalid);
             }
             let args: Value = serde_json::from_str(edited_args_json)?;

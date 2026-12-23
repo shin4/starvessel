@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="52" viewBox="0 0 760 52" fill="none">
   <text x="380" y="20" text-anchor="middle" fill="#EA4B1E" font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Inter', sans-serif" font-size="14" font-weight="600">StarVessel 100% 运行在你的本机，没有任何遥测上报、不绑定云端账号、不做云同步。</text>
-  <text x="380" y="42" text-anchor="middle" fill="#EA4B1E" font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Inter', sans-serif" font-size="14" font-weight="600">模型请求发往你配置的服务商。获准运行的命令与外部 Agent 也可能自行联网。</text>
+  <text x="380" y="42" text-anchor="middle" fill="#EA4B1E" font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Inter', sans-serif" font-size="14" font-weight="600">模型请求发往你配置的服务商。获准运行的命令与规则 也可能自行联网。</text>
 </svg>

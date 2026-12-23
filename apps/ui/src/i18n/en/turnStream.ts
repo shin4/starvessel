@@ -10,15 +10,12 @@ export const turnStream: Messages['turnStream'] = {
   // Step-row kinds (52px column)
   kindRule: 'Rule',
   kindHint: 'Hint',
-  kindProgress: 'Status',
-  kindRequest: 'Request',
-  kindLog: 'Log',
   kindExternal: 'External',
   kindSteer: 'Steer',
   interruptedInput: 'Unsent',
   cancelledInput: 'Canceled',
   recoverInput: 'Restore to draft',
-  kindQueued: 'Queued',
+  kindFollowUp: 'Follow-up',
   kindThinking: 'Thinking',
   toolFallback: 'tool',
 
@@ -27,17 +24,11 @@ export const turnStream: Messages['turnStream'] = {
   processRuleRun: (cmd: string) => `Ran ${cmd}`,
   processRuleHints: (n: number) => `${n} ${n === 1 ? 'rule reminder' : 'rule reminders'}`,
 
-  // External agent sub-track
-  peerRunning: (elapsed: string) => `Running ${elapsed}`,
-  peerWaiting: (elapsed: string) => `Waiting on you ${elapsed}`,
+  // Read-only JSONL v1 history
+  archivedTrack: (name: string) => `${name} history`,
   peerDone: 'Done',
   peerStopped: 'Stopped',
-  peerTrackAria: (name: string) => `${name} external agent sub-track`,
-  externalAgent: 'External agent',
   collapse: 'Collapse',
-  expand: 'Expand',
-  stop: 'Stop',
-  handle: 'Review ↵',
 
   // File changes
   originExecAndPeer: 'exec and an external agent',

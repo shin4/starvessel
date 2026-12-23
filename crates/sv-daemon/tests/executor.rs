@@ -326,7 +326,7 @@ async fn edited_tool_args_recheck_policy_and_restore_exact_target() {
             ServerEvent::ConfirmNeeded { req, .. },
         ] if entry.tool_calls.is_some() && req == &original));
     }
-    call(&exec, FollowUp { session_id: id.into(), text: "继续".into() }).await;
+    call(&exec, Steer { session_id: id.into(), text: "继续".into() }).await;
     call(&exec, SetTrustMode { session_id: id.into(), mode: TrustMode::Trust, scope: TrustScope::Session }).await;
     let edited_args_json = json!({"path":".starvessel/test","text":"edited"}).to_string();
     call(
@@ -345,14 +345,13 @@ async fn edited_tool_args_recheck_policy_and_restore_exact_target() {
     assert!(matches!(exec.dispatch(PrivilegedStdio, approve(req.id)).await, Err(DaemonError::NotFound)));
     let tx = timeout(Duration::from_secs(5), calls.recv()).await.unwrap().unwrap();
     tx.send(done(vec![])).await.unwrap();
-    calls.recv().await.unwrap().send(done(vec![])).await.unwrap();
     wait_idle(&exec, id).await;
     let entries = call(&exec, OpenSession { session_id: id.into() }).await;
     assert_eq!(entries[3]["type"], "tool_result");
     assert_eq!(entries[3]["ok"], true);
-    assert_eq!(entries[4]["type"], "assistant");
-    assert_eq!(entries[5]["type"], "follow_up");
-    assert_eq!(entries[5]["text"], "继续");
+    assert_eq!(entries[4]["type"], "steer");
+    assert_eq!(entries[4]["text"], "继续");
+    assert_eq!(entries[5]["type"], "assistant");
     assert_eq!(fs::read_to_string(&path).unwrap(), "edited");
     assert!(!workspace.join("a").exists());
     let report = call(&exec, UndoTurn { session_id: id.into(), turn_entry_id: turn }).await;
@@ -435,7 +434,7 @@ async fn real_sv_stdio_scope_and_external_cli() {
 }
 
 #[tokio::test]
-async fn undo_reports_external_exec_and_peer_writes_without_reverting_them() {
+async fn undo_reports_external_exec_writes_without_reverting_them() {
     let tmp = tempfile::tempdir().unwrap();
     let workspace = tmp.path().join("repo");
     fs::create_dir(&workspace).unwrap();
@@ -444,31 +443,26 @@ async fn undo_reports_external_exec_and_peer_writes_without_reverting_them() {
     let id = row["id"].as_str().unwrap();
     call(&exec, key("api.deepseek.com")).await;
     call(&exec, SetTrustMode { session_id: id.into(), mode: TrustMode::Trust, scope: TrustScope::Session }).await;
-    for (file, source) in [("external.txt", "external_exec"), ("peer.txt", "external_peer")] {
-        if source == "external_exec" {
-            call(&exec, send(id)).await;
-            let tx = model.recv().await.unwrap();
-            tx.send(done(vec![ToolCallItem {
-                id: "tc".into(),
-                name: "exec".into(),
-                args: json!({"command":"echo external > external.txt"}),
-            }]))
-            .await
-            .unwrap();
-            model.recv().await.unwrap().send(done(vec![])).await.unwrap();
-        } else {
-            call(&exec, DelegatePeer { session_id: id.into(), peer_id: "fixture".into(), task: "写文件".into() }).await;
-        }
-        wait_idle(&exec, id).await;
-        let entries = call(&exec, OpenSession { session_id: id.into() }).await;
-        let entries = entries.as_array().unwrap();
-        let record = &entries[entries.len() - if source == "external_exec" { 2 } else { 1 }];
-        assert_eq!(record["changes"][0]["source"], source, "{entries:?}");
-        let turn = entries.iter().rfind(|e| e["type"] == "user").unwrap()["id"].as_str().unwrap();
-        let report = call(&exec, UndoTurn { session_id: id.into(), turn_entry_id: turn.into() }).await;
-        assert_eq!(report, json!({"restoredFiles":[],"skippedExternal":[file]}));
-        assert!(workspace.join(file).is_file());
-    }
+    let file = "external.txt";
+    call(&exec, send(id)).await;
+    let tx = model.recv().await.unwrap();
+    tx.send(done(vec![ToolCallItem {
+        id: "tc".into(),
+        name: "exec".into(),
+        args: json!({"command":"echo external > external.txt"}),
+    }]))
+    .await
+    .unwrap();
+    model.recv().await.unwrap().send(done(vec![])).await.unwrap();
+    wait_idle(&exec, id).await;
+    let entries = call(&exec, OpenSession { session_id: id.into() }).await;
+    let entries = entries.as_array().unwrap();
+    let record = &entries[entries.len() - 2];
+    assert_eq!(record["changes"][0]["source"], "external_exec", "{entries:?}");
+    let turn = entries.iter().rfind(|e| e["type"] == "user").unwrap()["id"].as_str().unwrap();
+    let report = call(&exec, UndoTurn { session_id: id.into(), turn_entry_id: turn.into() }).await;
+    assert_eq!(report, json!({"restoredFiles":[],"skippedExternal":[file]}));
+    assert!(workspace.join(file).is_file());
 }
 
 #[tokio::test]

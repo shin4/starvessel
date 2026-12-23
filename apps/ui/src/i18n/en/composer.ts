@@ -25,7 +25,7 @@ export const composer: Messages['composer'] = {
   skipDefaultReason: 'Skip this step for now',
 
   // Textarea placeholder
-  placeholderRunning: 'Type to steer, ⌘Enter to queue…',
+  placeholderRunning: 'Type to steer…',
   placeholderContinue: 'Continue the conversation…',
   placeholderNew: 'Type a message…',
 
@@ -58,14 +58,12 @@ export const composer: Messages['composer'] = {
   skipReasonPlaceholder: 'Say why (written back to the context so the model can adjust)',
 
   // Input and footer
-  inputLabel: 'Send StarVessel an instruction, steer while it runs, or queue a follow-up',
+  inputLabel: 'Send StarVessel an instruction or steer while it runs',
   imeGuard: 'IME composing · Enter guarded',
   remember: 'Have AI remember',
   rememberTitle: 'Add a note for this session only (use Rules for future sessions)',
   stopTitle: 'Stop gracefully (Esc Esc)',
   stop: 'Stop',
-  queueTitle: 'Continue automatically after this turn ends (⌘Enter)',
-  queue: 'Queue',
   steer: 'Steer',
   send: 'Send',
 };

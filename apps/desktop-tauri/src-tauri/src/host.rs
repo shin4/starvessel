@@ -96,15 +96,20 @@ fn explorer_select_arg(path: &Path) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn host_reveal_path(scope: State<'_, SharedScope>, path: String) -> Result<(), String> {
-    let workspace = scope
-        .read()
-        .map_err(|_| "无法读取当前工作区")?
-        .workspace()
-        .map(Path::to_owned);
-    let home =
-        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-    let path = resolve_reveal_path(&path, workspace.as_deref(), home.as_deref())?;
+pub async fn host_reveal_path(
+    scope: State<'_, SharedScope>,
+    path: String,
+    scoped: Option<bool>,
+) -> Result<(), String> {
+    let scope = scope.read().map_err(|_| "无法读取当前工作区")?;
+    let path = if scoped.unwrap_or(false) {
+        scope.resolve_file(&path).ok_or("找不到文件或路径越界")?
+    } else {
+        let home =
+            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        resolve_reveal_path(&path, scope.workspace(), home.as_deref())?
+    };
+    drop(scope);
     #[cfg(target_os = "macos")]
     let result = Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
     #[cfg(windows)]

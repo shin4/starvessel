@@ -1,14 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
 import type { CompositionEvent, KeyboardEvent } from 'react';
-import { getT } from '../i18n';
-
-export interface ImeTelemetryEvent {
-  id: number;
-  kind: 'compositionstart' | 'compositionupdate' | 'compositionend' | 'enter_blocked' | 'enter_submit' | 'followup_submit';
-  detail: string;
-  timeStamp: number;
-}
-
 export interface ImeEnterCheckInput {
   key: string;
   shiftKey: boolean;
@@ -27,7 +18,7 @@ export type ImeEnterDecision =
   | { action: 'ignore' }
   | { action: 'block_ime'; reason: string }
   | { action: 'submit' }
-  | { action: 'follow_up' };
+  | { action: 'block_modifier' };
 
 /**
  * Pure, deterministic CJK IME Enter decision helper.
@@ -41,14 +32,6 @@ export function evaluateImeEnter(input: ImeEnterCheckInput): ImeEnterDecision {
 
   if (input.key !== 'Enter') {
     return { action: 'ignore' };
-  }
-
-  // ⌘Enter / Ctrl+Enter / Alt+Enter queues a follow-up (does not conflict with IME confirmation)
-  if ((input.metaKey || input.ctrlKey || input.altKey) && !input.shiftKey) {
-    if (input.composingState || input.isComposing || input.keyCode === 229) {
-      return { action: 'block_ime', reason: 'composing-modifier' };
-    }
-    return { action: 'follow_up' };
   }
 
   // Shift+Enter inserts a newline naturally
@@ -72,50 +55,35 @@ export function evaluateImeEnter(input: ImeEnterCheckInput): ImeEnterDecision {
     return { action: 'block_ime', reason: `50ms-debounce (${delta}ms)` };
   }
 
+  // Retired shortcuts must never silently send or steer with the draft.
+  if (input.metaKey || input.ctrlKey || input.altKey) return { action: 'block_modifier' };
   return { action: 'submit' };
 }
 
 export interface UseImeTextareaOptions {
   onSubmit: () => void;
-  onFollowUp?: () => void;
 }
 
-export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) {
+export function useImeTextarea({ onSubmit }: UseImeTextareaOptions) {
   const [isComposing, setIsComposing] = useState(false);
   const [compositionBuffer, setCompositionBuffer] = useState('');
-  const [telemetry, setTelemetry] = useState<ImeTelemetryEvent[]>([]);
 
   const composingRef = useRef(false);
   const lastCompEndTsRef = useRef<number | null>(null);
-  const seqRef = useRef(0);
-
-  const pushTelemetry = useCallback((kind: ImeTelemetryEvent['kind'], detail: string, timeStamp: number) => {
-    seqRef.current += 1;
-    const item: ImeTelemetryEvent = {
-      id: seqRef.current,
-      kind,
-      detail,
-      timeStamp: Math.round(timeStamp * 10) / 10,
-    };
-    setTelemetry((prev) => [item, ...prev].slice(0, 12));
-  }, []);
-
   const handleCompositionStart = useCallback(
     (e: CompositionEvent<HTMLTextAreaElement>) => {
       composingRef.current = true;
       setIsComposing(true);
       setCompositionBuffer(e.data || '');
-      pushTelemetry('compositionstart', getT().ime.compositionStart(e.data || ''), e.timeStamp);
     },
-    [pushTelemetry],
+    [],
   );
 
   const handleCompositionUpdate = useCallback(
     (e: CompositionEvent<HTMLTextAreaElement>) => {
       setCompositionBuffer(e.data || '');
-      pushTelemetry('compositionupdate', getT().ime.candidate(e.data || ''), e.timeStamp);
     },
-    [pushTelemetry],
+    [],
   );
 
   const handleCompositionEnd = useCallback(
@@ -125,9 +93,8 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
       lastCompEndTsRef.current = e.timeStamp;
       setIsComposing(false);
       setCompositionBuffer('');
-      pushTelemetry('compositionend', getT().ime.committed(e.data || ''), e.timeStamp);
     },
-    [pushTelemetry],
+    [],
   );
 
   const handleKeyDown = useCallback(
@@ -148,51 +115,18 @@ export function useImeTextarea({ onSubmit, onFollowUp }: UseImeTextareaOptions) 
 
       if (decision.action === 'ignore') return;
 
-      if (decision.action === 'block_ime') {
-        // Per modern-web-guidance/ime-safe-enter-submit: prevent stray newline in textarea
-        // while keeping IME confirmation intact and blocking premature submit.
-        e.preventDefault();
-        pushTelemetry('enter_blocked', getT().ime.enterBlocked(decision.reason), e.timeStamp);
-        return;
-      }
-
       e.preventDefault();
-      if (decision.action === 'follow_up') {
-        pushTelemetry('followup_submit', getT().ime.followUp, e.timeStamp);
-        onFollowUp?.();
-      } else {
-        pushTelemetry('enter_submit', getT().ime.submit, e.timeStamp);
-        onSubmit();
-      }
+      if (decision.action === 'submit') onSubmit();
     },
-    [onFollowUp, onSubmit, pushTelemetry],
-  );
-
-  /** Test helper for M0-1 spike panel to toggle simulated composition state cleanly without stealing focus. */
-  const setSimulatedComposing = useCallback(
-    (active: boolean, sample = 'zhongwen') => {
-      const ts = typeof performance !== 'undefined' ? performance.now() : 0;
-      composingRef.current = active;
-      setIsComposing(active);
-      setCompositionBuffer(active ? sample : '');
-      if (active) {
-        pushTelemetry('compositionstart', getT().ime.simulatedStart(sample), ts);
-      } else {
-        lastCompEndTsRef.current = ts;
-        pushTelemetry('compositionend', getT().ime.simulatedEnd, ts);
-      }
-    },
-    [pushTelemetry],
+    [onSubmit],
   );
 
   return {
     isComposing,
     compositionBuffer,
-    telemetry,
     handleCompositionStart,
     handleCompositionUpdate,
     handleCompositionEnd,
     handleKeyDown,
-    setSimulatedComposing,
   };
 }

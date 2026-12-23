@@ -7,7 +7,6 @@
  * - No cards, no drop shadows, no gradients: regions are separated by 1px hairlines and whitespace.
  * - Signal Vermilion (#EA4B1E / #FF5B2E) means ONE thing: "waiting on you". Running state never uses it.
  *   `--sv-amber` is the dot/line colour (non-text), `--sv-amber-ink` is the text colour (>= 4.5:1).
- * - External peers are drawn with dashed lines, not a second accent colour.
  * - Typography: 400 and 600 weights ONLY; tabular-nums; mono stack NEVER ends with bare `monospace`.
  *   Geist / Geist Mono are bundled (fonts.css, Latin subset); fonts are never fetched from the network
  *   (zero-outbound pledge). CJK text uses the system faces further down the stacks.
@@ -41,7 +40,6 @@
   --sv-amber-ink-light: #C2370F;
   --sv-amber-wash-light: rgba(234, 75, 30, 0.1);
 
-  /* Indigo — exclusively for Direction-B external peer badges & sub-tracks */
 
   /* Restrained semantic states & precision tape hatch */
   --sv-shadow-card-light: none;

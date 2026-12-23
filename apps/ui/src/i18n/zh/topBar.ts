@@ -5,6 +5,4 @@ export const topBar = {
   porthole: '舷窗',
   openPorthole: '推开舷窗 (⌘.)',
   closePorthole: '收起舷窗 (⌘.)',
-  openPalette: '打开命令面板 (⌘K)',
-  palette: '命令面板 (⌘K)',
 };

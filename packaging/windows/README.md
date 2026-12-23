@@ -39,7 +39,7 @@ pwsh -File scripts/package-windows.ps1 -Track offline -Arch x64
 ## 3. 断网 Windows 11 虚拟机验收清单（M0-1 / M4）
 
 1. **离线安装验证**：准备已断网且未预装（或已移除）WebView2 的 Windows 11 `x64` 虚拟机，运行 `StarVessel-<ver>-win-x64-offline-webview2-setup.exe`，确认全程零网络请求完成安装。
-2. **启动与安全边界**：启动后核对安装目录内同时存在 `starvessel-desktop.exe` 与 `sv.exe`；核对 `https://sv-asset.localhost` 严格限域至已授权工作区与 `.blobs/`，远程图片仅在主动点击后交由外部浏览器打开。
+2. **启动与安全边界**。确认安装目录中有 `starvessel-desktop.exe` 和 `sv.exe`，正式版没有技术验证入口或测试写入按钮。Markdown 本地图片仅在点击时定位到授权工作区或当前会话 `.blobs/` 中的文件，越界路径拒绝定位。远程图片仅在主动点击后交由外部浏览器打开。
 3. **中文 IME 与窗口工艺**：在**微软拼音**与**搜狗输入法**下测试主输入框 `<textarea>` 组字无候选窗漂移、无吞字，组字期间确认卡正确降级为 40px 暖琥珀轻条；窗口采用标准 DWM 边框（`transparent: false`）。
 4. **原生安全与进程门禁**：在 Windows 真机或 GitHub Actions `windows-latest` 运行 `cargo test --workspace m0_5` 与 `cargo test -p sv-runtime --test process`，验证 Named Pipe SDDL `ERROR_ACCESS_DENIED` 与 Job Object (`KILL_ON_JOB_CLOSE`) 零残留。
 

@@ -7,7 +7,6 @@ import {
   type CoreClient,
   type FileChangeItem,
   type LoopBeat,
-  type PeerTrackUpdate,
   type Rule,
   type ServerEvent,
   type SessionEntry,
@@ -16,8 +15,7 @@ import {
   type TrustScope,
   type UndoReport,
 } from './core/client';
-import { asFixtureClient, createAppCoreClient } from './core/create-client';
-import { L as fixtureText } from './core/fixture-client';
+import type { FixtureCoreClient } from './core/fixture-client';
 import {
   applyStreamDelta,
   classifyClientError,
@@ -26,12 +24,9 @@ import {
   isAbnormalDoneBeat,
   type DeskError,
 } from './core/stream-reducer';
-import { PeerLog } from './core/peer-log';
-import { useFpsMeter } from './hooks/useFpsMeter';
 import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
 import { getT, useT, type Messages } from './i18n';
-import { CommandPalette } from './components/CommandPalette';
 import { ModelPicker } from './components/ModelPicker';
 import { Composer } from './components/Composer';
 import { DiffDialog } from './components/DiffDialog';
@@ -83,20 +78,14 @@ const IDLE_BEAT: LoopBeat = {
   headline: '',
 };
 
-export interface AppProps {
-  clientOverride?: CoreClient;
-}
-
-export function App({ clientOverride }: AppProps) {
-  const client = useMemo(() => clientOverride ?? createAppCoreClient(), [clientOverride]);
-  const fixture = useMemo(() => asFixtureClient(client), [client]);
+export function App({ client }: { client: CoreClient }) {
+  const fixture = import.meta.env.DEV && client.mode === 'fixture' ? (client as FixtureCoreClient) : null;
   const macOverlay = useMemo(() => isMacDesktopOverlay(), []);
 
   const {
     preference: themePreference,
     resolved: resolvedTheme,
     setPreference: setTheme,
-    toggleTheme,
   } = useTheme();
 
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -105,7 +94,6 @@ export function App({ clientOverride }: AppProps) {
   const destinationDialog = useRef<HTMLDialogElement>(null);
   const [openedId, setOpenedId] = useState('');
   const [connection, setConnection] = useState(0);
-  const peerLog = useMemo(() => new PeerLog(), [activeSessionId, connection]);
   const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const t = useT().app;
@@ -130,10 +118,6 @@ export function App({ clientOverride }: AppProps) {
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [portholeOpen, setPortholeOpen] = useState(false);
   const [portholeTab, setPortholeTab] = useState<PortholeTab>('inspect');
-  const [spikeOpen, setSpikeOpen] = useState(
-    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('spike') === '1',
-  );
-  const [commandOpen, setCommandOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [savingModel, setSavingModel] = useState(false);
   const [settingsProvider, setSettingsProvider] = useState<string>();
@@ -145,7 +129,7 @@ export function App({ clientOverride }: AppProps) {
   const [openNotesSignal, setOpenNotesSignal] = useState(0);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastEscRef = useRef<number>(0);
+  const lastEscRef = useRef<number | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -191,8 +175,7 @@ export function App({ clientOverride }: AppProps) {
     beat.state === 'assembling' ||
     beat.state === 'compacting' ||
     beat.state === 'reasoning' ||
-    beat.state === 'acting' ||
-    entries.some((e) => e.peer_track?.status === 'running' && peerLog.has(e.peer_track.trackId));
+    beat.state === 'acting';
 
   const modelLocked = !hasSessions || openedId !== activeSessionId || isRunning || Boolean(pendingConfirm)
     || !['idle', 'done'].includes(beat.state);
@@ -203,8 +186,6 @@ export function App({ clientOverride }: AppProps) {
     : pendingConfirm
       ? 'paused'
       : 'idle';
-
-  const fpsStats = useFpsMeter(spikeOpen || isRunning);
 
   // Initial load of sessions and rules
   useEffect(() => {
@@ -288,33 +269,6 @@ export function App({ clientOverride }: AppProps) {
           setConfirmError(null);
           setPendingConfirm(ev.req);
           break;
-        case 'peer_log':
-          ev.chunks.forEach((text, i) => peerLog.append(ev.trackId, ev.offset + i, text));
-          break;
-        case 'peer_track':
-          peerLog.snapshot(ev.update.trackId, ev.update.logs);
-          setEntries((prev) => {
-            const exists = prev.some((e) => e.peer_track?.trackId === ev.update.trackId);
-            if (exists) {
-              return prev.map((e) =>
-                e.peer_track?.trackId === ev.update.trackId ? { ...e, peer_track: ev.update } : e,
-              );
-            }
-            return [
-              ...prev,
-              {
-                synthetic: true,
-                id: `e_peer_${ev.update.trackId}`,
-                parent: prev[prev.length - 1]?.id ?? null,
-                ts: Math.floor(Date.now() / 1000),
-                type: 'assistant',
-                turn_index: Math.max(1, ...prev.map((e) => e.turn_index ?? 0)),
-                text: getT().app.peerDispatched(ev.update.peerName),
-                peer_track: ev.update,
-              },
-            ];
-          });
-          break;
         case 'delta': {
           const d = ev.delta;
           setEntries((prev) => {
@@ -381,7 +335,7 @@ export function App({ clientOverride }: AppProps) {
       alive = false;
       unsubscribe?.();
     };
-  }, [activeSessionId, client, connection, fixture, notify, peerLog]);
+  }, [activeSessionId, client, connection, fixture, notify]);
 
   const previousTurn = useMemo(() => {
     // A live fork leaves the old branch visible. Follow its branch point back to the previous turn.
@@ -420,20 +374,6 @@ export function App({ clientOverride }: AppProps) {
   }, [activeSessionId, openedId, activeSession.provider, activeSession.model, savingModel, previousTurn, client, draft, isRunning, notify]);
   const handleSendOrSteer = useCallback(() => sendDraft(false), [sendDraft]);
 
-  const handleFollowUp = useCallback(() => {
-    const trimmed = draft.trim();
-    if (!trimmed || !activeSessionId) return;
-    setDraft('');
-    setDeskError(null);
-    void client
-      .followUp(activeSessionId, trimmed)
-      .then(() => notify(getT().app.followUpQueued))
-      .catch((err: unknown) => {
-        setDraft(trimmed);
-        setDeskError(classifyClientError(err, getT().app.errors.followUp));
-      });
-  }, [activeSessionId, client, draft, notify]);
-
   const handleForkFromEntry = useCallback(
     async (entryId: string) => {
       if (!activeSessionId) return;
@@ -456,7 +396,6 @@ export function App({ clientOverride }: AppProps) {
 
   const ime = useImeTextarea({
     onSubmit: handleSendOrSteer,
-    onFollowUp: handleFollowUp,
   });
 
   const togglePorthole = useCallback(() => {
@@ -467,7 +406,9 @@ export function App({ clientOverride }: AppProps) {
     setPortholeOpen(false);
   }, []);
 
-  // Core shortcut matrix: ⌘K, ⌘. (Porthole), ⌘⇧F (fork), ⌘⇧R (rules), ⌘, (settings), Esc
+  useEffect(() => { lastEscRef.current = null; }, [isRunning, activeSessionId, settingsOpen, diffChange]);
+
+  // Core shortcut matrix: ⌘. (Porthole), ⌘⇧F (fork), ⌘⇧R (rules), ⌘, (settings), Esc
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if (destinationDialog.current?.open || e.isComposing || e.keyCode === 229) return;
@@ -480,11 +421,6 @@ export function App({ clientOverride }: AppProps) {
       if (mod && !e.shiftKey && e.key === '.') {
         e.preventDefault();
         togglePorthole();
-        return;
-      }
-      if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandOpen((v) => !v);
         return;
       }
       if (mod && !e.shiftKey && e.key === ',') {
@@ -503,7 +439,7 @@ export function App({ clientOverride }: AppProps) {
         handleForkCurrent();
         return;
       }
-      if (e.key === 'Escape' && portholeOpen && !isRunning && !isEditable && !commandOpen && !settingsOpen && !diffChange) {
+      if (e.key === 'Escape' && portholeOpen && !isRunning && !isEditable && !settingsOpen && !diffChange) {
         let popoverOpen = false;
         try {
           popoverOpen = document.querySelector(':popover-open') !== null;
@@ -516,16 +452,16 @@ export function App({ clientOverride }: AppProps) {
           return;
         }
       }
-      if (e.key === 'Escape' && isRunning && activeSessionId) {
+      if (e.key === 'Escape' && !settingsOpen && !diffChange && !e.repeat && isRunning && activeSessionId) {
         const now = e.timeStamp;
-        if (now - lastEscRef.current < 500) {
+        if (lastEscRef.current !== null && now - lastEscRef.current < 500) {
           fixture?.fixture.stopStreamStress();
           void client
             .cancelRun(activeSessionId)
             .catch((err: unknown) => setDeskError(classifyClientError(err, getT().app.errors.stop)));
           setStreamingEntryId(null);
           notify(getT().app.stopped);
-          lastEscRef.current = 0;
+          lastEscRef.current = null;
         } else {
           lastEscRef.current = now;
         }
@@ -537,7 +473,6 @@ export function App({ clientOverride }: AppProps) {
     activeSessionId,
     client,
     closePorthole,
-    commandOpen,
     diffChange,
     fixture,
     handleForkCurrent,
@@ -705,59 +640,6 @@ export function App({ clientOverride }: AppProps) {
     }
   };
 
-  const handlePeerAction = (track: PeerTrackUpdate, action: 'confirm' | 'stop') => {
-    if (action === 'stop') {
-      if (activeSessionId) {
-        void client.cancelRun(activeSessionId).catch(() => {});
-      }
-      setEntries((prev) =>
-        prev.map((e) =>
-          e.peer_track?.trackId === track.trackId
-            ? {
-                ...e,
-                peer_track: {
-                  ...e.peer_track,
-                  status: 'cancelled',
-                  pendingConfirmLabel: undefined,
-                  progressText: t.peerCancelledProgress,
-                },
-              }
-            : e,
-        ),
-      );
-      notify(t.peerInterruptSent(track.peerName));
-    } else {
-      if (pendingConfirm) {
-        const card =
-          document.querySelector<HTMLElement>('[data-testid="confirm-card-full"]') ??
-          document.querySelector<HTMLElement>('[data-testid="ime-confirm-bar-40px"]');
-        card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        const approveBtn = document.querySelector<HTMLButtonElement>('[data-testid="confirm-approve-btn"]');
-        approveBtn?.focus();
-        return;
-      }
-      if (fixture) {
-        setConfirmError(null);
-        setPendingConfirm({
-          id: `cfm_peer_${track.trackId}`,
-          sessionId: activeSessionId,
-          toolName: `${track.peerName}:exec`,
-          title: fixtureText(
-            `外部协同确认 · ${track.peerName} 请求运行命令`,
-            `External agent confirmation · ${track.peerName} asks to run a command`,
-          ),
-          commandOrPath: 'npm test -- payment',
-          argsJson: JSON.stringify({ command: 'npm test -- payment', cwd: track.handoffDir }, null, 2),
-          trustMode: activeSession.trustMode,
-          reason: fixtureText(
-            '所有外部协同请求均回到此处统一确认，绝不背后静默放行。',
-            'Every external agent callback surfaces here for one confirmation; nothing runs silently behind your back.',
-          ),
-        });
-      }
-    }
-  };
-
   return (
     <div className="sv-desk-shell">
       {/* 2px Top Edge Status Filament — SOLE looping animation in the app */}
@@ -797,7 +679,6 @@ export function App({ clientOverride }: AppProps) {
             portholeOpen={portholeOpen}
             hasPendingConfirm={Boolean(pendingConfirm)}
             onTogglePorthole={togglePorthole}
-            onOpenCommandPalette={() => setCommandOpen(true)}
             onRevealWorkspace={() => {
               if (activeSession.workspace) {
                 void client.host
@@ -809,40 +690,8 @@ export function App({ clientOverride }: AppProps) {
             onPickWorkspace={() => void handleCreateSession(true)}
           />
 
-          {spikeOpen && (
-            <M0SpikePanel
-              client={client}
-              fpsStats={fpsStats}
-              isStreamingStress={streamingEntryId !== null}
-              onStartStress={() => {
-                if (fixture && activeSessionId) {
-                  fixture.fixture.startStreamStress(activeSessionId, 200, 640);
-                } else {
-                  notify(t.stressNeedsFixture);
-                }
-              }}
-              onStopStress={() => {
-                fixture?.fixture.stopStreamStress();
-                if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
-                setStreamingEntryId(null);
-              }}
-              isComposing={ime.isComposing}
-              imeTelemetry={ime.telemetry}
-              onToggleSimComposing={() => {
-                const next = !ime.isComposing;
-                if (next && !pendingConfirm && fixture && activeSessionId) {
-                  fixture.fixture.triggerDemoConfirm(activeSessionId, false);
-                }
-                ime.setSimulatedComposing(next, 'zhongwen');
-              }}
-              onTriggerHighImpactConfirm={() => {
-                if (fixture && activeSessionId) {
-                  fixture.fixture.triggerDemoConfirm(activeSessionId, true);
-                }
-              }}
-              onClose={() => setSpikeOpen(false)}
-              onNotify={notify}
-            />
+          {import.meta.env.DEV && fixture && new URLSearchParams(window.location.search).get('spike') === '1' && (
+            <M0SpikePanel client={fixture} sessionId={activeSessionId} />
           )}
 
           {!sessionsLoading && !hasSessions ? (
@@ -867,12 +716,10 @@ export function App({ clientOverride }: AppProps) {
               onSelectTurn={setSelectedTurnIndex}
               onForkFromEntry={(id) => void handleForkFromEntry(id)}
               onUndoTurn={(id) => void handleUndoTurn(id)}
-              peerLog={peerLog}
               onRecoverInput={(text) => setDraft((prev) => prev ? prev + '\n' + text : text)}
               onSaveSteerAsRule={(text) => void handleSaveSteerAsRule(text)}
               onOpenDiff={setDiffChange}
               onUpdateNotes={(notes) => void handleUpdateNotes(notes)}
-              onPeerAction={handlePeerAction}
               client={client}
               onNotify={notify}
               onError={(err, fallback) => setDeskError(classifyClientError(err, fallback))}
@@ -909,13 +756,11 @@ export function App({ clientOverride }: AppProps) {
             deskError={deskError}
             isComposing={ime.isComposing}
             compositionBuffer={ime.compositionBuffer}
-            lastTelemetry={ime.telemetry[0]}
             onCompositionStart={ime.handleCompositionStart}
             onCompositionUpdate={ime.handleCompositionUpdate}
             onCompositionEnd={ime.handleCompositionEnd}
             onKeyDown={ime.handleKeyDown}
             onSubmit={handleSendOrSteer}
-            onFollowUp={handleFollowUp}
             onCancelRun={() => {
               fixture?.fixture.stopStreamStress();
               if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
@@ -980,26 +825,6 @@ export function App({ clientOverride }: AppProps) {
           </div>
         </div>
       </dialog>
-      <CommandPalette
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        resolvedTheme={resolvedTheme}
-        portholeOpen={portholeOpen}
-        spikeOpen={spikeOpen}
-        onToggleTheme={toggleTheme}
-        onTogglePorthole={togglePorthole}
-        onToggleSpike={() => setSpikeOpen((v) => !v)}
-        onCreateWorkspaceSession={() => void handleCreateSession(true)}
-        onCreateChatSession={() => void handleCreateSession(false)}
-        onSwitchModel={modelLocked || savingModel ? undefined : () => setModelOpen(true)}
-        onForkCurrent={handleForkCurrent}
-        onOpenRules={() => {
-          setPortholeOpen(true);
-          setPortholeTab('rules');
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
-
       <SettingsDialog
         open={settingsOpen}
         initialProvider={settingsProvider}

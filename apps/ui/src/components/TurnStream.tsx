@@ -17,7 +17,6 @@ import {
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
 import { getT, useT } from '../i18n';
-import type { PeerLog } from '../core/peer-log';
 import { MarkdownBlocks } from './MarkdownBlocks';
 
 export interface TurnStreamProps {
@@ -35,11 +34,9 @@ export interface TurnStreamProps {
   onForkFromEntry: (entryId: string) => void;
   onUndoTurn: (entryId: string) => void;
   onRecoverInput?: (text: string) => void;
-  peerLog?: PeerLog;
   onSaveSteerAsRule: (text: string) => void;
   onOpenDiff: (change: FileChangeItem) => void;
   onUpdateNotes: (notes: string[]) => void;
-  onPeerAction: (track: PeerTrackUpdate, action: 'confirm' | 'stop') => void;
   client: CoreClient;
   onNotify: (msg: string) => void;
   onError?: (err: unknown, fallback: string) => void;
@@ -135,106 +132,22 @@ function HookRows({ entryId, hooks }: { entryId: string; hooks: HookApplied[] })
   );
 }
 
-// The live list is append-only. Avoid copying and rendering all earlier fragments per chunk.
-function LivePeerLines({ log, trackId }: { log: PeerLog; trackId: string }) {
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    const node = list.current!;
-    node.replaceChildren();
-    return log.listen(trackId, (text) => {
-      const item = document.createElement('li');
-      item.textContent = text;
-      node.append(item);
-    });
-  }, [log, trackId]);
-  return <ul ref={list} className="m-0 mt-1 p-0 list-none sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }} />;
-}
-
-/** External collaborator sub-track: dashed rules mark work StarVessel does not control. */
-function PeerSubTrackCard({
-  track,
-  log,
-  onAction,
-}: {
-  log?: PeerLog;
-  track: PeerTrackUpdate;
-  onAction: (track: PeerTrackUpdate, action: 'confirm' | 'stop') => void;
-}) {
+// JSONL v1 can contain old external-agent snapshots, including incomplete approvals.
+// They are inert history. Render log fragments as plain text, never as new controls.
+function ArchivedTrack({ track }: { track: PeerTrackUpdate }) {
   const t = useT().turnStream;
-  const [expanded, setExpanded] = useState(false);
-  const live = track.status === 'running' || track.status === 'needs_confirm';
-  const statusText =
-    track.status === 'running'
-      ? t.peerRunning(formatElapsed(track.elapsedSecs))
-      : track.status === 'needs_confirm'
-        ? t.peerWaiting(formatElapsed(track.elapsedSecs))
-        : track.status === 'done'
-          ? t.peerDone
-          : t.peerStopped;
-
+  const status = track.status === 'done' ? t.peerDone : track.status === 'cancelled' ? t.peerStopped : t.uncertain;
   return (
-    <section
-      aria-label={t.peerTrackAria(track.peerName)}
-      className="sv-steps mt-3"
-      data-external="true"
-      data-testid="peer-subtrack-card"
-    >
-      <div className="sv-step">
-        <span className="sv-step-kind" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-          {track.peerName}
-        </span>
-        <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
-          {t.externalAgent}{'　'}
-          {track.handoffSummary}
-        </span>
-        <span className="sv-step-side">
-          <span className="sv-num">{statusText}</span>
-          <button type="button" className="sv-link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            {expanded ? t.collapse : t.expand}
-          </button>
-        </span>
+    <details className="sv-legacy-track mt-3 text-[13px]">
+      <summary>{t.archivedTrack(track.peerName)} · {status} · {formatElapsed(track.elapsedSecs)}</summary>
+      <div className="sv-step-detail">
+        <div>{track.handoffSummary} · {track.handoffDir}</div>
+        <div>{track.progressText}</div>
+        {track.pendingConfirmLabel && <div>{track.pendingConfirmLabel}</div>}
+        <div>{t.usage(formatPeerUsage(track.usage))}</div>
+        <div className="sv-mono">{track.logs.join('\n')}</div>
       </div>
-      <div className="sv-step">
-        <span className="sv-step-kind">{t.kindProgress}</span>
-        <span className="sv-step-body sv-tabular" style={{ color: 'var(--sv-ink-muted)' }}>
-          {track.progressText}
-        </span>
-        <span className="sv-step-side">
-          {live && (
-            <button type="button" className="sv-link" onClick={() => onAction(track, 'stop')}>
-              {t.stop}
-            </button>
-          )}
-        </span>
-      </div>
-      {track.pendingConfirmLabel && (
-        <div className="sv-step">
-          <span className="sv-step-kind">{t.kindRequest}</span>
-          <span className="sv-step-body">{track.pendingConfirmLabel}</span>
-          <span className="sv-step-side">
-            <button type="button" className="sv-link" data-strong="true" onClick={() => onAction(track, 'confirm')}>
-              {t.handle}
-            </button>
-          </span>
-        </div>
-      )}
-      {expanded && (
-        <div className="sv-step">
-          <span className="sv-step-kind">{t.kindLog}</span>
-          <div className="sv-step-detail" style={{ gridColumn: '2 / -1', paddingBlock: 4 }}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>{t.usage(formatPeerUsage(track.usage))}</span>
-              <span className="sv-mono">{track.handoffDir}</span>
-            </div>
-            {live && log && log.has(track.trackId) ? <LivePeerLines log={log} trackId={track.trackId} /> : (
-              <ul className="m-0 mt-1 p-0 list-none sv-mono text-[11.5px]" style={{ color: 'var(--sv-ink-subtle)' }}>
-                {track.logs.map((line, i) => <li key={i}>{line}</li>)}
-              </ul>
-            )}
-          </div>
-        </div>
-      )}
-    </section>
+    </details>
   );
 }
 
@@ -344,10 +257,8 @@ export function TurnStream({
   onUndoTurn,
   onSaveSteerAsRule,
   onRecoverInput,
-  peerLog,
   onOpenDiff,
   onUpdateNotes,
-  onPeerAction,
   client,
   onNotify,
   onError,
@@ -860,7 +771,7 @@ export function TurnStream({
                       <div className="sv-step">
                         <span className="sv-step-kind" style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
                           {unsent ? (entry.interrupted ? t.interruptedInput : t.cancelledInput)
-                            : feedback ? t.kindHint : entry.type === 'steer' ? t.kindSteer : t.kindQueued}
+                            : feedback ? t.kindHint : entry.type === 'steer' ? t.kindSteer : t.kindFollowUp}
                         </span>
                         <span className="sv-step-body">{entry.text}</span>
                         <span className="sv-step-side">
@@ -868,7 +779,7 @@ export function TurnStream({
                             <button type="button" className="sv-link" onClick={() => onRecoverInput?.(entry.text ?? '')}>
                               {t.recoverInput}
                             </button>
-                          ) : !feedback && (
+                          ) : entry.type === 'steer' && (
                             <button type="button" className="sv-link" onClick={() => onSaveSteerAsRule(entry.text ?? '')}>
                               {t.saveAsRule}
                             </button>
@@ -1031,7 +942,7 @@ export function TurnStream({
                     )}
 
                     {/* External collaborator sub-track — ALWAYS directly visible */}
-                    {entry.peer_track && <PeerSubTrackCard log={peerLog} track={entry.peer_track} onAction={onPeerAction} />}
+                    {entry.peer_track && <ArchivedTrack track={entry.peer_track} />}
 
                     {isStreamingThis && (
                       <div className="flex items-center gap-2 pt-3 text-[13px]" style={{ color: 'var(--sv-ink-subtle)' }}>

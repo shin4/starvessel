@@ -13,7 +13,7 @@ import type {
 import { computeTurnNumbers } from '../core/stream-reducer';
 import { modelLabel } from '../core/client';
 import { useT } from '../i18n';
-import { LoopKineticStage, useKineticPlayback } from './LoopKineticStage';
+import { LoopKineticStage } from './LoopKineticStage';
 import { handleTabListKeyDown } from './tablist-keys';
 
 export type PortholeTab = 'inspect' | 'branches' | 'rules';
@@ -118,7 +118,6 @@ export function PortholeDrawer({
     return matrix;
   }, [t]);
 
-  const playback = useKineticPlayback(session.id, selectedTurnIndex);
   const branchNodes = useMemo(() => buildBranchTree(entries), [entries]);
   const forkCount = useMemo(() => branchNodes.filter((n) => n.isForkChild).length, [branchNodes]);
   const showBranchesTab = forkCount > 0 || activeTab === 'branches';
@@ -237,6 +236,7 @@ export function PortholeDrawer({
       <div className="sv-scroll flex-1 min-h-0">
         {effectiveTab === 'inspect' && (
           <LoopKineticStage
+            key={`${session.id}:${selectedTurnIndex}`}
             session={session}
             entries={entries}
             beat={beat}
@@ -248,7 +248,6 @@ export function PortholeDrawer({
             pendingConfirm={pendingConfirm}
             onSelectTurn={onSelectTurn}
             onRevealPath={onRevealPath}
-            playbackOverride={playback}
           />
         )}
 

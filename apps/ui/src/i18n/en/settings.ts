@@ -34,22 +34,14 @@ export const settings: Messages['settings'] = {
   clearKey: 'Remove this key',
   saveKey: 'Save to keychain',
 
-  // Section 2: external agents
-  peersTitle: 'External agents',
-  peersAria: 'External agent engines',
-  peersNote: 'Local detection only. Starting a delegation from the desktop is not yet supported.',
-  peersEmpty: 'No external agents detected',
-  peerReady: 'Ready',
-  peerMissing: 'Not detected',
-
-  // Section 3: appearance
+  // Section 2: appearance
   themeTitle: 'Appearance',
   themeAria: 'Appearance theme',
   themeLight: 'Paper Light',
   themeDark: 'Carbon Dark',
   themeSystem: 'System',
 
-  // Section 4: language
+  // Section 3: language
   languageTitle: 'Language',
   languageAria: 'Interface language',
   languageNote: 'Switches the interface text only. Errors and rule reminders from the local daemon are still in Chinese for now.',

@@ -1,21 +1,17 @@
 use serde::Deserialize;
-use serde_json::{json, Value};
 use std::{
     env, fs,
-    io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     time::Duration,
 };
 use sv_core::tree::parse_jsonl;
 use sv_daemon::{
-    ipc::hello,
-    keychain::{OsKeyringBackend, SecretBackend},
+    keychain::MemorySecretBackend, ChannelPrivilege::PrivilegedStdio, EffectExecutor, LiveLlmPort, LiveRuntimePort,
 };
 use sv_llm::{validate_host_binding, LlmError};
-use sv_types::{Command as Rpc, SessionEntryType::*};
+use sv_runtime::storage::SessionStore;
+use sv_types::{Command as Rpc, LoopBeatKind, ModelTarget, ServerEvent, SessionEntryType::*};
 
-const SV: &str = env!("CARGO_BIN_EXE_sv");
 const MARKER: &str = "StarVessel-M3-Live-Token-明窗书桌-42";
 const PROMPT: &str = "请务必先调用 read 工具读取当前工作区的 hello.txt，然后只用一句话回复你读到的完整内容。";
 
@@ -141,61 +137,6 @@ fn parses_only_key_tokens() {
     }
 }
 
-// A short-lived stdio client also works during unwinding. Wait for EOF and lock
-// release before starting another sv process. Never include frames in diagnostics.
-fn keychain_rpc(home: &Path, commands: &[Rpc]) -> io::Result<Vec<Value>> {
-    let mut input = Vec::new();
-    for (id, command) in std::iter::once(&hello()).chain(commands).enumerate() {
-        writeln!(input, "{}", json!({"id":id, "command":command}))?;
-    }
-    let mut child = Command::new(SV)
-        .args(["daemon", "--stdio", "--home"])
-        .arg(home)
-        .args(["--idle-secs", "0"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let sent = child.stdin.take().unwrap().write_all(&input);
-    let output = child.wait_with_output()?;
-    sent?;
-    let invalid = || io::Error::other("sv 钥匙串请求失败");
-    if !output.status.success() {
-        return Err(invalid());
-    }
-    let mut replies = Vec::new();
-    for (id, line) in String::from_utf8_lossy(&output.stdout).lines().enumerate() {
-        let reply: Value = serde_json::from_str(line).map_err(|_| invalid())?;
-        if reply["id"] != id || reply["ok"] != true {
-            return Err(invalid());
-        }
-        replies.push(reply);
-    }
-    if replies.len() != commands.len() + 1 || replies[0]["result"]["protoVersion"] != 1 {
-        return Err(invalid());
-    }
-    Ok(replies)
-}
-
-struct Probe<'a> {
-    home: &'a Path,
-    provider: String,
-}
-
-impl Drop for Probe<'_> {
-    fn drop(&mut self) {
-        // Prefer the same executable that created the credential (macOS ACL).
-        let delete = Rpc::KeychainDelete { provider: self.provider.clone() };
-        if keychain_rpc(self.home, &[delete]).is_err() && OsKeyringBackend.delete(&self.provider).is_err() {
-            if std::thread::panicking() {
-                eprintln!("无法清理临时钥匙串条目 {}", self.provider);
-            } else {
-                panic!("无法清理临时钥匙串条目 {}", self.provider);
-            }
-        }
-    }
-}
-
 fn verify_session(home: &Path, key: &str) {
     let mut files = fs::read_dir(home.join("sessions"))
         .unwrap()
@@ -241,12 +182,12 @@ fn verify_session(home: &Path, key: &str) {
         })
         .expect("工具结果缺少对应的 read 调用");
     let entries = lineage.len() + report.meta_entries.len();
-    println!("sv run 已验证 {entries} 条 JSONL 记录，tool_call={}", call.name);
+    println!("sv-daemon 已验证 {entries} 条 JSONL 记录，tool_call={}", call.name);
 }
 
 #[tokio::test]
 #[ignore = "requires local Magpie config via env or target/sv-live.toml"]
-async fn live_sv_run() -> Result<(), LlmError> {
+async fn live_daemon_read_tool() -> Result<(), LlmError> {
     let LiveConfig { url, model, wire, key_file } = LiveConfig::load()?;
     let (base, allowed_host) = endpoint(&url, &wire)?;
     let contents = fs::read_to_string(key_file).map_err(|_| LlmError::Config)?;
@@ -271,40 +212,39 @@ async fn live_sv_run() -> Result<(), LlmError> {
         format!("[providers.{provider}]\nwire = \"{wire}\"\nbase_url = {}\n{compat}", toml::Value::String(base));
     fs::write(home.path().join("providers.toml"), config).unwrap();
 
-    let probe = Probe { home: home.path(), provider };
-    let replies = keychain_rpc(
-        probe.home,
-        &[
-            Rpc::KeychainSet { provider: probe.provider.clone(), api_key: key.into(), allowed_host },
-            Rpc::KeychainStatus { provider: probe.provider.clone() },
-        ],
+    // Live opt-in requests exercise the same desktop executor, with no persistent keychain writes.
+    let exec = EffectExecutor::new(
+        home.path(),
+        LiveLlmPort(sv_llm::LlmClient::new().unwrap()),
+        LiveRuntimePort(SessionStore::new(home.path())),
+        MemorySecretBackend::default(),
     )
     .unwrap();
-    assert!(replies.iter().all(|frame| !frame.to_string().contains(key)));
-    let status = &replies[2]["result"];
+    let rpc = |cmd| exec.dispatch(PrivilegedStdio, cmd);
+    rpc(Rpc::KeychainSet { provider: provider.clone(), api_key: key.into(), allowed_host }).await.unwrap();
+    let status = rpc(Rpc::KeychainStatus { provider: provider.clone() }).await.unwrap().result;
     assert!(status["configured"] == true && status["hint"].as_str().is_some_and(|s| s.contains("••••")));
-
-    let run = tokio::process::Command::new(SV)
-        .args(["run", "--home"])
-        .arg(probe.home)
-        .arg("--workspace")
-        .arg(workspace.path())
-        .args(["--provider", &probe.provider, "--model", model, "--trust-mode", "workspace", PROMPT])
-        .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let output = tokio::time::timeout(Duration::from_secs(300), run).await.expect("sv run 超时").unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!stdout.contains(key));
-    assert!(!stderr.contains(key));
-    assert!(
-        output.status.success(),
-        "sv run 退出状态 {}，stderr: {}",
-        output.status,
-        stderr.trim().replace(key, "[redacted]")
-    );
-    assert!(stdout.contains(MARKER), "sv run 未输出文件内容");
-    verify_session(probe.home, key);
+    assert!(!status.to_string().contains(key));
+    let row =
+        rpc(Rpc::CreateSession { workspace: Some(workspace.path().to_str().unwrap().into()) }).await.unwrap().result;
+    let session_id = row["id"].as_str().unwrap().to_owned();
+    let target = ModelTarget { provider, model: model.into() };
+    rpc(Rpc::SetSessionModel { session_id: session_id.clone(), target: Some(target.clone()) }).await.unwrap();
+    let mut events = exec.events();
+    rpc(Rpc::SendMessage { session_id, text: PROMPT.into(), attachments: None, expected: Some(target) }).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(300), async {
+        loop {
+            let (_, event) = events.recv().await.unwrap();
+            assert!(!serde_json::to_string(&event).unwrap().contains(key));
+            match event {
+                ServerEvent::LoopBeat { beat, .. } if beat.state == LoopBeatKind::Done => break,
+                ServerEvent::ConfirmNeeded { .. } => panic!("只读验证不自动批准其他操作"),
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("等待模型超时");
+    verify_session(home.path(), key);
     Ok(())
 }

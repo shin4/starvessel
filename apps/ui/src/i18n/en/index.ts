@@ -1,12 +1,10 @@
 import type { Messages } from '../types';
 import { app } from './app';
-import { commandPalette } from './commandPalette';
 import { common } from './common';
 import { composer } from './composer';
 import { diffDialog } from './diffDialog';
 import { emptyDesk } from './emptyDesk';
 import { errors } from './errors';
-import { ime } from './ime';
 import { leftRail } from './leftRail';
 import { loopStage } from './loopStage';
 import { m0Spike } from './m0Spike';
@@ -22,9 +20,7 @@ export const en: Messages = {
   topBar,
   diffDialog,
   emptyDesk,
-  ime,
   app,
-  commandPalette,
   leftRail,
   loopStage,
   porthole,
@@ -32,5 +28,5 @@ export const en: Messages = {
   composer,
   settings,
   markdown,
-  m0Spike,
+  ...(import.meta.env.DEV ? { m0Spike } : {}),
 };

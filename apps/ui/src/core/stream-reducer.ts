@@ -181,13 +181,7 @@ export function applyStreamDelta(
   switch (delta.kind) {
     case 'entry_added': {
       const incoming = delta.entry;
-      let existingIdx = prev.findIndex((e) => e.id === incoming.id);
-      // Match durable peer assistant entry (random 8-hex ID) against synthetic `e_peer_<trackId>` card
-      if (existingIdx < 0 && incoming.peer_track?.trackId) {
-        existingIdx = prev.findIndex(
-          (e) => e.peer_track?.trackId === incoming.peer_track?.trackId,
-        );
-      }
+      const existingIdx = prev.findIndex((e) => e.id === incoming.id);
       if (existingIdx >= 0) {
         const existing = prev[existingIdx];
         const isToolResult = incoming.type === 'tool_result';

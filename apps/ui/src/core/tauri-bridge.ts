@@ -5,7 +5,7 @@
  * import `@tauri-apps/*`. Swapping to the ~700 LOC Electron escape hatch requires
  * replacing only this file and leaving all React UI untouched.
  */
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
   ConfirmDecision,
@@ -13,7 +13,6 @@ import type {
   KeychainStatus,
   ModelOptions,
   ModelTarget,
-  PeerInfo,
   Rule,
   SearchHit,
   ServerEvent,
@@ -54,7 +53,6 @@ export function createTauriClient(): CoreClient {
     sendMessage: (sessionId, text, attachments, expected) =>
       rpc<void>({ kind: 'send_message', session_id: sessionId, text, attachments, expected }),
     steer: (sessionId, text) => rpc<void>({ kind: 'steer', session_id: sessionId, text }),
-    followUp: (sessionId, text) => rpc<void>({ kind: 'follow_up', session_id: sessionId, text }),
     setNotes: (sessionId, notes) => rpc<void>({ kind: 'set_notes', session_id: sessionId, notes }),
     cancelRun: (sessionId) => rpc<void>({ kind: 'cancel_run', session_id: sessionId }),
     resolveConfirm: (id, decision: ConfirmDecision) =>
@@ -90,9 +88,6 @@ export function createTauriClient(): CoreClient {
 
     listRules: () => rpc<Rule[]>({ kind: 'list_rules' }),
     saveRule: (rule) => rpc<void>({ kind: 'save_rule', rule }),
-    listPeers: () => rpc<PeerInfo[]>({ kind: 'list_peers' }),
-    delegatePeer: (sessionId, peerId, task) =>
-      rpc<void>({ kind: 'delegate_peer', session_id: sessionId, peer_id: peerId, task }),
 
     host: {
       pickFolder: () => invoke<string | null>('host_pick_folder'),
@@ -100,8 +95,7 @@ export function createTauriClient(): CoreClient {
         const safeUrl = assertSafeExternalUrl(httpOrHttpsUrl);
         return invoke<void>('host_open_external', { url: safeUrl });
       },
-      revealPath: (path) => invoke<void>('host_reveal_path', { path }),
-      assetUrl: (localPath) => convertFileSrc(localPath, 'sv-asset'),
+      revealPath: (path, scoped) => invoke<void>('host_reveal_path', { path, scoped }),
       keychain: {
         status: (provider) => invoke<KeychainStatus>('host_keychain_status', { provider }),
         set: (provider, apiKey, allowedHost) =>

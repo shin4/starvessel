@@ -202,14 +202,14 @@ impl UndoManager {
         })
     }
 
-    /// Record a confirmed peer result, or bind a built-in write to its exact output bytes.
+    /// Bind an edit to its exact output bytes.
     pub fn record_after_edit(
         &self,
         session: &str,
         turn: &str,
         root: &Path,
         rel: &str,
-        written: Option<&[u8]>,
+        written: &[u8],
     ) -> Result<()> {
         let (dir, mut manifest) = self.manifest(session, turn)?;
         let entry = manifest
@@ -218,12 +218,10 @@ impl UndoManager {
             .find(|e| e.path == rel)
             .ok_or(RuntimeError::Invalid("缺少写前备份"))?;
         let path = self.target(root, rel)?;
-        entry.post_edit = Some(match written {
-            Some(bytes) => {
-                PostEdit::Present(FileFingerprint::from_meta(&path.metadata()?)?, hash(bytes))
-            }
-            None => state(&path)?,
-        });
+        entry.post_edit = Some(PostEdit::Present(
+            FileFingerprint::from_meta(&path.metadata()?)?,
+            hash(written),
+        ));
         atomic_write_with_retry(&dir.join("manifest.json"), &serde_json::to_vec(&manifest)?)
     }
 
@@ -246,7 +244,7 @@ impl UndoManager {
                 continue;
             }
             let path = self.target(root, rel)?;
-            // Unknown postimages (crash or unconfirmed peer) require explicit overwrite.
+            // Unknown postimages (interrupted write) require explicit overwrite.
             if !force_overwrite_conflicts && entry.post_edit != Some(state(&path)?) {
                 conflicts.push(rel.clone());
                 continue;

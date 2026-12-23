@@ -62,27 +62,12 @@ pub(crate) fn unicode_env() -> impl Iterator<Item = (String, String)> {
     env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
 }
 
-pub(crate) fn executable(name: &str) -> Option<PathBuf> {
-    let path = login_path().or_else(|| env::var_os("PATH"));
-    env::split_paths(&path.unwrap_or_default())
-        .filter(|p| p.is_absolute())
-        .map(|dir| dir.join(name))
-        .find_map(|path| {
-            #[cfg(windows)]
-            let path = if path.extension().is_some() {
-                path
-            } else {
-                path.with_extension("exe")
-            };
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if path.metadata().ok()?.permissions().mode() & 0o111 == 0 {
-                    return None;
-                }
-            }
-            path.is_file().then_some(path)
-        })
+#[cfg(windows)]
+fn executable(name: &str) -> Option<PathBuf> {
+    env::split_paths(&env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(name).with_extension("exe"))
+        .find(|path| path.is_file())
 }
 
 pub fn probe_default_shell(override_shell: Option<&str>) -> ShellSpec {
@@ -127,12 +112,7 @@ pub fn build_scrubbed_env(
         .collect()
 }
 
-pub(crate) fn prepare(
-    cmd: &mut Command,
-    root: &Path,
-    secrets: &[String],
-    wildcard: bool,
-) -> Result<()> {
+fn prepare(cmd: &mut Command, root: &Path, secrets: &[String], wildcard: bool) -> Result<()> {
     let mut vars: Vec<_> = unicode_env().collect();
     if let Some(path) = login_path().and_then(|path| path.into_string().ok()) {
         vars.retain(|(key, _)| key != "PATH");

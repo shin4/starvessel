@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Play, Square } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import type {
   ConfirmRequest,
   ContextSnapshot,
@@ -56,101 +56,6 @@ export interface KineticInput {
   pendingConfirm: ConfirmRequest | null;
   /** Dictionary the labels are drawn from; defaults to the active locale. Pass it (and memo on it) from components. */
   messages?: Messages;
-}
-
-export interface KineticPlaybackController {
-  isPlaying: boolean;
-  playbackBeat: KineticBeatNum | 0;
-  frozenBeat: KineticBeatNum | null;
-  activeBeat: KineticBeatNum | null;
-  startPlayback: () => void;
-  stopPlayback: () => void;
-  togglePlayback: () => void;
-  selectBeat: (beatNum: KineticBeatNum) => void;
-  clearFreeze: () => void;
-}
-
-export const BEAT_DURATION_MS = 900;
-
-/**
- * Non-looping 4-beat (~3.6s) playback & click-to-freeze controller.
- * Static by default; settles quietly to overview after Beat 4.
- */
-export function useKineticPlayback(sessionId: string, selectedTurnIndex: number): KineticPlaybackController {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackBeat, setPlaybackBeat] = useState<KineticBeatNum | 0>(0);
-  const [frozenBeat, setFrozenBeat] = useState<KineticBeatNum | null>(null);
-  const timerIdsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  const clearTimers = () => {
-    for (const id of timerIdsRef.current) {
-      clearTimeout(id);
-    }
-    timerIdsRef.current = [];
-  };
-
-  useEffect(() => {
-    clearTimers();
-    setIsPlaying(false);
-    setPlaybackBeat(0);
-    setFrozenBeat(null);
-  }, [sessionId, selectedTurnIndex]);
-
-  useEffect(() => clearTimers, []);
-
-  const stopPlayback = () => {
-    clearTimers();
-    setIsPlaying(false);
-    setPlaybackBeat(0);
-  };
-
-  const startPlayback = () => {
-    clearTimers();
-    setFrozenBeat(null);
-    setIsPlaying(true);
-    setPlaybackBeat(1);
-
-    const t2 = setTimeout(() => setPlaybackBeat(2), BEAT_DURATION_MS);
-    const t3 = setTimeout(() => setPlaybackBeat(3), BEAT_DURATION_MS * 2);
-    const t4 = setTimeout(() => setPlaybackBeat(4), BEAT_DURATION_MS * 3);
-    const tEnd = setTimeout(() => {
-      setIsPlaying(false);
-      setPlaybackBeat(0);
-      timerIdsRef.current = [];
-    }, BEAT_DURATION_MS * 4);
-    timerIdsRef.current = [t2, t3, t4, tEnd];
-  };
-
-  const togglePlayback = () => {
-    if (isPlaying) {
-      stopPlayback();
-    } else {
-      startPlayback();
-    }
-  };
-
-  const selectBeat = (targetBeat: KineticBeatNum) => {
-    if (isPlaying) {
-      stopPlayback();
-    }
-    setFrozenBeat((prev) => (prev === targetBeat ? null : targetBeat));
-  };
-
-  const clearFreeze = () => setFrozenBeat(null);
-
-  const activeBeat: KineticBeatNum | null = isPlaying ? (playbackBeat || 1) : frozenBeat;
-
-  return {
-    isPlaying,
-    playbackBeat,
-    frozenBeat,
-    activeBeat,
-    startPlayback,
-    stopPlayback,
-    togglePlayback,
-    selectBeat,
-    clearFreeze,
-  };
 }
 
 function shortPathBase(p: string): string {
@@ -345,7 +250,6 @@ export interface LoopKineticStageProps {
   pendingConfirm: ConfirmRequest | null;
   onSelectTurn?: (turnIndex: number) => void;
   onRevealPath?: (path: string) => void;
-  playbackOverride?: KineticPlaybackController;
 }
 
 /**
@@ -365,14 +269,11 @@ export function LoopKineticStage({
   pendingConfirm,
   onSelectTurn,
   onRevealPath,
-  playbackOverride,
 }: LoopKineticStageProps) {
   const messages = useT();
   const t = messages.loopStage;
-  const internalPlayback = useKineticPlayback(session.id, selectedTurnIndex);
-  const playback = playbackOverride ?? internalPlayback;
-  const { isPlaying, frozenBeat, activeBeat, togglePlayback: handleTogglePlay, selectBeat: handleClickNode } =
-    playback;
+  const [activeBeat, setActiveBeat] = useState<KineticBeatNum | null>(null);
+  const handleClickNode = (beat: KineticBeatNum) => setActiveBeat((prev) => prev === beat ? null : beat);
   const [openBuckets, setOpenBuckets] = useState<Record<string, boolean>>({});
 
   const model = useMemo(
@@ -415,19 +316,15 @@ export function LoopKineticStage({
     context.buckets.reduce((sum, b) => sum + Math.max(0, b.tokens), 0),
   );
 
-  const turnStatusText = isPlaying
-    ? t.demoStatus(activeBeat)
-    : frozenBeat
-      ? t.frozenStatus(frozenBeat)
-      : pendingConfirm
-        ? t.waiting
-        : isRunning
-          ? t.running
-          : context.totalTokens > 0
-            ? t.done
-            : t.ready;
+  const turnStatusText = activeBeat
+    ? t.frozenStatus(activeBeat)
+    : pendingConfirm
+      ? t.waiting
+      : isRunning
+        ? t.running
+        : context.totalTokens > 0 ? t.done : t.ready;
 
-  const statusHot = isPlaying || Boolean(pendingConfirm) || isRunning;
+  const statusHot = Boolean(pendingConfirm) || isRunning;
   const telemetryLine = activeNode ? activeNode.telemetry : model.confirmTelemetry;
   const telemetryBeat = activeBeat ?? (model.confirmTelemetry ? 3 : null);
   const waitingOnUser = activeBeat === null && Boolean(pendingConfirm);
@@ -435,7 +332,6 @@ export function LoopKineticStage({
 
   return (
     <div className="flex flex-col">
-      {/* The loop as four plain rows: nothing moves until the user asks for the demo */}
       <section
         aria-label={t.loopAria}
         data-testid="loop-kinetic-stage"
@@ -485,27 +381,6 @@ export function LoopKineticStage({
               {turnStatusText}
             </span>
           </div>
-
-          {/* No aria-pressed: the label itself flips between demo and stop */}
-          <button
-            type="button"
-            data-testid="kinetic-play-btn"
-            data-playing={isPlaying ? 'true' : 'false'}
-            className="sv-play-pill shrink-0"
-            onClick={handleTogglePlay}
-          >
-            {isPlaying ? (
-              <>
-                <Square size={9} fill="currentColor" aria-hidden="true" />
-                <span>{t.stop}</span>
-              </>
-            ) : (
-              <>
-                <Play size={9} fill="currentColor" aria-hidden="true" />
-                <span>{t.demo}</span>
-              </>
-            )}
-          </button>
         </div>
 
         <div className="sv-loop-list" data-testid="compact-pips" role="group" aria-label={t.beatsAria}>
@@ -538,7 +413,6 @@ export function LoopKineticStage({
                   type="button"
                   data-testid={`compact-pip-${node.beat}`}
                   data-state={state}
-                  data-playing={isPlaying && state === 'active' ? 'true' : 'false'}
                   aria-label={t.beatAria(node.beat, node.name)}
                   onClick={() => handleClickNode(node.beat)}
                   className="sv-loop-pip"
@@ -551,7 +425,7 @@ export function LoopKineticStage({
                   data-testid={`loop-node-${node.id}`}
                   data-active={isActiveNode ? 'true' : 'false'}
                   data-dimmed={isDimmed ? 'true' : 'false'}
-                  aria-pressed={frozenBeat === node.beat}
+                  aria-pressed={activeBeat === node.beat}
                   aria-label={`${node.code} ${node.name} · ${node.metric}`}
                   onClick={() => handleClickNode(node.beat)}
                   className="sv-loop-node"

@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,672 LOC**（纯同步心脏 `sv-core` 锁定 **2,200 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,218 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**　5 个 Rust crate 共 **9,210 LOC**，其中纯同步 `sv-core` 为 **2,021 / 2,200 LOC**。Tauri 壳层 **1,064 LOC**，React 19 / Vite UI **11,767 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.8 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
 
 ---
 
@@ -14,11 +14,11 @@
 
 | # | 决议领域 | 最终锁定方案 | 工程与体验落地形态 |
 | :--- | :--- | :--- | :--- |
-| **1** | **v2.0 目标用户与工具集（`10A`）** | **开发者与技术型知识工作者** | 首发聚焦代码、Markdown、CSV/日志、终端工作流与多 Agent 协作，与 6 核内置工具及 Direction-B 严丝合缝；通用办公场景（`web_fetch`、DOCX/XLSX/PDF 提取、Python 引导）于 v2.1 借 MCP 与能力包自然扩展。 |
-| **2** | **Orca 生态协同（Direction B）** | 确认目标为 **`stablyai/orca`**，**出站优先** | StarVessel v2 是用户唯一轻盈主工作台，0% Fork Orca Electron；v2.0 首发 **2 个最干净出站驱动**（`acp-client` + `codex-client`），v2.1 补充 `claude-client`/`pi-client` 与轻量入站 `sv acp`。 |
+| **1** | **v2.0 目标用户与工具集（`10A`）** | **开发者与技术型知识工作者** | 代码、Markdown、CSV、日志与终端任务统一使用 6 个内置工具。办公能力包与 MCP 留在 v2.1。 |
+| **2** | **单机工作台** | 桌面端发起模型请求并处理确认 | 外部客户端仅可观察、插话与取消。旧会话中的委派结果保留为历史记录，详见第四节。 |
 | **3** | **本地执行与安全（`3B` 纯路线 A）** | **双端 0 行 OS 沙箱 + 诚实边界 + 最小特权加固** | v2.0 在 macOS 与 Windows 均不内置任何 OS 沙箱；以 `PathFacts` 严守内置文件工具目录边界，**诚实明示 `exec` 以当前用户权限运行**，配合进程树清理、Unix+Win 高危命令提醒、配置信任分级与父子 `--stdio` 特权 IPC 隔离守住安全底线。 |
 | **4** | **桌面 UI 壳层** | **Tauri v2 + `CoreClient` (~150 LOC) + M0 双端门禁** | 落实 6 条 Day-1 护栏（含 WebView CSP 基线）；若 2 周 M0 暴露 `WKWebView`/`WebView2` 阻塞项，即刻切换 **~700 LOC 超薄 Electron 逃生舱**；过门禁后不在 M1–M3 双维护 Electron，改用 CI 静态禁止 `ui/` 引入 `@tauri-apps/*`。 |
-| **5** | **扩展梯队与部署** | **100% 本地优先 BYOK + 反 DSH 三层扩展** | 零后端、零 PostgreSQL、零 C SQLite；Tier-1 声明式 TOML（含确定性静态 `kind = "run"`）/`SKILL.md` → Tier-2 MCP/ACP → v2.2 可选 WASM/WIT（**永久拒绝内嵌 JS/Lua/Rhai/Starlark 虚拟机**）。 |
+| **5** | **扩展梯队与部署** | **100% 本地优先 BYOK + 反 DSH 三层扩展** | 零后端、零 PostgreSQL、零 C SQLite；Tier-1 声明式 TOML（含确定性静态 `kind = "run"`）/`SKILL.md` → Tier-2 MCP → v2.2 可选 WASM/WIT（**永久拒绝内嵌 JS/Lua/Rhai/Starlark 虚拟机**）。 |
 | **6** | **彻底抛弃 v1.0 遗留包袱** | 从零重设计持久化与执行模型 | 彻底告别 v1 云端拆分、重型合规回执与 900 MB 运行时封装，以人类可读 **JSONL v1 会话树 + 诚实 `.undo/`** 取代。 |
 | **7** | **产品北极星与可理解性** | **看懂流向、与 AI 共同成长（拒绝黑盒、大而全与盲目极简）** | 不拼最强黑盒、不拼最全覆盖、也不为追求 Pi 式极简而砍掉帮助用户理解与掌控的设计；拒绝审计官僚术语，让 Agent 在 Harness 里的每一步流向清晰可见，陪伴用户「Day 1 顺手用 → Week 1 看懂流向 → Month 1 亲手塑形」。 |
 
@@ -52,27 +52,27 @@
 flowchart TD
   subgraph UILayer["桌面与外部入口 (零核心业务逻辑)"]
     UI["React 19 + Vite UI (~6k LOC · CI 禁引入 @tauri-apps/*)"]
-    SHELL["可互换极薄宿主 (~700 LOC · Tauri v2 主选 / Electron 逃生舱)"]
+    SHELL["可互换极薄宿主 (1,064 LOC · Tauri v2 主选 / Electron 逃生舱)"]
     CLI["外部 CLI / 观察者 (sv inspect / steer / cancel)"]
   end
 
   subgraph Bridge["调用者隔离的双通道本地 IPC (零 127.0.0.1 TCP 监听)"]
-    PRIV["特权通道: 父子私有匿名 --stdio 管道 (独占 Confirm/Trust/Rule/Keychain/Peer)"]
+    PRIV["特权通道: 父子私有匿名 --stdio 管道 (独占 Confirm/Trust/Rule/Keychain)"]
     EXT_IPC["普通通道: macOS UDS 0600 / Win Tokio Named Pipe+SDDL (仅只读/steer/cancel)"]
   end
 
-  subgraph Daemon["5. sv-daemon (单二进制 sv · ~1,100 LOC)"]
-    EXEC["EffectExecutor (~600 LOC · 参数化 LlmPort 与 RuntimePort · 30ms 合并 · hello 握手)"]
-    GLUE["IPC / CLI / keyring / daemon.lock (~500 LOC · 零 interprocess 依赖)"]
+  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,127 LOC)"]
+    EXEC["EffectExecutor (参数化 LlmPort 与 RuntimePort · 30ms 合并 · hello 握手)"]
+    GLUE["IPC / CLI / keyring / daemon.lock (零 interprocess 依赖)"]
 
     subgraph PureSync["纯同步 Sans-I/O 心脏 (CI 禁 tokio/reqwest/libc/windows-sys · 单测 1.5 秒内)"]
-      TYPES["1. sv-types (~500 LOC · serde + ts-rs → bindings.ts)"]
-      CORE["2. sv-core (~2,200 LOC · loop_fsm / context / tree / rules · 消费 PathFacts)"]
+      TYPES["1. sv-types (841 LOC · serde + ts-rs → bindings.ts)"]
+      CORE["2. sv-core (2,021 LOC · loop_fsm / context / tree / rules · 消费 PathFacts)"]
     end
 
     subgraph AsyncPlane["受控异步 I/O 平面 (实现 LlmPort 与 RuntimePort)"]
-      LLM["3. sv-llm (~1,700 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
-      RT["4. sv-runtime (~2,500 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL / Peers)"]
+      LLM["3. sv-llm (1,712 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
+      RT["4. sv-runtime (2,509 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL)"]
     end
   end
 
@@ -90,19 +90,19 @@ flowchart TD
   EXEC <-->|"同步 Input 与 PathFacts / 返回 Effect"| CORE
   CORE -.->|"共享契约"| TYPES
   EXEC <-->|"LlmPort (keyring 校验 Host 后注密钥)"| LLM
-  EXEC <-->|"RuntimePort (工具/进程/外部 Peer/存储)"| RT
+  EXEC <-->|"RuntimePort (工具/进程/存储)"| RT
   RT <--> FILES
 ```
 
-| # | Crate | 运行模型 | 模块构成与精准职责（v2.0 施工版） | 核心依赖 | 目标 LOC | 目标单测 |
+| # | Crate | 运行模型 | 模块构成与精准职责（v2.0 施工版） | 核心依赖 | 实测 LOC | 目标单测 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | **`sv-types`** | 纯同步 | 全系统唯一契约真源：`SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`PeerEvent`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | ~500 | <0.5s |
-| **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm` (~1,000)：5 阶段确定性 FSM、`Steer`/`FollowUp`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context` (~450)：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree` (~350)：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules` (~400)：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **~2,200** | **<1.5s** |
-| **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | ~1,500 | ~2s |
-| **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验 (~750)<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）(~380)<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）(~240)<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`）(~330)<br>• Direction-B `AgentPeer` + v2.0 **2 驱动**：`acp-client` (~400) + `codex-client` (~350) | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | ~2,500 | ~3–4s |
-| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (~600 LOC，参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳 (~500 LOC)**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | ~1,100 | ~3–4s |
+| **1** | **`sv-types`** | 纯同步 | 全系统唯一契约真源：`SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 841 | <0.5s |
+| **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,021** | **<1.5s** |
+| **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,712 | ~2s |
+| **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,509 | ~3–4s |
+| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,127 | ~3–4s |
 
-> **目标值说明（`#11`）**：文中所有 LOC（目标 **~8,000–9,000 LOC Rust**）、内存（目标 ~10–25 MB 空载守护进程）、启动时间（目标 <50ms 守护进程）与搜索延迟（2,000 会话 / ~200 MB SSD 样本目标 <80ms）均作为 **M0/M4 验收目标值**，在标准开发机（Apple M 系列 / Windows 11 x64 NVMe）实测校准，不作未测先夸的既成宣称。
+> 立项基线为约 8,000–9,000 行 Rust。上表列出当前实际行数。时间和内存仍以目标值标注，需在 Apple M 系列与 Windows 11 x64 NVMe 上分别实测。
 
 ### 2.2 健壮的 JSONL v1 会话树与诚实 Undo / Fork（吸收 `#4` & `#5`）
 
@@ -136,7 +136,7 @@ flowchart TD
 
 **回放顺序与精简恢复**
 
-- 插话和续做先以链外 `meta` 保存原文和 `queued_kind`。内核消费时，daemon 按 `step()` 返回的追加范围顺序写入正式记录，用 `input_id` 关联原文。搜索按这个 ID 合并排队记录和正式记录，优先返回正式记录，未消费的输入仍可检索。规则反馈、截断和工具参数解析失败的重试提示也按原位写入 `feedback`，投影给模型时使用用户角色。
+- 插话先以链外 `meta` 保存原文和 `queued_kind`。内核消费时，daemon 按 `step()` 返回的追加范围顺序写入正式记录，用 `input_id` 关联原文。搜索按这个 ID 合并原文和正式记录，优先返回正式记录，未消费的输入仍可检索。规则反馈、截断和工具参数解析失败的重试提示也按原位写入 `feedback`，投影给模型时使用用户角色。
 - 取消时为未消费输入追加取消标记。断电后仍无消费或取消记录的输入显示为中断。两种情况都只允许用户手动放回输入框，重启时不会执行。分叉不会让已消费输入重新出现。
 - 常规模型请求前，链外 `meta.checkpoint` 记录冻结前缀、尾部增量锚点、精简摘要和切点的持久 ID。恢复时校验检查点属于当前分支，切点在锚点之前或与之重合，且不拆开工具调用和结果。加载时补齐的工具结果标记为 `synthetic: true`，仅存在于投影中。精简切点取同组最后一条落盘记录，恢复时跳过紧随其后的临时结果。重连和从当前位置分叉均跳过临时结果和链外记录。分叉后重新建立检查点。旧会话缺少有效检查点时只回放可用历史。
 
@@ -149,8 +149,8 @@ flowchart TD
 6. **32 KiB 溢出 + 中文精准检索 + 头尾增量缓存**：>32 KiB 输出落入 `.blobs/`；历史搜索用并行 `grep-searcher` 初筛后再解析确认命中在可见文本字段（`title`/`text`/`summary`/`output`），1–2 字中文（如「鉴权」「部署」）目标 <80ms 且零 JSON 键名误命中；侧栏校验 `(name, mtime_ns, size)` 仅增量扫首行与尾 8 KB（2,000 会话目标 <5ms）。
 7. **诚实的 Undo 与 Fork 覆盖边界（`#4`）**：
    - `.undo/<turn_id>/` 记录 StarVessel `write`/`edit` 改动前原文件（≤20 MB）及 `manifest.json`（`{ path, existed_before, mtime_ns, size, content_hash }`）；>20 MB 文件写前明确提示「大文件不自动备份，修改后无法一键撤回」；撤回前比对 `mtime_ns + size + content_hash`，外部已改时温和确认。
-   - **面对 `exec` 与外部 Peer（`@Codex`/`@ACP`）绝不假装全能撤回**：`sv-runtime` 利用已有的 `ignore` crate 在回合前后做一次轻量 `(rel_path, size, mtime_ns)` 工作区扫描（~70 LOC）；ACP/Codex 确认回调若给出明确写入路径则顺手做机会式备份。UI 诚实分行呈现：**「可一键撤回（StarVessel 编辑，2 个文件）」** vs **「外部改动（`exec`/Codex，3 个文件，[查看列表 / `git diff`]）」**。
-   - 点击分叉（Fork）时明确温和提示：**「对话已分叉，磁盘文件保持原样」**。（v2.1 再演进至独立 `GIT_DIR` 影子索引与按 Peer 隔离的 Git worktree。）
+   - `exec` 前后使用 `ignore` 扫描 `(rel_path, size, mtime_ns)`，在改动列表中单列外部文件。只有具备可用备份且写后指纹匹配的文件才可还原。外部改动列入 `skippedExternal`，可用 `git diff` 审阅。
+   - 点击分叉（Fork）时明确温和提示：**「对话已分叉，磁盘文件保持原样」**。
 
 **会话删除**仅允许在空闲时执行。`sv-runtime` 先核验同名附属路径，使 `cache/index.json` 失效，再清理 `<id>.blobs/`、`<id>.undo/` 和 `<id>.jsonl.corrupt`，最后删除 `<id>.jsonl`。清理失败时保留主记录供重试，已删除的附属文件不会恢复。工作区文件不受影响。
 
@@ -176,48 +176,50 @@ flowchart TD
    - **Unix + Windows 双端高危命令提醒清单**：Unix 覆盖 `rm -rf`、`sudo`、`git push --force`、修改 `~/.ssh`/`~/.starvessel/`；Windows 同步覆盖 **`Remove-Item -Recurse -Force`、`rd /s /q`、`del /s /q`、`reg delete`、`icacls`、`schtasks`**。
    - **Windows Shell 探测序**：按 **`pwsh` → `powershell.exe` → `cmd.exe`** 探测（可在 `config.toml` 指定覆盖）。
    - **克制的环境变量清洗**：默认继承开发者本机 `PATH`/`HOME` 工具链，**永远强制清洗 `STARVESSEL_*` 及 `sv-daemon` 当前加载的 BYOK API 密钥值**；额外通配清洗 `*_TOKEN`/`*_KEY`/`AWS_*` 作为**可选安全开关（默认关闭）**，避免日常 `git push`/`gh`/`npm`/`cargo`/`aws` 莫名 401。
-   - **macOS 登录 shell `PATH`**：从 Finder / Dock 启动时系统只给最小 `PATH`。`sv daemon` 在后台运行一次用户的 `$SHELL -l -i`，只取其中的 `PATH`，供 `exec`、规则 `run` 与外部引擎使用；5 秒内读不到则补上 Homebrew 与 `~/.local/bin`。从终端启动（存在 `TERM`）时沿用终端的 `PATH`。
+   - **macOS 登录 shell `PATH`**：从 Finder / Dock 启动时系统只给最小 `PATH`。`sv daemon` 在后台运行一次用户的 `$SHELL -l -i`，只取其中的 `PATH`，供 `exec` 与规则 `run` 使用；5 秒内读不到则补上 Homebrew 与 `~/.local/bin`。从终端启动（存在 `TERM`）时沿用终端的 `PATH`。
 
 ### 2.4 双通道 IPC 隔离（`#2`）、生命周期（`#9`）、WebView 基线（`#7`）与桌面壳
 
 1. **调用者隔离的双通道本地 IPC（零 `127.0.0.1` 端口，零 `interprocess` 依赖）**：
-   - **特权通道（仅父桌面宿主 `--stdio` 私有匿名管道）**：桌面宿主启动 `sv daemon --stdio` 并独占这对匿名句柄；唯有此管道可调用 `resolveConfirm`、`setTrustMode`、`saveRule`、`keychain.set/delete`、`delegatePeer`、`createSession(workspace)`。同用户下任何外部脚本或 `exec` 子进程在操作系统层面完全拿不到该管道句柄。
-   - **普通外部通道（只读 / `steer` / `cancel`）**：macOS 采用原生 `tokio::net::UnixListener`（~20 LOC，`chmod 0600`）；Windows 采用原生 `tokio::net::windows::named_pipe::ServerOptions`（开启 `.first_pipe_instance(true)` 防抢注 + `.reject_remote_clients(true)` 防远端 SMB + ~45 LOC `windows-sys` 保护型 SDDL DACL `D:P(A;;GA;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)`）。供 CLI `sv inspect` 或外部脚本安全订阅与插话；独立终端运行 `sv run` 时直接走前台交互 TTY 确认。
+   - **特权通道（仅父桌面宿主 `--stdio` 私有匿名管道）**：桌面宿主启动 `sv daemon --stdio` 并独占这对匿名句柄；唯有此管道可调用 `resolveConfirm`、`setTrustMode`、`saveRule`、`keychain.set/delete`、`createSession(workspace)`。同用户下任何外部脚本或 `exec` 子进程在操作系统层面完全拿不到该管道句柄。
+   - **普通外部通道（只读 / `steer` / `cancel`）**：macOS 采用原生 `tokio::net::UnixListener`（~20 LOC，`chmod 0600`）；Windows 采用原生 `tokio::net::windows::named_pipe::ServerOptions`（开启 `.first_pipe_instance(true)` 防抢注 + `.reject_remote_clients(true)` 防远端 SMB + ~45 LOC `windows-sys` 保护型 SDDL DACL `D:P(A;;GA;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)`）。可经 `sv inspect` 查询会话，经 `sv steer <session_id> <text>` 插话，经 `sv cancel <session_id>` 取消运行。
 2. **诚实的凭据安全边界**：
    - `CoreClient` 彻底移除 `keychain.get()`，仅暴露 `keychain.status(provider)`（`{ configured, hint? }`）、`set` 与 `delete`，设置页在输入和提交期间处理明文，保存成功或关闭时清空输入。WebView 无法回读已保存的密钥。
+   - 只有设置页可提交用户输入的新密钥。生产构建排除浏览器夹具、验证台、压测和验证文案，并检查产物。打包期可用 `--keychain-smoke` 让随包 `sv` 在临时目录用独立随机条目验证写入、脱敏状态与删除。桌面二进制无测试入口。
    - **如实披露双 OS 钥匙串差异**：macOS Keychain 按代码签名身份实施条目级 ACL（故 M0-1 必测签名身份与 Keychain 访问）；Windows 凭据管理器（`CredReadW`）按用户登录会话隔离，**避免将已保存密钥回传 WebView，但无法防同用户下恶意未沙箱 `exec` 进程主动调用 Win32 API 窃密**。
 3. **握手、断线在途补齐与空闲退出（`#9`）**：
    - 首帧执行 `hello { proto_version, build_id }` 握手，应用升级遇版本不匹配时旧进程优雅排空退出、新宿主无缝拉起。
-   - `sv-daemon` 在内存中为活跃 Turn 维护环形 `StreamDelta` 缓冲与挂起的 `ConfirmRequest`；UI 重连 `subscribe(afterEntryId)` 时按序补发「JSONL 增量 → 活跃 Peer 快照 → 在途流缓冲 → 挂起确认卡」。日常日志通过 `peer_log` 按轨道 ID 和分片偏移量追加，每批最多 32 个连续分片。订阅快照和终态记录包含完整日志。
+   - `sv-daemon` 为活跃轮次维护在途 `StreamDelta` 缓冲和待确认的 `ConfirmRequest`。重新订阅 `subscribe(afterEntryId)` 时依次补发 JSONL 增量、在途流缓冲和待确认卡。
    - 父宿主 `--stdio` 断开且无活跃 Run/外部客户端时，宽限 **30 秒**后自动优雅退出并释放 `daemon.lock`。
    - **断线后手动重连**：daemon 意外退出时，桌面壳推送 `sv:offline`，界面保留对话与草稿、停止发送并显示「重试连接」。点击后 `CoreClient.reconnect()` 启动新 daemon，界面重新打开会话并订阅。不自动重启，避免无法启动时反复循环；中断的 Run 按 JSONL 恢复规则显示为已中断。
    - **运行中退出先询问**：⌘Q、关窗口时若有活跃 Run（含等待确认），桌面壳弹出原生对话框「继续运行 / 停止并退出」；没有活跃 Run 时直接退出。每次退出都先取消全部 Run 并等待命令终止（最多 5 秒），再关闭 daemon，避免 macOS 上留下孤儿进程。从 Dock 退出、注销或关机时系统不给询问机会，仅执行清理。
 4. **唯一前端边界 `CoreClient`（~150 LOC，`ts-rs` 导出 `bindings.ts`）**：
 
 ```ts
-// ui/src/core/client.ts — React UI 与桌面壳层的唯一隔离边界（CI 严禁 ui/ 出现 @tauri-apps/*）
+// apps/ui/src/core/client.ts — React UI 与桌面壳层的唯一隔离边界（CI 严禁 ui/ 出现 @tauri-apps/*）
 export type ServerEvent =
   | { kind: 'loop_beat'; sessionId: string; beat: LoopBeat }
   | { kind: 'context_snapshot'; sessionId: string; snapshot: ContextSnapshot }
   | { kind: 'hook_applied'; sessionId: string; hook: HookApplied } // 区分 💬 规则提醒 vs ⚙️ 规则已执行
   | { kind: 'confirm_needed'; sessionId: string; req: ConfirmRequest }
-  | { kind: 'peer_track'; sessionId: string; update: PeerTrackUpdate }
   | { kind: 'delta'; sessionId: string; delta: StreamDelta };       // 宿主 ~30ms 节流合并
 
 export interface CoreClient {
+  readonly mode: 'tauri' | 'fixture';
   onDisconnect(handler: () => void): () => void;                   // 本地 daemon 意外退出
   reconnect(): Promise<void>;                                      // 启动新 daemon，后续请求等待其就绪
   listSessions(): Promise<SessionSummary[]>;
   createSession(workspace: string | null): Promise<SessionSummary>; // workspace=null 为纯对话模式
   openSession(sessionId: string): Promise<SessionEntry[]>;
   forkSession(sessionId: string, fromEntryId: string): Promise<SessionEntry>;
-  undoTurn(sessionId: string, turnEntryId: string): Promise<{ restoredFiles: string[]; skippedExternal: string[] }>;
+  undoTurn(sessionId: string, turnEntryId: string): Promise<UndoReport>;
   searchSessions(query: string): Promise<SearchHit[]>;
   deleteSession(sessionId: string): Promise<void>;
 
-  sendMessage(sessionId: string, text: string, attachments?: string[]): Promise<void>;
+  listModelOptions(): Promise<ModelOptions>;
+  setSessionModel(sessionId: string, target: ModelTarget | null): Promise<ModelTarget>;
+  sendMessage(sessionId: string, text: string, attachments?: string[], expected?: ModelTarget): Promise<void>;
   steer(sessionId: string, text: string): Promise<void>;
-  followUp(sessionId: string, text: string): Promise<void>;
   setNotes(sessionId: string, notes: string[]): Promise<void>;
   cancelRun(sessionId: string): Promise<void>;
   resolveConfirm(id: string, decision: ConfirmDecision): Promise<void>;
@@ -226,14 +228,11 @@ export interface CoreClient {
 
   listRules(): Promise<Rule[]>;
   saveRule(rule: Rule): Promise<void>;
-  listPeers(): Promise<PeerInfo[]>;
-  delegatePeer(sessionId: string, peerId: string, task: string): Promise<void>;
 
   host: {
     pickFolder(): Promise<string | null>;
     openExternal(httpOrHttpsUrl: string): Promise<void>;            // 严限 http:/https:
-    revealPath(path: string): Promise<void>;                        // 本地文件仅在 Finder/Explorer 高亮
-    assetUrl(localPath: string): string;                            // sv-asset:// 严限 workspace + .blobs/
+    revealPath(path: string, scoped?: boolean): Promise<void>;     // 图片路径需限定到工作区或当前会话附件目录
     keychain: {
       status(provider: string): Promise<{ configured: boolean; hint?: string }>;
       set(provider: string, apiKey: string, allowedHost: string): Promise<void>;
@@ -245,10 +244,10 @@ export interface CoreClient {
 
 5. **Tauri v2 6 条 Day-1 护栏 + M0 一次性壳层决策门禁**：
    1. **Windows 安装包双轨分发**：常规 Win11 安装包实测 **~7 MB**（复用系统预装 WebView2 + ~1.8 MB Bootstrapper）；**另行提供实测 ~290 MB 的中国区/政企全离线安装包**（内置 ~280 MB WebView2 Evergreen Standalone），在断网 Windows 虚拟机实测。
-   2. **`sv-asset://` 双端源一致与严限域（`#7`）**：启用 `useHttpsScheme: true`，后端经 canonical 校验**仅允许读取当前已授权 `workspace` 与当前会话 `.blobs/`**，零 Base64 直出预览。
+   2. **本地文件定位（`#7`）**　Markdown 图片只显示文字路径。点击时，宿主经 `revealPath(path, true)` 解析真实路径，拒绝上级目录、越界符号链接以及非普通文件，仅在当前工作区或本会话 `.blobs/` 内定位。WebView 不读取图片内容，不注册本地图片协议。
    3. **无边框窗口与中文 IME 零瑕疵**：主输入框严格用原生 `<textarea>`（禁用 `contenteditable`）；Windows 禁 `transparent: true`（标准 DWM 框防搜狗/微软拼音候选窗漂移）；组字期严禁 `window.set_focus()`；macOS `Enter` 叠加 `isComposing` + 50ms 防抖。
    4. **双引擎字体与 60–120fps 流式**：默认纯色纸墨不透明表面（Vibrancy/Mica 可选）、`400/600` 字重、禁裸 `monospace`、增量 Markdown 块渲染 + 虚拟滚动。
-   5. **分层 E2E 与 Playwright WebKit 诚实界定**：CI 用 Playwright（Chromium + WebKit）测 Vite + Fixture `CoreClient`；**明确记录 Playwright WebKit 与 macOS 原生 `WKWebView` 在 Flexbox 高度、原生滚动条、`backdrop-filter` 与中文 IME 上存在真实差异，绝不替代 macOS 真机 Tauri 冒烟**。坚持 M0 门禁一次性选定壳层，**M1–M3 不双维护第二套 Electron CI**，而以零成本 CI 静态规则封死 `ui/` 零 `@tauri-apps/*` 耦合（保 ~700 LOC 4 文件可替换性）。
+   5. **分层 E2E 与 Playwright WebKit 诚实界定**：CI 用 Playwright（Chromium + WebKit）测 Vite + Fixture `CoreClient`；**明确记录 Playwright WebKit 与 macOS 原生 `WKWebView` 在 Flexbox 高度、原生滚动条、`backdrop-filter` 与中文 IME 上存在真实差异，绝不替代 macOS 真机 Tauri 冒烟**。坚持 M0 门禁一次性选定壳层，**M1–M3 不双维护第二套 Electron CI**，而以零成本 CI 静态规则封死 `ui/` 零 `@tauri-apps/*` 耦合（保 薄壳可替换性）。
    6. **WebView 安全基线（`#7`）**：严格 CSP 默认阻止远程图片与外链网络请求（Markdown 远程图默认渲染为「在浏览器中打开」占位符，防静默像素外泄）；Markdown **禁用原始 HTML 渲染**防 XSS；`openExternal` 仅放行 `http:`/`https:`，本地文件一律走 `revealPath`。
 
 ---
@@ -283,10 +282,10 @@ stateDiagram-v2
     Paused --> Settling: 用户跳过并附说明
     Paused --> Done: 用户停止
 
-    Acting --> Settling: 工具批次或确定性 run 或协同子轨完成
+    Acting --> Settling: 工具批次或确定性 run 完成
 
     Settling --> Paused: 连续卡住需要用户点拨
-    Settling --> Assembling: 有工具结果或 Steer 或规则 run/提醒或 FollowUp
+    Settling --> Assembling: 有工具结果或 Steer 或规则 run/提醒
     Settling --> Done: 任务完成或达轮次上限或卡死收口
 
     Done --> [*]
@@ -297,20 +296,20 @@ stateDiagram-v2
 | **1. `Assemble`** | `Assembling`, `Compacting` | **① 准备上下文 (`Context`)** | **`before_prompt`** | *「模型这一轮到底看见了什么？」* |
 | **2. `Reason`** | `Reasoning` | **② 模型思考 (`Model`)** | *(干净推理，借 `providers.toml` 换模型)* | *「它为什么决定这样做？」* |
 | **3. `Check`** | `Checking`, `Paused` | **③ 规则与工具 (`Tool` · 检查规则/等你确认)** | **`before_tool`** | *「动文件/跑命令前，哪条规则或信任模式起了作用？」* |
-| **4. `Act`** | `Acting` | **③ 规则与工具 (`Tool` · 执行中/外部协同)** | **`after_tool`** *(+ 工具与外部 Peer)* | *「具体做了什么？返回了什么结果？」* |
+| **4. `Act`** | `Acting` | **③ 规则与工具 (`Tool` · 执行中)** | **`after_tool`** | *「具体做了什么？返回了什么结果？」* |
 | **5. `Next`** | `Settling`, `Done` | **④ 结果与下一步 (`Next`)** | **`on_stuck`**, **`before_stop`** | *「结果如何？卡住或交卷前还要补什么？」* |
 
-*（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与**零击穿 KV Cache 机制**（`WirePrompt::system()` 永久冻结为只读前缀，会话中途新增或修改的「让 AI 记住」与规则增量按单调投影索引 `sent_base_msgs` 锚定在 `wire.messages` 尾部，绝不拆散 `Assistant(tool_calls)` 与 `ToolResult` 配对，跨越 `StickyPrefix::compact()` 自动保留，前置缓存 0 击穿）、持久化 `Steer`/`FollowUp` 双队列、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
+*（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与**零击穿 KV Cache 机制**（`WirePrompt::system()` 永久冻结为只读前缀，会话中途新增或修改的「让 AI 记住」与规则增量按单调投影索引 `sent_base_msgs` 锚定在 `wire.messages` 尾部，绝不拆散 `Assistant(tool_calls)` 与 `ToolResult` 配对，跨越 `StickyPrefix::compact()` 自动保留，前置缓存 0 击穿）、在工具配对完成后按顺序消费 `Steer`、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
 
 舷窗中的缓存比例由上一次模型用量的 `cached_read` 和本地估算的上下文总量计算。切换历史轮次只切换轮次条目，尚未还原历史缓存快照。前缀保持稳定，实际命中仍取决于服务商。
 
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
 
-**会话级模型切换**。点击输入区发送按钮旁的模型名，或在命令面板选择「切换模型」。左列为内置与用户级配置合并后的服务商，右列为本地建议、默认值和会话使用记录，也可手输 ID。不会远程探测模型或账号权限。运行中、等待确认时禁止切换。设置页只管理密钥，不改变选择。
+**会话级模型切换**。点击输入区发送按钮旁的模型名。左列为内置与用户级配置合并后的服务商，右列为本地建议、默认值和会话使用记录，也可手输 ID。不会远程探测模型或账号权限。运行中、等待确认时禁止切换。设置页只管理密钥，不改变选择。
 
-仅桌面私有 stdio 开放 `list_model_options`（默认目标及服务商 ID、主机端口、协议）和 `set_session_model`（目标为空时跟随默认）。校验传输与绑定后，sv-runtime 原子保存会话选择。分叉共享选择，历史不改写。发送时桌面传入 `expected`，目标不一致则拒绝。工具循环与压缩沿用本轮模型和服务商，每次请求复核地址、协议和密钥绑定。损坏的选择文件阻止发送，可通过重新选择恢复。
+仅桌面私有 `--stdio` 开放 `list_model_options`（默认目标及服务商 ID、主机端口、协议）和 `set_session_model`（目标为空时跟随默认）。校验传输与绑定后，sv-runtime 原子保存会话选择。分叉共享选择，历史不改写。发送时桌面传入 `expected`，目标不一致则拒绝。工具循环与压缩沿用本轮模型和服务商，每次请求复核地址、协议和密钥绑定。损坏的选择文件阻止发送，可通过重新选择恢复。
 
-默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。Peer 完成后，只有委派前的上一轮服务商明确且与当前一致、委派期间模型目标未变时才自动发送排队续做。其余情况保留为「未发送」，由用户放回输入框后按普通发送流程确认。发送前须同时通过主机与端口绑定和传输检查。除 `localhost` 和回环 IP 外，默认要求 HTTPS。用户可在 `~/.starvessel/providers.toml` 的对应服务商下设置 `allow_insecure_lan_http = true`，仅对 IPv4 私有地址和 IPv6 唯一本地地址字面量放行明文 HTTP，域名不适用。密钥和内容均会以明文传输。
+默认 `active_provider = "deepseek"`、`active_model = "deepseek-flash"`。保存密钥不切换模型。`SessionSummary.provider` 和 `model` 显示当前生效的请求目标。JSONL v1 的模型请求在 `user` 行记录可选的 `provider` 与 `model`，旧记录保持原样。桌面端继续对话时，如上一轮服务商 ID 不同或缺失，先确认再发送相关历史。
 
 结合本仓库钉死 `pi-ai@1.4.0`（2026-12 一手实测快照：42 厂商、28+ `OpenAICompletionsCompat` 开关）与开源多协议网关 `yetone/magpie` 源码分析的实证教训（零官方 SDK、4 协议手写 HTTP/SSE、跨厂商思考签名 400、Prompt Cache 字节脆弱性、慢思考 SSE 断流），`sv-llm`（~1,700 LOC）内置 **5 项关键护盾**：
 
@@ -387,52 +386,18 @@ timeout_secs = 30
 on_nonzero = "feed_stderr_to_model" # 失败时回喂报错让模型自修，通过则直接显示 ⚙️ 已执行
 ```
 
-三层扩展梯队：**Tier 1（v2.0 首发）**声明式 `SKILL.md` + 5 槽 `rules/*.toml` + `providers.toml` → **Tier 2（v2.0 出站 Peer / v2.1 完整 MCP）**受监管子进程 → **Tier 3（v2.2 可选 Feature `sv-plugin-wasm`）**`wasmtime` Component Model + 冻结 `.wit`（**永久零内置 JS/Lua/Rhai/Starlark 虚拟机**）。
+三层扩展梯队：**Tier 1（v2.0 首发）**声明式 `SKILL.md` + 5 槽 `rules/*.toml` + `providers.toml` → **Tier 2（v2.1 MCP）**受监管子进程 → **Tier 3（v2.2 可选 Feature `sv-plugin-wasm`）**`wasmtime` Component Model + 冻结 `.wit`（**永久零内置 JS/Lua/Rhai/Starlark 虚拟机**）。
 
 ---
 
-## 四、Direction-B 出站多 Agent 协同（`stablyai/orca` 开放协议互操作）
+## 四、旧会话与客户端兼容
 
-已拍板 **Direction B**：StarVessel v2 是唯一轻盈主工作台，**0% Fork Orca Electron**，亦绝不引入 PTY 模拟黑魔法，通过开放 JSON-RPC 协议将本机外部 Agent 纳为干净透明的协作者：
+会话格式保持 JSONL v1。打开历史会话不做批量迁移，也不重放任何命令。
 
-```mermaid
-flowchart LR
-  subgraph SV["StarVessel v2 主工作台 (Rust Core)"]
-    CORE["sv-core (纯同步 5 阶段循环)"]
-    EXEC["sv-daemon / EffectExecutor (经父 --stdio 授权后派发)"]
-    PEER["sv-runtime: AgentPeer 统一抽象 (~150 LOC)"]
-    CORE <-->|"Effect::RunPeer / PeerEvent"| EXEC
-    EXEC <-->|"RuntimePort"| PEER
-  end
-
-  subgraph V20["v2.0 首发 2 个高杠杆出站驱动"]
-    ACP["1. acp-client (~400 LOC · ACP v1 JSON-RPC stdio)"]
-    CODEX["2. codex-client (~350 LOC · Codex app-server JSON-RPC)"]
-  end
-
-  subgraph V21["v2.1 零改动平滑扩展"]
-    MORE["claude-client (stream-json) / pi-client (--mode rpc)"]
-    IN_ACP["轻量入站 sv acp (~250 LOC · 供 Orca/Zed/JetBrains 可选挂载)"]
-  end
-
-  subgraph LocalAgents["用户本机已安装的外部 Agent"]
-    G1["DSH / OpenCode / Gemini CLI / Goose / MiniMax Code"]
-    G2["OpenAI Codex CLI"]
-    G3["Claude Code / Local Pi"]
-  end
-
-  PEER <--> ACP
-  PEER <--> CODEX
-  PEER -.-> MORE
-  ACP <-->|"JSON-RPC 2.0 stdio"| G1
-  CODEX <-->|"JSON-RPC 2.0 stdio (支持 turn/steer)"| G2
-  MORE -.-> G3
-  IN_ACP -.->|"经 EffectExecutor 驱动"| EXEC
-```
-
-- **当前边界**。后端支持委派，桌面端可检测本地 Agent，输入框尚未接入委派。经授权的外部 Agent、命令和规则可独立联网。
-- **v2.0 首发 2 个最干净出站驱动**：① **`acp-client` (~400 LOC)** 打通 DSH (`dsh --profile acp`)、OpenCode、Gemini CLI、Goose、MiniMax Code (`mcode acp`) 等整个 ACP 生态（仓库 2026-12 实测覆盖 Orca 25 个结构化适配中 22 个背后的同一标准）；② **`codex-client` (~350 LOC)** 直连 Codex `app-server`（支持实时 `turn/steer` 插话与原生确认回调）。
-- **4 项诚实协同保障**：① 透明交接卡 `HandoffSpec`（清洗 BYOK 密钥）；② 紧凑 3 行折叠子轨 + 统一温柔确认提醒（绝不背后静默放行，且对回调中的显式目标文件顺手机会式备份至 `.undo/`，配合前后 `ignore` 扫描诚实列出全部外部改动）；③ 停止时先发 `session/cancel`/`turn/interrupt` 等待 2s 再由路线 A 进程组/Job Object 清场，`DispatchResult::Uncertain` 绝不盲目重发；④ 诚实分账 `PeerUsage`（`Exact` / `ExternalSubscription` / `Unknown`，**`Unknown` 如实显示「外部引擎未上报」，绝不伪装成 \$0**）。
+- **历史协同记录**　`peer_track` 保留原始摘要、用量、日志和文件变更。界面只读展示，未结束的状态标为结果不确定，不显示处理或停止按钮。历史 `external_peer` 改动仍按外部改动报告。
+- **历史输入**　已消费的 `follow_up` 只投影一次。未消费的 `queued_kind = "follow_up"` 和中断的插话仅能手动恢复到草稿，不会自动请求模型。
+- **接口收缩**　对外仅保留 `sv inspect`、`sv steer` 和 `sv cancel`。桌面通过 `sv daemon --stdio` 私有管道发起会话。桌面壳拒绝转发 `list_peers`、`delegate_peer` 与 `follow_up`，已握手的服务端对这些旧命令返回 `INVALID_REQUEST`。五类实时事件见 2.4 节。
+- **升级时的密钥**　正式应用不包含演示密钥写入路径。旧版本若曾用测试值覆盖凭据，需在「设置 → 模型与密钥」重新输入原密钥。升级不会自动覆盖、删除或尝试还原用户的系统凭据。
 
 ---
 
@@ -444,14 +409,14 @@ flowchart LR
 
 | 成长阶段 | 用户当下感受 | 界面自然浮现的触点（开箱全由 6 核工具真实驱动） | 用户自然掌握的 Agent 原理 |
 | :--- | :--- | :--- | :--- |
-| **Day 1 · 用起来** | *「好安静、好快、写代码查日志真顺手」* | 清爽三栏、无气泡阅读流、一行一事的步骤行（`edit  src/auth.rs  +42 −18    Diff  撤回`）、单行中文进度、**运行中 `Enter` 插话**、三档信任开关 | Agent 可边跑边带方向，且每一步改动清晰可控 |
+| **Day 1 · 用起来** | *「好安静、好快、写代码查日志真顺手」* | 默认两栏、无气泡阅读流、一行一事的步骤行（`edit  src/auth.rs  +42 −18    Diff  撤回`）、单行中文进度、**运行中 `Enter` 插话**、三档信任开关 | Agent 可边跑边带方向，且每一步改动清晰可控 |
 | **Week 1 · 看懂它** | *「原来上下文和缓存是这样省钱提速的！」* | 顶栏右上角微缩舷窗胶囊 → `⌘.` 推开**舷窗抽屉**：4 拍循环、唯一一把上下文构成尺 + 4 桶白话上下文与缓存复用率、`⑂ 换个思路` 按需分叉、一键打开 `.jsonl` | 理解「大模型无状态、每轮重装 4 桶」「Sticky Prefix 缓存复用」「分叉不污染原主线」 |
-| **Month 1 · 改造它** | *「这是真正听我指挥的专属工作台！」* | 纠偏一键 `[存为规则]` → 自动落为可读 `.toml` 挂入 5 槽（支持 `💬 提醒` 与确定性 `⚙️ 执行 cargo check`）；v2.1 展开 5 槽可视化看板与 MCP；用 `@Codex`/`@ACP` 在折叠子轨协同重构 | 理解「确定性 Hook 与 Prompt 的分工」「无残留可插拔循环」「多 Agent 协同分工」 |
+| **Month 1 · 改造它** | 把常用纠偏留在自己的工作台 | 将插话保存为全局规则。通过可读 TOML 在 5 个时机添加提醒或有界的静态命令，例如 `cargo check`。 | 区分模型提示与确定性规则，了解执行边界。 |
 
 ### 5.2 晨纸星夜双主题与双端高工艺字体/IME 纪律
 
-- **反「AI Slop」铁律与「刻度」瑞士编辑风**：零紫粉霓虹、零通用聊天气泡、零闪烁星星、零虚假转圈、零盒套盒视觉噪音。**没有卡片、没有投影、没有渐变**：区域只靠 1px 发丝线与留白分隔，统一 `2px` 圆角；坚持**左侧 `48px` 等宽回合轻轨**、**一行一事的步骤行**（`类别 | 内容 | 状态与操作`，思考 / 规则 / 工具 / 改动同一种行）、**2px 顶缘状态丝**，以及 **晨纸（Paper Light：`#F7F6F3` 画布 / `#EEEDE8` 选中行与表单面 / `#111110` 墨黑）与碳黑星夜（Carbon Dark：`#0B0C0E` 画布 / `#15171B` 面 / `#F4F3EF` 银白墨）**双原生一等公民。**信号朱红 `#EA4B1E` / `#FF5B2E` 只表示一件事：在等你**（运行中用墨色，不用朱红）；外部协同子轨一律用**虚线**区分，不再使用第二种强调色。状态记号统一为 `■ 已完成 / ○ 进行中 / ● 等你 / □ 未开始`；Diff 为单色（新增行落在面色上，删除行淡化加删除线）。
-- **极简两栏与两态舷窗**：主界面默认两栏为 `224px 会话栏 | 对话（正文 ≤ 800px）`。平时安静无右侧仪表盘，仅在顶栏右上角保留一枚极简**舷窗胶囊**（内嵌微缩构成条：**斜纹 = 复用的缓存，实心 = 本轮新算，留白 = 窗口余量**；待确认时亮朱红点）。按 `⌘.` 或点击胶囊平滑推开唯一的 **380px 舷窗抽屉**（默认仅 `透视 | 规则` 两页签，产生分叉后按需浮现 `分支` 页签）：内含静息 4 拍循环（点击定格、点击「演示」才逐格走完，严格遵从 `prefers-reduced-motion`）、唯一一根零内嵌文字上下文构成尺、可原地展开含文件定位链接的四桶表、以及去代码枚举的全白话 5 时机规则表与全套 WAI-ARIA Tablist 键盘漫游。对话流中已完成的思考、常规只读工具与提醒默认折叠为单行摘要（点击展开），仅文件改动卡、报错步骤、外部协同子轨与底部**决策区**（1.5px 墨色顶缘）始终摊开；设置是 `⌘,` 打开的整页。
+- **反「AI Slop」铁律与「刻度」瑞士编辑风**：零紫粉霓虹、零通用聊天气泡、零闪烁星星、零虚假转圈、零盒套盒视觉噪音。**没有卡片、没有投影、没有渐变**：区域只靠 1px 发丝线与留白分隔，统一 `2px` 圆角；坚持**左侧 `48px` 等宽回合轻轨**、**一行一事的步骤行**（`类别 | 内容 | 状态与操作`，思考 / 规则 / 工具 / 改动同一种行）、**2px 顶缘状态丝**，以及 **晨纸（Paper Light：`#F7F6F3` 画布 / `#EEEDE8` 选中行与表单面 / `#111110` 墨黑）与碳黑星夜（Carbon Dark：`#0B0C0E` 画布 / `#15171B` 面 / `#F4F3EF` 银白墨）**双原生一等公民。**信号朱红 `#EA4B1E` / `#FF5B2E` 只表示一件事：在等你**（运行中用墨色，不用朱红）；旧会话的外部记录用虚线区分。状态记号统一为 `■ 已完成 / ○ 进行中 / ● 等你 / □ 未开始`；Diff 为单色（新增行落在面色上，删除行淡化加删除线）。
+- **极简两栏与两态舷窗**：主界面默认两栏为 `224px 会话栏 | 对话（正文 ≤ 800px）`。平时安静无右侧仪表盘，仅在顶栏右上角保留一枚极简**舷窗胶囊**（内嵌微缩构成条：**斜纹 = 复用的缓存，实心 = 本轮新算，留白 = 窗口余量**；待确认时亮朱红点）。按 `⌘.` 或点击胶囊平滑推开唯一的 **380px 舷窗抽屉**（默认仅 `透视 | 规则` 两页签，产生分叉后按需浮现 `分支` 页签）：内含静息 4 拍循环（点击单拍查看，再次点击取消选中，严格遵从 `prefers-reduced-motion`）、唯一一根零内嵌文字上下文构成尺、可原地展开含文件定位链接的四桶表、以及去代码枚举的全白话 5 时机规则表与全套 WAI-ARIA Tablist 键盘漫游。对话流中已完成的思考、常规只读工具与提醒默认折叠为单行摘要（点击展开），仅文件改动卡、报错步骤与底部**决策区**（1.5px 墨色顶缘）始终摊开；设置是 `⌘,` 打开的整页。
 - **跨平台中英混排与 IME 铁律**：正文字体栈 `'Geist', 'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif`；等宽栈 `'Geist Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI'`（**末尾严禁裸 `monospace`**；Geist / Geist Mono 的拉丁子集随包分发（OFL 1.1，约 52 KB），字体绝不从网络加载；中文走系统字体）；全局只用 `400`/`600` 字重；数字强制 `tabular-nums`；组字期（`isComposing` / `keyCode === 229`）确认条自动降级为输入框上方 40px 轻条，绝不抢焦吞字。
 
 ### 5.3 核心界面蓝图（`10A` 开发者真实任务 · 100% 由 6 核工具驱动）
@@ -460,7 +425,7 @@ flowchart LR
 
 ```text
 ┌───┬─────────────────────────────────────────────┬──────────────────────────────────┐
-│ ◎ │ 重构 JWT 刷新逻辑    [● 舷窗 ▓▓▪░ 24.6k ⌘.] [⌘K]│ [透视] [规则]            ×│
+│ ◎ │ 重构 JWT 刷新逻辑    [● 舷窗 ▓▓▪░ 24.6k ⌘.]     │ [透视] [规则]            ×│
 │ + │─ ①上下文 ─▶ ②思考 ─▶ ③工具与规则 ─▶ ④下一步 │──────────────────────────────────│
 │   │ 📌 让 AI 记住：不加新 crate · 兼容现有错误码 │ 正在看：第 02 轮 · 第 2 步       │
 │!1 │                                             │                                  │
@@ -483,26 +448,11 @@ flowchart LR
 │   │  │ ▸ [✎ 改一下再执行]                     │ │  刚完成 singleflight 锁改造，  │
 │   │  │   [跳过并说明原因]  [执行 ↵]           │ │  运行定向单测验证并发刷新竞态。│
 │   │  └────────────────────────────────────────┘ │                                  │
-│⚙  │  草稿已保留 · Enter 插话 · ⌘Enter 排队      │  [打开本地 .jsonl 会话文件 ↗]    │
+│⚙  │  草稿已保留 · Enter 插话 · 双按 Esc 停止      │  [打开本地 .jsonl 会话文件 ↗]    │
 └───┴─────────────────────────────────────────────┴──────────────────────────────────┘
 ```
 
-**视图 B · Direction-B 外部协同子轨（v2.0 首发 `@Codex` / `@ACP`；v2.1 叠加 `gix` 多文件 Diff 划词纠偏）**：
-
-```text
-  03   ╭──────────────────────────────────────────────────────────────────╮
-       │ 接口契约确认好了，让 @Codex 按第 3 节方案把支付路由一起重构吧。   │
-       ╰──────────────────────────────────────────────────────────────────╯
-       已将第 3 节方案与目录交给 Codex 协同处理（完成后自动扫描改动文件）：
-
-       ┌─ ◈ Codex · 协同子轨 ──────────────────── 进行中 00:36 · [展开] [停止] ─┐
-       │ 交接内容  「第 3 节接口设计摘要」 + 目录 ./server/api  [查看交接内容]  │
-       │ 当前进度  正在修改 routes/payment.ts (已改 2/3 个文件)                 │
-       │ ⏳ 需要你  Codex 想运行 npm test 验证改动                  [去处理 ↵]  │
-       └────────────────────────────────────────────────────────────────────────┘
-```
-
-**视图 C · 5 槽循环规则轨道（v2.0 首发列表开关 + 纠偏一键「存为规则」，v2.1 升级为 `⌘⇧R` 可视化 5 槽看板）**：
+**视图 B · 5 槽循环规则轨道（v2.0 首发列表开关 + 纠偏一键「存为规则」，v2.1 升级为 `⌘⇧R` 可视化 5 槽看板）**：
 
 ```text
   ① 发给模型前        ② 调工具前          ③ 调工具后          ④ 反复卡住时        ⑤ 交付收尾前
@@ -515,7 +465,7 @@ flowchart LR
  [+ 加一条想法]      [+ 加一条想法]      [+ 加一条想法]      [+ 加一条想法]      [+ 加一条想法]
 ```
 
-**核心快捷键体系**：`⌘K`/`Ctrl+K` 全局命令面板、`⌘.`/`Ctrl+.` 推开/收起 380px 舷窗抽屉、`Enter`（运行中）即时插话、`⌘Enter`/`Alt+Enter` 排队续做、`⌘⇧F` 分叉试新思路、`⌘⇧R` 规则、`⌘,` 设置、`Esc Esc` 优雅急停。
+**常用快捷键**　`⌘.` 打开或收起舷窗，`⌘⇧F` 分叉，`⌘⇧R` 打开规则，`⌘,` 打开设置。Windows 上用 `Ctrl` 替代 `⌘`。`Enter` 发送或在运行中插话，`Shift+Enter` 换行，500 毫秒内连续两次按 `Esc` 停止。`⌘Enter`、`Ctrl+Enter` 和 `Alt+Enter` 保留草稿。
 
 ### 5.4 端到端交互时序：特权 `--stdio`、`PathFacts`、插话纠偏与诚实 Undo
 
@@ -558,8 +508,8 @@ sequenceDiagram
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |
-| **v2.0 · 开发者星舟工作台** | • **认证平台**：macOS 14+ `arm64` & Windows 11 `x64`（Win `arm64` 实验性）<br>• **5-Crate Rust Core（目标 ~8,000–9,000 LOC）**：纯同步 `sv-core`（锁定 ~2,200 LOC + CI 依赖门禁；5 阶段 FSM、4 桶上下文、Sticky Prefix、`Steer`/`FollowUp`、`Length` 熔断、JSONL v1 唯一纯解析器、`PathFacts` + `#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）、`sv-llm`（4 协议 + `ThoughtBlock` + Claude 缓存 + 双超时 + `providers.toml` 含 Magpie 兼容）、`sv-runtime`（6 核工具 + 纯路线 A `3B` 监管 + Win/Unix 高危清单 + 诚实 Undo/前后扫描 + `similar` Diff + JSONL/中文检索 + **2 驱动 `acp-client` & `codex-client`**）、`sv-daemon`（`EffectExecutor` 端口化 + 父子 `--stdio` 特权隔离 + 原生 Tokio UDS/Named Pipe SDDL + `hello`/重连补齐/30s 空闲退出 + `keyring`）<br>• **Tauri v2 薄壳（~870 LOC，6 条护栏含 WebView CSP）+ React/Vite UI**<br>• **体验**：晨纸/星夜、单行折叠过程 + 清爽改动卡、三档信任（首启 `Ask` + 诚实 `exec` 说明）+ IME 确认卡（含改参）、`Enter`/`⌘Enter`、多条「让 AI 记住」、`⌘.` 两态舷窗（4 拍 + 一把尺 + 4 桶 + 按需分叉 + 打开 `.jsonl`）、全白话规则开关与一键「存为规则」、Direction-B 折叠子轨、`⌘K` | **目标 ~8–9k LOC Rust**<br>Win 常规包实测 **~7 MB**；离线 Win 包实测 **~290 MB**<br>**现实周期 12–14 周** |
-| **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ `claude-client` / `pi-client` / 轻量入站 `sv acp` + Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 按 Peer Worktree + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
+| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,210 LOC。 |
+| **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
 | **v2.2 · 可选高阶生态延展** | • **Tier-3 WASM 插件**（`wasmtime` + WASI 0.3 / `.wit`，Feature `sv-plugin-wasm`，*按需启用*）<br>• 受控自定义 Artifact 渲染器（安全 HTML/图表/表格预览）、可选 A2A v1 远程协同、若用户需要再以可选插件提供轻量系统沙箱 | 模块化按需挂载 |
 
 > [!WARNING]
@@ -579,9 +529,9 @@ sequenceDiagram
 
 | Spike | 验证目标 | 双端硬通过标准（Pass Gate） | 未通过时的预设方案 |
 | :--- | :--- | :--- | :--- |
-| **M0-1** | **Tauri v2 + `CoreClient` + 中文 IME + macOS 签名/Keychain** | 无边框窗口、晨纸/星夜、原生 `<textarea>` 在 **macOS 拼音 + Win 微软拼音 + 搜狗输入法** 零漂移/零吞字/40px 降级确认条正常；`sv-asset://` 限域与严格 WebView CSP（拦远程图）生效；200 tok/s 流式目标 ≥60fps；断网 Win 虚拟机通过离线 WebView2 检验；**macOS Developer ID 签名/公证与 Keychain 静默读写实测通过**（真机验证，不以 Playwright WebKit 替代）。 | 若 `WKWebView`/`WebView2` 存在无法绕过的 IME/渲染硬伤，**立刻触发 ~700 LOC 超薄 Electron 逃生舱**，0 行 Core 与 UI 返工。 |
+| **M0-1** | **Tauri v2 + `CoreClient` + 中文 IME + macOS 签名/Keychain** | 无边框窗口、晨纸/星夜、原生 `<textarea>` 在 **macOS 拼音 + Win 微软拼音 + 搜狗输入法** 零漂移/零吞字/40px 降级确认条正常；本地图片仅允许限域定位，远程图片不自动加载，正式包不含技术验证入口；200 tok/s 流式目标 ≥60fps；断网 Win 虚拟机通过离线 WebView2 检验；**macOS Developer ID 签名/公证与 Keychain 静默读写实测通过**（真机验证，不以 Playwright WebKit 替代）。 | 若 `WKWebView`/`WebView2` 存在无法绕过的 IME/渲染硬伤，**立刻触发 ~700 LOC 超薄 Electron 逃生舱**，0 行 Core 与 UI 返工。 |
 | **M0-2** | **`sv-llm` 国产/国际模型 Golden SSE 与 `ThoughtBlock`** | `openai_chat` + `providers.toml`、`openai_responses`、`anthropic_messages` 实测/回放通过 **DeepSeek（`reasoning_content`）、GLM（`zai_tool_stream`）、Kimi、Qwen、Anthropic（`auto_hybrid` 缓存）**、`Length` 截断保护、**跨厂商切换剥离 `opaque` 思考块不报 400**、慢思考看门狗，固化为 <1s `cargo test` 回归集。 | 在 `providers.toml` 补齐开关并扩充 Golden SSE 夹具。 |
-| **M0-3** | **Direction-B `acp-client` + `codex-client` 与进程树清理** | 真实打通 `stdio` JSON-RPC 握手、流式进度、确认回调透出、`codex-client` `turn/steer`、BYOK 密钥清洗、Windows Shell 探测序，以及停止后 **macOS `setpgid`/`killpg`** 与 **Windows Job Object (`KILL_ON_JOB_CLOSE`)** 零残留子进程。 | 调整优雅退出等待窗与 Windows 子进程句柄继承。 |
+| **M0-3** | **本地命令与进程树清理** | 流式输出、确认与改参、静态规则命令、BYOK 密钥清洗、Windows Shell 探测顺序。取消后 macOS `setpgid`/`killpg` 和 Windows Job Object (`KILL_ON_JOB_CLOSE`) 应清理整个子进程树。 | 调整退出等待时间与 Windows 句柄继承。 |
 | **M0-4** | **JSONL v1 + `PathFacts` + 中文检索 + 诚实 `.undo/`** | 验证 `"v":1`、随机 8-hex ID、孤儿重挂、**未配对 `tool_call` 占位修复**、尾行 `.corrupt` 留底、2,000 会话 `cache/index.json`（目标 <5ms）、并行 `grep-searcher` 1–2 字中文（目标 <80ms 零 JSON 键误命中）、Win 10/30/80ms 原子写重试、**symlink 越界被 `PathFacts` 拦截**，以及 `.undo/` 还原 + 前后 `ignore` 外部改动扫描双端全通。 | 调优退避间隔或头尾扫描缓冲；绝不轻易回退 SQLite。 |
 | **M0-5** | **纯路线 A（`3B`）安全底线自动化门禁（4 项必过测试）** | ① `exec` 子进程尝试连接外部 UDS/Named Pipe 发送 `resolveConfirm`/`setTrustMode`/`saveRule` 被**硬拒止**；② Agent 尝试写入 `.starvessel/` 或 `~/.starvessel/` **必触发确认**，项目级 `Allow`/`run`/`providers.toml` 覆写被**无视/拦截**；③ 修改 `base_url` 主机名后未重新确认前**阻断发送 Keychain API Key**；④ Windows 同机另一本地用户连接保护型 SDDL Named Pipe 被 OS 内核直接拒止（`ERROR_ACCESS_DENIED`）。 | 未全绿绝不合入 M1；逐项加固直至 4 项自动化测试永久入 CI。 |
 
@@ -590,13 +540,13 @@ sequenceDiagram
 | 阶段 | 周次 | 核心里程碑交付 | 阶段出口验收 |
 | :--- | :--- | :--- | :--- |
 | **M0 · 双端技术与安全门禁** | 第 1–2 周 | 初始化 5-Crate 工作区、`ts-rs` 管线与 `sv-core` CI 依赖门禁；双端真机跑绿 **`M0-1` 至 `M0-5`**；一次性拍板 Tauri v2 或 Electron。 | 5 项门禁在 macOS 14+ & Win11 x64 全绿，签名/CI 流水线跑通。 |
-| **M1 · 纯同步心脏与模型层** | 第 3–5 周 | 完成 `sv-types`、`sv-core`（5 阶段 FSM、4 桶上下文、JSONL v1 唯一解析器、`PathFacts` 策略、`#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）与 `sv-llm`（含 `ThoughtBlock` 与双超时）。 | `sv-core` 100% 确定性单测 <1.5s 全绿；`sv run` 跑通主流国产/国际 BYOK 与跨模型切换。 |
-| **M2 · 纯路线 A 运行时与协同** | 第 6–8 周 | 完成 `sv-runtime`（6 核工具、纯路线 A 监管、诚实 `.undo/` + 前后扫描、`acp-client` + `codex-client`）与 `sv-daemon`（端口化 `EffectExecutor` 异步确定性测试、双通道 IPC、`hello`/重连补齐/30s 退出）。 | `tokio::time::pause()` 并发测试全绿；集成测试跑通「改码 → 规则 `cargo check` → 撤回 → `@Codex`/`@ACP` 协同与急停清场」。 |
-| **M3 · 舷窗 UI 与成长曲线** | 第 9–11 周 | 落地 `CoreClient`（CI 禁 `@tauri-apps/*`）与高工艺前端：晨纸/星夜、单行折叠过程 + 清爽改动卡、三档信任与诚实文案、IME 安全确认卡（含改参）、`Enter`/`⌘Enter`、「让 AI 记住」、`⌘.` 两态舷窗、一键「存为规则」、Direction-B 折叠子轨、`⌘K`、WebView CSP。 | 团队开发者内部狗粮（Dogfooding）全面开跑；新人 30 秒上手、10 秒看懂 4 拍循环与 4 桶上下文。 |
+| **M1 · 纯同步心脏与模型层** | 第 3–5 周 | 完成 `sv-types`、`sv-core`（5 阶段 FSM、4 桶上下文、JSONL v1 唯一解析器、`PathFacts` 策略、`#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）与 `sv-llm`（含 `ThoughtBlock` 与双超时）。 | `sv-core` 100% 确定性单测 <1.5s 全绿；桌面私有 `--stdio` 链路跑通主流国产/国际 BYOK 与跨模型切换。 |
+| **M2 · 纯路线 A 运行时与 IPC** | 第 6–8 周 | 完成 `sv-runtime`（6 核工具、纯路线 A 监管、诚实 `.undo/` + 前后扫描）与 `sv-daemon`（端口化 `EffectExecutor` 异步确定性测试、双通道 IPC、`hello`/重连补齐/30s 退出）。 | `tokio::time::pause()` 并发测试全绿；集成测试跑通「改码 → 规则 `cargo check` → 撤回 → 中断运行与进程清理」。 |
+| **M3 · 舷窗 UI 与成长曲线** | 第 9–11 周 | 落地 `CoreClient`（CI 禁 `@tauri-apps/*`）与高工艺前端：晨纸/星夜、单行折叠过程 + 清爽改动卡、三档信任与诚实文案、IME 安全确认卡（含改参）、`Enter` 插话、「让 AI 记住」、`⌘.` 两态舷窗、一键「存为规则」、WebView CSP。 | 团队开发者内部狗粮（Dogfooding）全面开跑；新人 30 秒上手、10 秒看懂 4 拍循环与 4 桶上下文。 |
 | **M4 · 双端打磨、打包与 v2.0 发布** | 第 12–14 周 | Playwright (Chromium+WebKit) UI 回归 + macOS/Win11 真机字体/DPI/IME 精修、120fps 压测、macOS 公证与 Windows 双轨打包（实测 ~7 MB 常规包 + ~290 MB 离线包）、全量安全复测。 | **StarVessel v2.0 正式发布（macOS 14+ `arm64` & Win11 `x64`）**，随即转入 v2.1（MCP + 办公能力包 + 5 槽可视化看板 + `gix` 多文件 Diff）。 |
 
 > [!TIP]
-> **若需硬守 10 周发布窗口的预设裁切序**（绝不牺牲安全门禁 `M0-5`、纯同步内核质量与中文 IME 工艺）：① `google_genai` 驱动顺延 v2.0.1 → ② Win `arm64` 保持实验性 → ③ 规则列表管理 UI 先走明文目录编辑 + 纠偏一键生成 → ④ 第 2 个外部 Peer 驱动顺延 v2.0.1（v2.0.0 先保最稳的 1 个主力驱动）。
+> 版本裁切仍需守住 `M0-5`、纯同步内核与中文 IME。发布前分别验证双端安装包、平台凭据、最高权限操作和旧会话的只读兼容性。
 
 ---
 
