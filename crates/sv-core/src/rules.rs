@@ -185,17 +185,19 @@ pub struct ApprovedToolCall {
     pub call: ToolCallItem,
     pub path_facts: Option<PathFacts>,
 }
+pub fn tool_target<'a>(tool: &str, args: &'a serde_json::Value) -> &'a str {
+    match (tool, args.as_object()) {
+        ("grep" | "find", Some(m)) if !m.contains_key("path") => ".",
+        ("exec", _) => args["command"].as_str().unwrap_or_default(),
+        _ => args["path"].as_str().unwrap_or_default(),
+    }
+}
 impl ApprovedToolCall {
     pub(crate) fn readonly(&self) -> bool {
         matches!(self.call.name.as_str(), "read" | "grep" | "find")
     }
     pub(crate) fn target(&self) -> &str {
-        let key = match (self.call.name.as_str(), self.call.args.as_object()) {
-            ("grep" | "find", Some(m)) if !m.contains_key("path") => return ".",
-            ("exec", _) => "command",
-            _ => "path",
-        };
-        self.call.args[key].as_str().unwrap_or_default()
+        tool_target(&self.call.name, &self.call.args)
     }
     pub(crate) fn valid(&self, has_workspace: bool) -> bool {
         let inside = self.path_facts.as_ref().is_some_and(|f| f.inside_workspace);

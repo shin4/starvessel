@@ -11,7 +11,7 @@ use std::{
 };
 use sv_core::{
     loop_fsm::LoopInput as Input,
-    rules::*,
+    rules::{tool_target, TrustedProjectState},
     tree::{self, SessionTree},
 };
 
@@ -58,7 +58,7 @@ struct Run {
 }
 struct Pending {
     req: ConfirmRequest,
-    internal: Option<String>,
+    internal: String,
     peer: bool,
 }
 struct SessionRules {
@@ -112,8 +112,7 @@ impl<B> State<B> {
     }
     fn confirm(&mut self, mut req: ConfirmRequest, peer: bool) {
         // Kernel IDs are local to a turn. A stale decision must never authorize a new request.
-        let internal = (!req.id.is_empty()).then(|| std::mem::take(&mut req.id));
-        req.id = format!("{:016x}", rand::random::<u64>());
+        let internal = std::mem::replace(&mut req.id, format!("{:016x}", rand::random::<u64>()));
         self.pending.insert(req.id.clone(), Pending { req: req.clone(), internal, peer });
         self.emit(ServerEvent::ConfirmNeeded { session_id: req.session_id.clone(), req });
     }
@@ -497,84 +496,25 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         Ok(reply)
     }
 
-    pub fn evaluate_and_gate_tool(&self, id: &str, tool: &str, target: &str, args: &str) -> Result<PolicyDecision> {
-        self.gate(&mut self.state.lock().unwrap(), id, tool, target, args)
-    }
-    fn gate(&self, s: &mut State<B>, id: &str, tool: &str, target: &str, args: &str) -> Result<PolicyDecision> {
-        let tree = self.load(id)?;
-        let root = root(&tree);
-        let mode = s.mode(id, root);
-        let SessionRules { rules, project_hash, trusted_project } = s.rules_for(root, &s.global)?;
-        let exec = tool == "exec";
-        let facts = (!exec).then(|| self.rt.path_facts(target, root.map(Path::new), &self.home)).transpose()?;
-        let decision = evaluate_tool_call(&ToolEvalContext {
-            tool_name: tool,
-            command: exec.then_some(target),
-            path_facts: facts.as_ref(),
-            trust_mode: mode,
-            has_workspace: root.is_some(),
-            rules: &rules,
-            trusted_project: trusted_project.as_ref(),
-            project_hash: project_hash.as_deref(),
-            ..Default::default()
-        });
-        if let PolicyDecision::Ask { reason, is_config_write, is_high_impact, can_upgrade_to_workspace } = decision {
-            let req = ConfirmRequest {
-                id: String::new(),
-                session_id: id.into(),
-                tool_name: tool.into(),
-                title: "确认本次操作".into(),
-                command_or_path: target.into(),
-                args_json: args.into(),
-                trust_mode: mode,
-                reason: reason.into(),
-                is_high_impact: Some(is_high_impact),
-                is_config_write: Some(is_config_write),
-                can_upgrade_to_workspace: Some(can_upgrade_to_workspace),
-            };
-            s.confirm(req, false);
-        }
-        Ok(decision)
-    }
     fn resolve(&self, s: &mut State<B>, id: &str, decision: ConfirmDecision) -> Result<()> {
         let Pending { req, internal, peer } = s.pending.get(id).ok_or(NotFound)?;
-        let sid = req.session_id.clone();
+        let sid = &req.session_id;
         let mut updated_path_facts = None;
         if let ConfirmDecision::EditAndApprove { ref edited_args_json } = decision {
             if *peer || req.tool_name == "rule" {
                 return Err(Invalid);
             }
             let args: Value = serde_json::from_str(edited_args_json)?;
-            let args = args.as_object().ok_or(Invalid)?;
-            let tool = req.tool_name.clone();
-            let path = match tool.as_str() {
-                "grep" | "find" if !args.contains_key("path") => ".",
-                "exec" => args.get("command").and_then(Value::as_str).ok_or(Invalid)?,
-                _ => args.get("path").and_then(Value::as_str).ok_or(Invalid)?,
-            };
+            let path = tool_target(&req.tool_name, &args);
             if path.trim().is_empty() {
                 return Err(Invalid);
             }
-            if internal.is_none() {
-                s.pending.remove(id);
-                self.gate(s, &sid, &tool, path, edited_args_json)?;
-                return Ok(());
-            }
-            if tool != "exec" {
-                let tree = self.load(&sid)?;
+            if req.tool_name != "exec" {
+                let tree = self.load(sid)?;
                 updated_path_facts = Some(self.rt.path_facts(path, root(&tree).map(Path::new), &self.home)?);
             }
         }
-        if let Some(confirm_id) = internal {
-            s.forward(&sid, Input::ConfirmResolved { confirm_id: confirm_id.clone(), decision, updated_path_facts })?;
-        } else if decision == ConfirmDecision::Cancel {
-            s.forward(&sid, Input::Cancel)?;
-        } else if req.can_upgrade_to_workspace == Some(true)
-            && !*peer
-            && matches!(decision, ConfirmDecision::Approve { upgrade_trust_mode: Some(TrustMode::Workspace) })
-        {
-            s.modes.insert(sid, TrustMode::Workspace);
-        }
+        s.forward(sid, Input::ConfirmResolved { confirm_id: internal.clone(), decision, updated_path_facts })?;
         s.pending.remove(id);
         Ok(())
     }
