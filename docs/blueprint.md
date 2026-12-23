@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**　5 个 Rust crate 共 **9,210 LOC**，其中纯同步 `sv-core` 为 **2,021 / 2,200 LOC**。Tauri 壳层 **1,064 LOC**，React 19 / Vite UI **11,767 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.8 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
+> **当前实现快照**　5 个 Rust crate 共 **9,282 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,064 LOC**，React 19 / Vite UI **11,262 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.8 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
 
 ---
 
@@ -51,7 +51,7 @@
 ```mermaid
 flowchart TD
   subgraph UILayer["桌面与外部入口 (零核心业务逻辑)"]
-    UI["React 19 + Vite UI (~6k LOC · CI 禁引入 @tauri-apps/*)"]
+    UI["React 19 + Vite UI (11,262 LOC · CI 禁引入 @tauri-apps/*)"]
     SHELL["可互换极薄宿主 (1,064 LOC · Tauri v2 主选 / Electron 逃生舱)"]
     CLI["外部 CLI / 观察者 (sv inspect / steer / cancel)"]
   end
@@ -61,18 +61,18 @@ flowchart TD
     EXT_IPC["普通通道: macOS UDS 0600 / Win Tokio Named Pipe+SDDL (仅只读/steer/cancel)"]
   end
 
-  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,127 LOC)"]
+  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,117 LOC)"]
     EXEC["EffectExecutor (参数化 LlmPort 与 RuntimePort · 30ms 合并 · hello 握手)"]
     GLUE["IPC / CLI / keyring / daemon.lock (零 interprocess 依赖)"]
 
     subgraph PureSync["纯同步 Sans-I/O 心脏 (CI 禁 tokio/reqwest/libc/windows-sys · 单测 1.5 秒内)"]
-      TYPES["1. sv-types (841 LOC · serde + ts-rs → bindings.ts)"]
-      CORE["2. sv-core (2,021 LOC · loop_fsm / context / tree / rules · 消费 PathFacts)"]
+      TYPES["1. sv-types (981 LOC · serde + ts-rs → bindings.ts)"]
+      CORE["2. sv-core (2,020 LOC · loop_fsm / context / tree / rules · 消费 PathFacts)"]
     end
 
     subgraph AsyncPlane["受控异步 I/O 平面 (实现 LlmPort 与 RuntimePort)"]
-      LLM["3. sv-llm (1,712 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
-      RT["4. sv-runtime (2,509 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL)"]
+      LLM["3. sv-llm (1,693 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
+      RT["4. sv-runtime (2,471 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL)"]
     end
   end
 
@@ -96,11 +96,11 @@ flowchart TD
 
 | # | Crate | 运行模型 | 模块构成与精准职责（v2.0 施工版） | 核心依赖 | 实测 LOC | 目标单测 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | **`sv-types`** | 纯同步 | 全系统唯一契约真源：`SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 841 | <0.5s |
-| **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,021** | **<1.5s** |
-| **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,712 | ~2s |
-| **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,509 | ~3–4s |
-| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,127 | ~3–4s |
+| **1** | **`sv-types`** | 纯同步 | 共享模型消息 `LlmMessage`、系统段 `SystemSegment` 和 6 个工具的参数、描述与访问类型。桌面契约包括 `SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 981 | <0.5s |
+| **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,020** | **<1.5s** |
+| **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,693 | ~2s |
+| **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,471 | ~3–4s |
+| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,117 | ~3–4s |
 
 > 立项基线为约 8,000–9,000 行 Rust。上表列出当前实际行数。时间和内存仍以目标值标注，需在 Apple M 系列与 Windows 11 x64 NVMe 上分别实测。
 
@@ -301,11 +301,15 @@ stateDiagram-v2
 
 *（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与**零击穿 KV Cache 机制**（`WirePrompt::system()` 永久冻结为只读前缀，会话中途新增或修改的「让 AI 记住」与规则增量按单调投影索引 `sent_base_msgs` 锚定在 `wire.messages` 尾部，绝不拆散 `Assistant(tool_calls)` 与 `ToolResult` 配对，跨越 `StickyPrefix::compact()` 自动保留，前置缓存 0 击穿）、在工具配对完成后按顺序消费 `Steer`、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
 
+**回合与工具结果**　每条 `user` 消息开始一轮。`turn_index` 按当前分支上的用户消息计数。模型多次请求和工具回流沿用同一轮，`max_turns` 只限制内部循环。`sv-core` 投影工具结果时标明执行状态，保留命令退出码、超时或取消说明和已有输出。溢出时区分输出截断与差异预览截断。`sv-daemon` 直接把共享消息交给驱动。
+
+**桌面事件**　正式客户端和演示客户端共用会话状态更新逻辑。流式片段只是临时显示，最终按 `entry_added` 的顺序和 ID 合并。「让 AI 记住」同样等待该事件，避免多出一条本地记录。分支层级由 `parent` 和 `branch_label` 确定。
+
 舷窗中的缓存比例由上一次模型用量的 `cached_read` 和本地估算的上下文总量计算。切换历史轮次只切换轮次条目，尚未还原历史缓存快照。前缀保持稳定，实际命中仍取决于服务商。
 
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
 
-**会话级模型切换**。点击输入区发送按钮旁的模型名。左列为内置与用户级配置合并后的服务商，右列为本地建议、默认值和会话使用记录，也可手输 ID。不会远程探测模型或账号权限。运行中、等待确认时禁止切换。设置页只管理密钥，不改变选择。
+**会话级模型切换**。点击输入区发送按钮旁的模型名。模型选择器、设置和空白工作台共用 `listModelOptions()` 返回的服务商列表。左列显示内置与用户级配置合并后的服务商，右列为本地建议、默认值和会话使用记录，也可手输 ID。不会远程探测模型或账号权限。运行中、等待确认时禁止切换。设置页只管理密钥，不改变选择。
 
 仅桌面私有 `--stdio` 开放 `list_model_options`（默认目标及服务商 ID、主机端口、协议）和 `set_session_model`（目标为空时跟随默认）。校验传输与绑定后，sv-runtime 原子保存会话选择。分叉共享选择，历史不改写。发送时桌面传入 `expected`，目标不一致则拒绝。工具循环与压缩沿用本轮模型和服务商，每次请求复核地址、协议和密钥绑定。损坏的选择文件阻止发送，可通过重新选择恢复。
 
@@ -358,6 +362,8 @@ cache_ttl = "5m"                    # 5m | 1h
 
 StarVessel v2 以 **5 条清晰原则**立稳反 DSH 边界：小而稳的不可变 Rust 内核、纯增量独立可读文件（零残留热卸载）、5 个 1:1 可见循环挂点、按层故障隔离、以及冻结版本化契约。用户全局规则遵循 **`Skip > Ask > EditArgs > Allow`**（且 `Allow` 永不压过内置高危提醒）；项目级 `.starvessel/` 封顶仅 `hint`/`ask`/`skip`；外部 Tier-2/Tier-3 插件仅可返回 `Pass | Ask | Skip`。
 
+舷窗可以新增两类全局规则，分别是发给模型前的提醒和交付收尾前的静态检查命令。插话也可以保存为前一种提醒。项目范围、匹配条件、其他时机与动作通过 TOML 设置。现有规则仍按五个时机显示。
+
 #### 冻结 `5 Slot × Action` 合法契约矩阵（吸收 `#6`，严防演化为工作流引擎）
 
 | 规范挂点 | 合法 Action 集合 | 安全与收敛硬红线 | UI 可视化徽标 |
@@ -394,6 +400,7 @@ on_nonzero = "feed_stderr_to_model" # 失败时回喂报错让模型自修，通
 
 会话格式保持 JSONL v1。打开历史会话不做批量迁移，也不重放任何命令。
 
+- **历史回合**　早期记录可能用 `turn_index` 表示模型循环次数。舷窗、分支跳转和撤回沿 `parent` 找到所属 `user` 的 ID，无需改写历史。
 - **历史协同记录**　`peer_track` 保留原始摘要、用量、日志和文件变更。界面只读展示，未结束的状态标为结果不确定，不显示处理或停止按钮。历史 `external_peer` 改动仍按外部改动报告。
 - **历史输入**　已消费的 `follow_up` 只投影一次。未消费的 `queued_kind = "follow_up"` 和中断的插话仅能手动恢复到草稿，不会自动请求模型。
 - **接口收缩**　对外仅保留 `sv inspect`、`sv steer` 和 `sv cancel`。桌面通过 `sv daemon --stdio` 私有管道发起会话。桌面壳拒绝转发 `list_peers`、`delegate_peer` 与 `follow_up`，已握手的服务端对这些旧命令返回 `INVALID_REQUEST`。五类实时事件见 2.4 节。
@@ -508,7 +515,7 @@ sequenceDiagram
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |
-| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,210 LOC。 |
+| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,282 LOC。 |
 | **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
 | **v2.2 · 可选高阶生态延展** | • **Tier-3 WASM 插件**（`wasmtime` + WASI 0.3 / `.wit`，Feature `sv-plugin-wasm`，*按需启用*）<br>• 受控自定义 Artifact 渲染器（安全 HTML/图表/表格预览）、可选 A2A v1 远程协同、若用户需要再以可选插件提供轻量系统沙箱 | 模块化按需挂载 |
 

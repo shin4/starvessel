@@ -57,19 +57,7 @@ pub enum BatchMode {
     ParallelReadOnly,
     SerialWrite,
 }
-#[derive(Debug, Default, Clone, PartialEq)]
-pub struct ToolExecutionResult {
-    pub call_id: String,
-    pub tool_name: String,
-    pub ok: bool,
-    pub identity: Option<(String, u64)>,
-    pub changes: Option<Vec<FileChangeItem>>,
-    pub summary: Option<String>,
-    pub output: String,
-    pub duration_ms: u64,
-    pub blob: Option<String>,
-    pub modified_paths: Vec<String>,
-}
+pub use sv_types::tools::ToolExecutionResult;
 
 #[derive(Debug)]
 pub enum LoopInput {
@@ -177,7 +165,9 @@ pub struct LoopState {
     pub config: LoopConfig,
     pub phase: LoopBeatKind,
     pub stage: LoopStage,
+    /// One user entry owns all model rounds through the terminal beat.
     pub turn_index: u32,
+    round: u32,
     pub step_index: u32,
     pub sticky_prefix: Option<StickyPrefix>,
     pub last_snapshot: Option<ContextSnapshot>,
@@ -204,7 +194,7 @@ impl LoopState {
         with_defaults! {
             Self { config, phase: Idle, stage: LoopStage::Assemble, }
             default {
-                turn_index, step_index, sticky_prefix, last_snapshot, compaction_summary,
+                turn_index, round, step_index, sticky_prefix, last_snapshot, compaction_summary,
                 compacted_up_to_id, overflow_compacted_this_turn, length_retries,
                 steer_queue, lineage, notes, rules, project_hash,
                 trusted_project, modified_paths, rule_trigger_counts, stuck_interventions,
@@ -334,7 +324,12 @@ impl StepOutput {
             } if idle => {
                 (s.lineage, s.notes, s.rules) = (lineage, notes, rules);
                 (s.project_hash, s.trusted_project) = (project_hash, trusted_project);
-                s.turn_index = 1;
+                s.turn_index = 1 + s
+                    .lineage
+                    .iter()
+                    .filter(|e| e.entry_type == Entry::User)
+                    .count() as u32;
+                s.round = 1;
                 s.append(Entry::User, Some(text));
                 self.assemble();
             }
@@ -628,7 +623,9 @@ impl StepOutput {
             r.tool_name = t.call.name.clone();
             if r.ok {
                 (s.consecutive_failures, s.last_failure_sig) = (0, None);
-                if r.modified_paths.is_empty() && matches!(r.tool_name.as_str(), "write" | "edit") {
+                if r.modified_paths.is_empty()
+                    && tools::access(&r.tool_name) == Some(tools::Access::Write)
+                {
                     let facts = t.path_facts.as_ref();
                     r.modified_paths
                         .extend(facts.and_then(|f| f.relative_to_workspace.clone()));
@@ -754,10 +751,10 @@ impl StepOutput {
             }
             return self.finish(StopReason::Completed);
         }
-        if !steered && s.turn_index >= s.config.max_turns {
+        if !steered && s.round >= s.config.max_turns {
             return self.finish(StopReason::MaxTurns);
         }
-        s.turn_index += 1;
+        s.round += 1;
         s.pending = Pending::default();
         (s.length_retries, s.overflow_compacted_this_turn) = (0, false);
         self.assemble();

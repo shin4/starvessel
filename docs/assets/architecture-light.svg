@@ -32,7 +32,7 @@
 
   <!-- Layer 2 Band -->
   <rect x="28" y="172" width="904" height="114" rx="8" fill="#FFFFFF" stroke="rgba(17,17,16,0.09)"/>
-  <text x="46" y="195" class="mono" font-size="11" font-weight="600" fill="#8A8A82" letter-spacing="0.08em">02 · 5-CRATE RUST KERNEL (9,210 LOC)</text>
+  <text x="46" y="195" class="mono" font-size="11" font-weight="600" fill="#8A8A82" letter-spacing="0.08em">02 · 5-CRATE RUST KERNEL (9,282 LOC)</text>
 
   <!-- Shell -> Daemon Connector (flush on card border, clear of headers) -->
   <line x1="764" y1="114" x2="764" y2="205" stroke="#EA4B1E" stroke-width="2"/>
@@ -43,21 +43,21 @@
   <!-- sv-types -->
   <rect x="46" y="208" width="214" height="62" rx="4" fill="#FCFBF9" stroke="rgba(17,17,16,0.28)" stroke-width="1.2"/>
   <text x="62" y="231" class="mono" font-size="13.5" font-weight="600" fill="#111110">sv-types</text>
-  <text x="192" y="231" class="mono" font-size="11" fill="#8A8A82">841 LOC</text>
+  <text x="192" y="231" class="mono" font-size="11" fill="#8A8A82">981 LOC</text>
   <text x="62" y="251" class="sans" font-size="11.5" fill="#666660">唯一契约真源 · ts-rs 零漂移</text>
 
   <!-- sv-core (Hero Highlighted) -->
   <rect x="288" y="208" width="298" height="62" rx="4" fill="#FFF9F7" stroke="#EA4B1E" stroke-width="1.8"/>
   <text x="306" y="231" class="mono" font-size="13.5" font-weight="600" fill="#EA4B1E">sv-core</text>
   <text x="372" y="231" class="sans" font-size="12" font-weight="600" fill="#111110">纯同步 Sans-I/O 心脏</text>
-  <text x="514" y="231" class="mono" font-size="11" fill="#EA4B1E">2,021 LOC</text>
+  <text x="514" y="231" class="mono" font-size="11" fill="#EA4B1E">2,020 LOC</text>
   <text x="306" y="251" class="sans" font-size="11.5" fill="#555550">loop_fsm · 0 击穿 KV Cache · tree · 5 槽规则</text>
 
   <!-- sv-daemon -->
   <rect x="614" y="208" width="300" height="62" rx="4" fill="#FCFBF9" stroke="#111110" stroke-width="1.4"/>
   <text x="632" y="231" class="mono" font-size="13.5" font-weight="600" fill="#111110">sv-daemon</text>
   <text x="720" y="231" class="sans" font-size="12" fill="#666660">单二进制 sv</text>
-  <text x="836" y="231" class="mono" font-size="11" fill="#8A8A82">2,127 LOC</text>
+  <text x="836" y="231" class="mono" font-size="11" fill="#8A8A82">2,117 LOC</text>
   <text x="632" y="251" class="sans" font-size="11.5" fill="#666660">EffectExecutor · 双通道 IPC · 钥匙串 Host 绑定</text>
 
   <!-- Horizontal links in Layer 2 -->
@@ -81,13 +81,13 @@
   <rect x="46" y="350" width="414" height="58" rx="4" fill="#FCFBF9" stroke="rgba(17,17,16,0.28)" stroke-width="1.2"/>
   <text x="64" y="373" class="mono" font-size="13.5" font-weight="600" fill="#111110">sv-llm</text>
   <text x="122" y="373" class="sans" font-size="12" fill="#666660">4 协议薄 SSE 驱动</text>
-  <text x="380" y="373" class="mono" font-size="11" fill="#8A8A82">1,712 LOC</text>
+  <text x="380" y="373" class="mono" font-size="11" fill="#8A8A82">1,693 LOC</text>
   <text x="64" y="393" class="sans" font-size="11.5" fill="#666660">OpenAI / Anthropic / Gemini / 本地网关 · ThoughtBlock 防 400</text>
 
   <!-- sv-runtime -->
   <rect x="484" y="350" width="430" height="58" rx="4" fill="#FCFBF9" stroke="rgba(17,17,16,0.28)" stroke-width="1.2"/>
   <text x="502" y="373" class="mono" font-size="13.5" font-weight="600" fill="#111110">sv-runtime</text>
   <text x="594" y="373" class="sans" font-size="12" fill="#666660">6 工具 · 路线 A · 明文存储</text>
-  <text x="836" y="373" class="mono" font-size="11" fill="#8A8A82">2,509 LOC</text>
+  <text x="836" y="373" class="mono" font-size="11" fill="#8A8A82">2,471 LOC</text>
   <text x="502" y="393" class="sans" font-size="11.5" fill="#666660">PathFacts · .undo/ · JSONL v1 · 中文搜索</text>
 </svg>

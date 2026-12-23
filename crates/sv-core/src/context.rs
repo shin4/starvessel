@@ -9,25 +9,34 @@ pub fn estimate_tokens(text: &str) -> u64 {
     let ascii = text.bytes().filter(u8::is_ascii).count() as u64;
     text.chars().count() as u64 - ascii + ascii.div_ceil(4)
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PromptSegment {
-    pub text: String,
-    pub cacheable: bool,
+pub use sv_types::{LlmMessage as PromptMessage, SystemSegment as PromptSegment};
+
+fn tool_output(e: &SessionEntry, name: &str) -> String {
+    let status = match e.ok {
+        _ if e.uncertain == Some(true) || e.interrupted == Some(true) => "结果不确定",
+        Some(true) => "成功",
+        Some(false) => "未成功",
+        None => "状态未知",
+    };
+    let summary = e.summary.as_deref().unwrap_or_default();
+    let body = e.output.as_deref().unwrap_or_default();
+    let truncation = match (e.blob.is_some(), tools::access(name)) {
+        (false, _) => "",
+        (_, Some(tools::Access::Write)) => "[差异预览已截断]",
+        _ => "[输出已截断]",
+    };
+    let mut text = format!("[{status}]{truncation}");
+    let include = body.is_empty() || name == "exec" || e.ok != Some(true);
+    let header = (include && summary != body).then_some(summary);
+    for part in header.into_iter().chain([body]) {
+        if !part.is_empty() {
+            text.push('\n');
+            text.push_str(part);
+        }
+    }
+    text
 }
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PromptMessage {
-    User(String),
-    Assistant {
-        text: String,
-        thought: Option<ThoughtBlock>,
-        tool_calls: Vec<ToolCallItem>,
-    },
-    ToolResult {
-        call_id: String,
-        tool_name: String,
-        output: String,
-    },
-}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct WirePrompt {
     pub system_segments: Vec<PromptSegment>,
@@ -37,8 +46,9 @@ pub struct WirePrompt {
 impl WirePrompt {
     /// Deltas are already anchored in messages.
     pub fn system(&self) -> impl Iterator<Item = (&str, bool)> {
-        let segments = self.system_segments.iter();
-        segments.map(|s| (s.text.as_str(), s.cacheable))
+        self.system_segments
+            .iter()
+            .map(|s| (s.text.as_str(), s.cacheable))
     }
     pub(crate) fn segment(&mut self, text: String, cacheable: bool) {
         self.system_segments.push(PromptSegment { text, cacheable });
@@ -57,8 +67,7 @@ impl WirePrompt {
                     let call = calls.iter().find(|c| c.id == *call_id);
                     let name = e.tool_name.as_ref().or_else(|| call.map(|c| &c.name));
                     let tool_name = name.cloned().unwrap_or_default();
-                    let body = e.output.as_ref().or(e.summary.as_ref());
-                    let output = body.cloned().unwrap_or_default();
+                    let output = tool_output(e, &tool_name);
                     if let Some(b) = &mut buckets {
                         let path = call.and_then(|c| c.args["path"].as_str()).unwrap_or("");
                         let label = format!("{tool_name} {} {}", preview(path), preview(&output));
@@ -66,8 +75,8 @@ impl WirePrompt {
                         b[2].preview.push(label);
                     }
                     self.messages.push(Msg::ToolResult {
-                        call_id: call_id.clone(),
-                        tool_name,
+                        id: call_id.clone(),
+                        name: tool_name,
                         output,
                     });
                     continue;

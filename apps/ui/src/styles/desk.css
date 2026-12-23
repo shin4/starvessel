@@ -1050,8 +1050,8 @@ dialog.sv-dialog.sv-page[open] {
   align-items: center;
 }
 
-.sv-loop-pip,
 .sv-loop-node {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   block-size: 28px;
@@ -1059,9 +1059,17 @@ dialog.sv-dialog.sv-page[open] {
   border: 0;
   background: transparent;
   cursor: pointer;
+  justify-content: flex-start;
+  gap: 12px;
+  min-inline-size: 0;
+  font-size: 0.8125rem;
+  color: var(--sv-ink);
 }
 
 .sv-loop-pip {
+  display: flex;
+  align-items: center;
+  flex: 0 0 38px;
   gap: 10px;
   font-family: var(--sv-font-mono);
   font-size: 0.75rem;
@@ -1069,15 +1077,8 @@ dialog.sv-dialog.sv-page[open] {
   color: var(--sv-ink-muted);
 }
 
-.sv-loop-node {
-  justify-content: space-between;
-  gap: 12px;
-  min-inline-size: 0;
-  font-size: 0.8125rem;
-  color: var(--sv-ink);
-}
-
 .sv-loop-node > .sv-num {
+  margin-inline-start: auto;
   font-size: 0.78125rem;
   font-weight: var(--sv-weight-semibold);
 }

@@ -7,7 +7,7 @@ import { PortholeDrawer } from '../components/PortholeDrawer';
 import { TurnStream } from '../components/TurnStream';
 import { createFixtureClient } from '../core/fixture-client';
 import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
-import type { ContextSnapshot, LoopBeat, Rule, SessionEntry, SessionSummary } from '../core/client';
+import type { ContextSnapshot, LoopBeat, SessionEntry, SessionSummary } from '../core/client';
 
 const BASE_SESSION: SessionSummary = {
   id: 'sess_test',
@@ -116,14 +116,12 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
         { id: 'a1', parent: 'u1', ts: 2, type: 'assistant', turn_index: 1, text: '缓存就是…' },
       ],
       selectedTurnIndex: 1,
-      workspace: null,
-      rules: [],
       isRunning: false,
       pendingConfirm: null,
     });
     expect(pureChatModel.hasTools).toBe(false);
     expect(pureChatModel.nodes[2].dimmed).toBe(true);
-    expect(pureChatModel.nodes[2].centerBig).toBe('直通');
+    expect(pureChatModel.nodes[2].telemetry).toBe('纯对话直通');
     expect(pureChatModel.nodes[2].metric).toBe('跳过');
 
     const toolEntries: SessionEntry[] = [
@@ -149,26 +147,18 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
         ],
       },
     ];
-    const rules: Rule[] = [
-      { id: 'r1', name: 'cargo check', slot: 'before_stop', scope: 'global', enabled: true, actionKind: 'run', description: '' },
-    ];
     const toolModel = deriveKineticLoopModel({
       beat: BASE_BEAT,
       context: WORKSPACE_CONTEXT,
       entries: toolEntries,
       selectedTurnIndex: 1,
-      workspace: '/Users/me/api-srv',
-      rules,
       isRunning: false,
       pendingConfirm: null,
     });
     expect(toolModel.hasTools).toBe(true);
-    expect(toolModel.toolActivityCount).toBe(2);
-    expect(toolModel.nodes[2].centerBig).toBe('↺ 回流');
-    expect(toolModel.nodes[2].centerSub).toBe('2 步');
+    expect(toolModel.nodes[2].metric).toBe('2 步');
     expect(toolModel.nodes[2].telemetry).toBe('edit auth.rs → cargo check ✓');
-    expect(toolModel.settledCenterBig).toBe('78%');
-    expect(toolModel.settledCenterSub).toBe('缓存复用');
+    expect(toolModel.shares.cachePct).toBe(78);
   });
 
   it('inspects each beat on request and clears the selection on a second click', () => {
@@ -187,13 +177,10 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
 
     render(
       <LoopKineticStage
-        session={BASE_SESSION}
         entries={entries}
         beat={BASE_BEAT}
         context={WORKSPACE_CONTEXT}
-        rules={[]}
-        selectedTurnIndex={2}
-        totalTurns={2}
+        selectedTurnIndex={1}
         isRunning={false}
         pendingConfirm={null}
       />,
@@ -201,17 +188,19 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
 
     expect(screen.queryByTestId('kinetic-play-btn')).toBeNull();
     expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
+    const buttons = screen.getByTestId('compact-pips').querySelectorAll('button');
+    expect(buttons).toHaveLength(4);
     for (const beat of [1, 2, 3, 4]) {
-      fireEvent.click(screen.getByTestId(`compact-pip-${beat}`));
+      fireEvent.click(buttons[beat - 1]);
       expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', String(beat));
       if (beat === 1) expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('78% 缓存复用');
     }
-    fireEvent.click(screen.getByTestId('compact-pip-4'));
+    fireEvent.click(buttons[3]);
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', 'settled');
     expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
 
     // Clicking pip 03 freezes inspection and highlights 03 文件与工具
-    fireEvent.click(screen.getByTestId('compact-pip-3'));
+    fireEvent.click(buttons[2]);
     expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
     expect(screen.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
     expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('edit auth.rs');

@@ -4,11 +4,9 @@ import type {
   ConfirmRequest,
   ContextSnapshot,
   LoopBeat,
-  Rule,
   SessionEntry,
-  SessionSummary,
 } from '../core/client';
-import { computeTurnNumbers, formatTokenDelta } from '../core/stream-reducer';
+import { indexTurns, type TurnIndex, formatTokenDelta } from '../core/stream-reducer';
 import { getT, useT, type Messages } from '../i18n';
 import {
   BUCKET_SPEC,
@@ -26,22 +24,14 @@ export interface KineticNodeInfo {
   name: string;
   metric: string;
   telemetry: string;
-  centerBig: string;
-  centerSub: string;
   dimmed?: boolean;
 }
 
 export interface KineticLoopModel {
   hasTools: boolean;
-  toolActivityCount: number;
-  cachePct: number;
-  newPct: number;
-  usagePct: number;
-  notesAndRulesCount: number;
+  shares: ReturnType<typeof splitContextWindow>;
   netDelta: number;
   nodes: [KineticNodeInfo, KineticNodeInfo, KineticNodeInfo, KineticNodeInfo];
-  settledCenterBig: string;
-  settledCenterSub: string;
   confirmTelemetry: string | null;
 }
 
@@ -49,9 +39,8 @@ export interface KineticInput {
   beat: LoopBeat;
   context: ContextSnapshot;
   entries: SessionEntry[];
+  turns?: TurnIndex;
   selectedTurnIndex: number;
-  workspace: string | null;
-  rules: Rule[];
   isRunning: boolean;
   pendingConfirm: ConfirmRequest | null;
   /** Dictionary the labels are drawn from; defaults to the active locale. Pass it (and memo on it) from components. */
@@ -70,19 +59,15 @@ export function deriveKineticLoopModel({
   beat,
   context,
   entries,
+  turns = indexTurns(entries),
   selectedTurnIndex,
-  rules,
   isRunning,
   pendingConfirm,
   messages = getT(),
 }: KineticInput): KineticLoopModel {
   const t = messages.loopStage;
   const beatNames = messages.common.beats;
-  const turnMap = computeTurnNumbers(entries);
-  const turnEntries = entries.filter((e) => {
-    const turn = turnMap.get(e.id) ?? e.turn_index;
-    return turn === selectedTurnIndex;
-  });
+  const turnEntries = entries.filter((e) => turns.nodes.get(e.id)?.number === selectedTurnIndex);
 
   const assistantEntries = turnEntries.filter((e) => e.type === 'assistant');
   const latestAssistant = assistantEntries[assistantEntries.length - 1];
@@ -97,15 +82,8 @@ export function deriveKineticLoopModel({
     Math.max(turnToolResults.length, turnToolCallsCount, svEditedFiles.length) + turnHooks.length;
   const hasTools = toolActivityCount > 0 || Boolean(pendingConfirm);
 
-  const usagePct = Math.min(
-    100,
-    Math.round((context.totalTokens / Math.max(1, context.limitTokens)) * 100),
-  );
-  const cachePct = context.totalTokens > 0 ? Math.min(100, Math.max(0, Math.round(context.cacheHitRatio * 100))) : 0;
-  const newPct = context.totalTokens > 0 ? Math.max(0, 100 - cachePct) : 0;
-  const rulesBucket = context.buckets.find((b) => b.key === 'rules_and_notes');
-  const enabledRulesCount = rules.filter((r) => r.enabled).length;
-  const notesAndRulesCount = rulesBucket?.detailCount ?? enabledRulesCount;
+  const shares = splitContextWindow(context);
+  const { cachePct } = shares;
   const netDelta = context.turnDeltas.reduce((sum, d) => sum + d.tokensDelta, 0);
 
   // Beat 1: context
@@ -174,22 +152,12 @@ export function deriveKineticLoopModel({
           ? t.savedJsonl
           : t.toAnswer;
 
-  const settledCenterBig =
-    context.totalTokens === 0 ? t.ready : cachePct > 0 ? `${cachePct}%` : formatTokensCompact(context.totalTokens);
-  const settledCenterSub =
-    context.totalTokens === 0 ? t.toSend : cachePct > 0 ? t.cacheReused : t.firstTurnCache;
   const confirmTelemetry = pendingConfirm ? t.waitingOn(shortPathBase(pendingConfirm.commandOrPath)) : null;
 
   return {
     hasTools,
-    toolActivityCount,
-    cachePct,
-    newPct,
-    usagePct,
-    notesAndRulesCount,
+    shares,
     netDelta,
-    settledCenterBig,
-    settledCenterSub,
     confirmTelemetry,
     nodes: [
       {
@@ -199,8 +167,6 @@ export function deriveKineticLoopModel({
         name: beatNames[0],
         metric: context.totalTokens > 0 ? formatTokensCompact(context.totalTokens) : '0',
         telemetry: b1Telemetry,
-        centerBig: context.totalTokens > 0 ? formatTokensCompact(context.totalTokens) : '0',
-        centerSub: cachePct > 0 ? t.cacheReused : t.firstTurnCache,
       },
       {
         beat: 2,
@@ -209,8 +175,6 @@ export function deriveKineticLoopModel({
         name: beatNames[1],
         metric: isRunning && beat.stage === 'reason' ? t.thinking : context.totalTokens > 0 ? t.reasoned : '–',
         telemetry: b2Telemetry,
-        centerBig: beatNames[1],
-        centerSub: isRunning && beat.stage === 'reason' ? t.reasoning : t.reasoned,
       },
       {
         beat: 3,
@@ -219,8 +183,6 @@ export function deriveKineticLoopModel({
         name: `${beatNames[2]} ↺`,
         metric: b3Metric,
         telemetry: b3Telemetry,
-        centerBig: pendingConfirm ? t.waiting : hasTools ? t.flowBack : t.passThrough,
-        centerSub: pendingConfirm ? pendingConfirm.toolName : hasTools ? t.steps(toolActivityCount) : t.skipTools,
         dimmed: !hasTools,
       },
       {
@@ -230,8 +192,6 @@ export function deriveKineticLoopModel({
         name: beatNames[3],
         metric: b4Metric,
         telemetry: b4Telemetry,
-        centerBig: netDelta !== 0 ? formatTokenDelta(netDelta) : replyReady ? t.saved : beatNames[3],
-        centerSub: pendingConfirm ? t.waiting : netDelta !== 0 ? t.saved : '.jsonl',
         dimmed: pendingConfirm !== null,
       },
     ],
@@ -239,13 +199,11 @@ export function deriveKineticLoopModel({
 }
 
 export interface LoopKineticStageProps {
-  session: SessionSummary;
   entries: SessionEntry[];
+  turns?: TurnIndex;
   beat: LoopBeat;
   context: ContextSnapshot;
-  rules: Rule[];
   selectedTurnIndex: number;
-  totalTurns?: number;
   isRunning: boolean;
   pendingConfirm: ConfirmRequest | null;
   onSelectTurn?: (turnIndex: number) => void;
@@ -258,13 +216,11 @@ export interface LoopKineticStageProps {
  * four-bucket ledger with inline drill-down and file reveal.
  */
 export function LoopKineticStage({
-  session,
   entries,
+  turns = indexTurns(entries),
   beat,
   context,
-  rules,
   selectedTurnIndex,
-  totalTurns = 1,
   isRunning,
   pendingConfirm,
   onSelectTurn,
@@ -282,14 +238,13 @@ export function LoopKineticStage({
         beat,
         context,
         entries,
+        turns,
         selectedTurnIndex,
-        workspace: session.workspace,
-        rules,
         isRunning,
         pendingConfirm,
         messages,
       }),
-    [beat, context, entries, selectedTurnIndex, session.workspace, rules, isRunning, pendingConfirm, messages],
+    [beat, context, entries, selectedTurnIndex, turns, isRunning, pendingConfirm, messages],
   );
 
   // Mid-session notes exist if a `notes` entry was appended after the first assistant reply
@@ -300,7 +255,8 @@ export function LoopKineticStage({
   }, [entries]);
 
   const activeNode = activeBeat ? model.nodes[activeBeat - 1] : null;
-  const shares = splitContextWindow(context);
+  const { shares } = model;
+  const totalTurns = turns.total;
 
   const linkedBucketKeys = useMemo(() => {
     if (activeBeat === 1) return new Set(['system', 'rules_and_notes']);
@@ -397,7 +353,7 @@ export function LoopKineticStage({
             const isActiveNode = activeBeat === node.beat || isWaitRow;
             const isDimmed =
               activeBeat !== null
-                ? node.beat > activeBeat && !(activeBeat === 3 && node.beat === 1 && model.hasTools)
+                ? node.beat > activeBeat
                 : Boolean(node.dimmed);
             const markKind = isWaitRow ? 'wait' : state === 'active' ? 'run' : state === 'done' ? 'ink' : 'todo';
 
@@ -411,17 +367,6 @@ export function LoopKineticStage({
               >
                 <button
                   type="button"
-                  data-testid={`compact-pip-${node.beat}`}
-                  data-state={state}
-                  aria-label={t.beatAria(node.beat, node.name)}
-                  onClick={() => handleClickNode(node.beat)}
-                  className="sv-loop-pip"
-                >
-                  <span className="sv-mark" data-kind={markKind} aria-hidden="true" />
-                  <span>{node.code}</span>
-                </button>
-                <button
-                  type="button"
                   data-testid={`loop-node-${node.id}`}
                   data-active={isActiveNode ? 'true' : 'false'}
                   data-dimmed={isDimmed ? 'true' : 'false'}
@@ -430,6 +375,10 @@ export function LoopKineticStage({
                   onClick={() => handleClickNode(node.beat)}
                   className="sv-loop-node"
                 >
+                  <span className="sv-loop-pip" aria-hidden="true">
+                    <span className="sv-mark" data-kind={markKind} />
+                    {node.code}
+                  </span>
                   <span>{node.name}</span>
                   <span className="sv-num truncate">{node.metric}</span>
                 </button>
@@ -472,7 +421,7 @@ export function LoopKineticStage({
           data-beat={activeBeat ?? 'settled'}
           className="sv-tape mt-3"
           role="img"
-          aria-label={t.tapeAria(shares.cachePct, model.newPct)}
+          aria-label={t.tapeAria(shares.cachePct, context.totalTokens ? 100 - shares.cachePct : 0)}
         >
           {shares.cachedLimitPct > 0 && (
             <div data-testid="tape-cached-seg" className="sv-hatch" style={{ width: `${shares.cachedLimitPct}%` }} />

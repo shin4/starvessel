@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { SessionEntry } from '../core/bindings';
 import {
   applyStreamDelta,
+  emptySession,
+  sessionReducer,
   classifyClientError,
-  computeTurnNumbers,
-  findEnclosingUserTurnId,
+  indexTurns,
   formatTokenDelta,
-  getLatestNotes,
   isAbnormalDoneBeat,
   resolveBlobPath,
 } from '../core/stream-reducer';
@@ -128,7 +128,7 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       { id: 'e_2', parent: 'e_1', ts: 2, type: 'notes', items: ['不引入新 crate', '保持错误码'] },
       { id: 'e_3', parent: 'e_2', ts: 3, type: 'notes', branch_label: '对话已分叉，磁盘文件保持原样' },
     ];
-    expect(getLatestNotes(entries)).toEqual(['不引入新 crate', '保持错误码']);
+    expect(indexTurns(entries).current.notes).toEqual(['不引入新 crate', '保持错误码']);
   });
 
   it('derives sequential turn numbers and resolves enclosing user turn ID for undoTurn', () => {
@@ -139,15 +139,16 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
       { id: 'e_t1', parent: 'e_a1', ts: 4, type: 'tool_result', tool_name: 'edit', ok: true },
       { id: 'e_u2', parent: 'e_t1', ts: 5, type: 'user', text: '第二轮' },
     ];
-    const nums = computeTurnNumbers(entries);
-    expect(nums.get('e_u1')).toBe(1);
-    expect(nums.get('e_a1')).toBe(1);
-    expect(nums.get('e_t1')).toBe(1);
-    expect(nums.get('e_u2')).toBe(2);
+    const { nodes, total } = indexTurns(entries);
+    expect(total).toBe(2);
+    expect(nodes.get('e_u1')?.number).toBe(1);
+    expect(nodes.get('e_a1')?.number).toBe(1);
+    expect(nodes.get('e_t1')?.number).toBe(1);
+    expect(nodes.get('e_u2')?.number).toBe(2);
 
-    expect(findEnclosingUserTurnId(entries, 'e_t1')).toBe('e_u1');
-    expect(findEnclosingUserTurnId(entries, 'e_a1')).toBe('e_u1');
-    expect(findEnclosingUserTurnId(entries, 'e_u2')).toBe('e_u2');
+    expect(nodes.get('e_t1')?.user?.id).toBe('e_u1');
+    expect(nodes.get('e_a1')?.user?.id).toBe('e_u1');
+    expect(nodes.get('e_u2')?.user?.id).toBe('e_u2');
   });
 
   it('formats negative compaction token deltas, resolves session .blobs paths, and detects abnormal done beats', () => {
@@ -203,5 +204,60 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
     expect(classifyClientError('密钥未配置或无法访问钥匙串').kind).toBe('keychain');
     expect(classifyClientError('星舟服务未连接').kind).toBe('offline');
     expect(classifyClientError('会话仍在运行').kind).toBe('busy');
+  });
+});
+
+describe('session events and branch ownership', () => {
+  it('follows real parents despite old iteration numbers and limits undo to restored paths on that turn', () => {
+    const changes = ['a', 'b'].map((path) => ({ path, source: 'starvessel' as const, added: 1, removed: 0 }));
+    const entries: SessionEntry[] = [
+      { id: 'one', parent: null, ts: 1, type: 'user' },
+      { id: 'first', parent: 'one', ts: 2, type: 'assistant', turn_index: 2, changes },
+      { id: 'two', parent: 'first', ts: 3, type: 'user' },
+      { id: 'second', parent: 'two', ts: 4, type: 'tool_result', turn_index: 1, changes },
+      { id: 'old', parent: 'second', ts: 5, type: 'notes', items: ['old'] },
+      { id: 'fork', parent: 'first', ts: 6, type: 'notes', branch_label: 'B' },
+      { id: 'nested', parent: 'fork', ts: 7, type: 'notes', branch_label: 'C' },
+    ];
+    const { current, nodes, branches } = indexTurns(entries);
+    expect(current).toMatchObject({ number: 1, depth: 2, notes: [], user: { id: 'one' } });
+    expect(nodes.get('second')?.user?.id).toBe('two');
+    expect(branches.map(({ entry }) => entry.id)).toEqual(['one', 'two', 'fork', 'nested']);
+    const state = sessionReducer({ ...emptySession, id: 's', entries }, {
+      kind: 'undo', sessionId: 's', userId: 'two', report: { restoredFiles: ['a'], skippedExternal: [] },
+    });
+    expect(state.entries[1]).toEqual(entries[1]);
+    expect(state.entries[3].changes?.map((c) => c.reverted)).toEqual([true, undefined]);
+  });
+
+  it('keeps the durable reply after a note saved while it was streaming', () => {
+    const user: SessionEntry = { id: 'u', type: 'user', ts: 1, parent: null };
+    const live = applyStreamDelta([user], { kind: 'text_delta', entryId: 'a', chunk: 'first' });
+    const note: SessionEntry = { id: 'n', type: 'notes', ts: 2, parent: 'u', items: ['keep'] };
+    const reply: SessionEntry = { id: 'a', type: 'assistant', ts: 3, parent: 'n', text: 'full' };
+    const saved = applyStreamDelta(live.entries, { kind: 'entry_added', entry: note });
+    const final = applyStreamDelta(saved.entries, { kind: 'entry_added', entry: reply });
+    expect(final.entries).toEqual([user, note, reply]);
+    expect(indexTurns(final.entries).current).toMatchObject({ user, notes: ['keep'] });
+  });
+
+  it('ignores stale decisions, foreign sessions and late stream events', () => {
+    const sessionId = 's';
+    const req = { id: 'new', sessionId, toolName: 'exec', title: '', argsJson: '{}',
+      commandOrPath: 'cargo check', reason: '', trustMode: 'ask' as const };
+    const paused = sessionReducer({ ...emptySession, id: sessionId }, { kind: 'confirm_needed', sessionId, req });
+    expect(sessionReducer(paused, { kind: 'decision', id: 'old', error: 'late' })).toBe(paused);
+    const delta = { kind: 'text_delta' as const, entryId: 'a', chunk: 'answer' };
+    expect(sessionReducer(paused, { kind: 'delta', sessionId: 'other', delta })).toBe(paused);
+    const live = sessionReducer(paused, { kind: 'delta', sessionId, delta });
+    expect(sessionReducer(live, { kind: 'delta', sessionId,
+      delta: { kind: 'stream_done', entryId: 'old', tokensGenerated: 1 } })).toBe(live);
+    const committed = sessionReducer(live, { kind: 'delta', sessionId, delta: { kind: 'entry_added',
+      entry: { id: 'a', parent: null, ts: 1, type: 'assistant', text: 'answer' } } });
+    expect(sessionReducer(committed, { kind: 'delta', sessionId, delta }).entries).toEqual(committed.entries);
+    const done = sessionReducer(committed, { kind: 'loop_beat', sessionId,
+      beat: { state: 'done', stage: 'next', stepIndex: 1, turnIndex: 1, headline: '' } });
+    expect(done.pendingConfirm).toBeNull();
+    expect(done.streamingEntryId).toBeNull();
   });
 });

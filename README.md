@@ -86,6 +86,8 @@
 
 模型想调工具时，先过规则，再过你。确认与输入合在底部同一个决策区；朱红在整个界面里只表示一件事：**在等你**。工具结果写回「文件与工具」桶，再回到 01 进入下一拍。
 
+每条用户消息开始一轮。模型在同一轮可以多次调用工具，舷窗和撤回都按这条用户消息定位。工具结果会标明执行状态和截断情况。即使命令没有输出，模型也能看到退出码或中止原因。
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/decision-dark.png">
@@ -100,7 +102,7 @@
 
 ### 04 · 答复与收尾
 
-交付前，挂在「交付收尾前」槽位上的规则会确定性地跑一遍检查。规则就是把平时随口纠偏 AI 的话存成一条可读的 `.toml`，挂在 5 个固定生命周期槽位上：**发给模型前**、**调工具前**、**调工具后**、**反复卡住时**、**交付收尾前**。既可以给模型提个醒，也可以确定性地自动跑静态命令（如 `cargo check`），删文件就彻底卸载。
+在舷窗里可以新增两类全局规则，分别是**发给模型前的提醒**和**交付收尾前的静态检查命令**（如 `cargo check`）。也可以把插话直接存为提醒。按项目、文件或命令限定条件，请编辑 `.toml`。规则列表仍按五个时机展示，包括调工具前、调工具后和反复卡住时。
 
 <p align="center">
 <picture>
@@ -289,7 +291,7 @@ bash scripts/package-macos.sh --notarize
 
 DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · 智谱 GLM · Kimi · 通义千问 Qwen · MiniMax · Ollama · LM Studio · 本地多协议网关（yetone/magpie · vLLM）· 任何兼容 OpenAI / Anthropic 的地址
 
-以上为协议驱动和预设的支持范围。桌面设置当前可保存 DeepSeek、Anthropic、OpenAI、Google 和 `local-magpie` 的密钥。跨协议时，驱动会丢弃不兼容的加密思考数据。
+设置、空白工作台和模型选择器共用同一份本地服务商列表，包含 11 个内置预设和 `~/.starvessel/providers.toml` 中的用户配置。跨协议时，驱动会丢弃不兼容的加密思考数据。
 
 <details>
 <summary><b>复用本机已有的网关或推理服务</b>（<code>~/.starvessel/providers.toml</code>）</summary>
@@ -316,19 +318,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,210 LOC Rust）</summary>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,282 LOC Rust）</summary>
 
 <br>
 
 | 模块 | 职责 | 实测规模 | CI 硬不变量 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 841 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
-| [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,021 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，55 项测试 |
-| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,712 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索 | 2,509 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,127 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
+| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 981 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
+| [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,020 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，57 项测试 |
+| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,693 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索 | 2,471 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,117 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、限域定位文件、严格 CSP | 1,064 LOC | 5 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 11,767 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 45/45 + Playwright 32/32 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 11,262 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 51/51 + Playwright 32/32 |
 
 </details>
 

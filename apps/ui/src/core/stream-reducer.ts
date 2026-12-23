@@ -1,5 +1,5 @@
 import { getT } from '../i18n';
-import type { LoopBeat, SessionEntry, StreamDelta } from './bindings';
+import type { ConfirmRequest, ContextSnapshot, LoopBeat, ServerEvent, SessionEntry, StreamDelta, UndoReport } from './bindings';
 
 export type ClientErrorKind = 'host_mismatch' | 'keychain' | 'offline' | 'busy' | 'invalid' | 'generic';
 
@@ -73,60 +73,32 @@ export function classifyClientError(err: unknown, fallbackMessage?: string): Des
   return { kind: 'generic', message: msg };
 }
 
-/**
- * Computes sequential 1-based display turn numbers across a session's entries,
- * honoring explicit `turn_index` when provided and falling back cleanly to the
- * running `user` turn count (for live `sv-daemon` entries where `turn_index` is omitted).
- */
-export function computeTurnNumbers(entries: SessionEntry[]): Map<string, number> {
-  const map = new Map<string, number>();
-  let currentTurn = 0;
-
+// Older JSONL turn_index values count model iterations. Follow parent IDs for ownership,
+// including a fork made while the old branch is still visible.
+export function indexTurns(entries: SessionEntry[]) {
+  let total = 0;
+  type Node = { user?: SessionEntry; number: number; depth: number; notes: string[] };
+  const nodes = new Map<string, Node>();
+  const branches = [];
+  let current: Node = { number: 0, depth: 0, notes: [] };
   for (const entry of entries) {
-    if (entry.type === 'session_meta' || entry.type === 'notes') {
-      continue;
-    }
-    if (entry.type === 'user') {
-      currentTurn = entry.turn_index ?? currentTurn + 1;
-      map.set(entry.id, currentTurn);
-    } else {
-      const resolved = entry.turn_index ?? (currentTurn > 0 ? currentTurn : 1);
-      if (resolved > currentTurn) currentTurn = resolved;
-      map.set(entry.id, resolved);
-    }
+    const parent = (entry.parent && nodes.get(entry.parent)) || current;
+    const isUser = entry.type === 'user';
+    if (isUser) total += 1;
+    const node: Node = {
+      user: isUser ? entry : parent.user,
+      number: isUser ? total : parent.number,
+      depth: parent.depth + Number(Boolean(entry.branch_label)),
+      notes: entry.type === 'notes' && entry.items ? entry.items : parent.notes,
+    };
+    nodes.set(entry.id, node);
+    if (isUser || entry.branch_label) branches.push({ entry, ...node });
+    if (entry.type !== 'meta') current = node;
   }
-
-  return map;
+  return { total, nodes, branches, current };
 }
 
-/**
- * Resolves the enclosing `user` entry ID for an assistant or `tool_result` entry.
- * Real `sv-daemon` keys `.undo/<turn_id>/` by the user turn entry ID (`runs.rs:116`).
- */
-export function findEnclosingUserTurnId(entries: SessionEntry[], entryId: string): string {
-  const idx = entries.findIndex((e) => e.id === entryId);
-  if (idx < 0) return entryId;
-  for (let i = idx; i >= 0; i -= 1) {
-    if (entries[i].type === 'user') {
-      return entries[i].id;
-    }
-  }
-  return entryId;
-}
-
-/**
- * Returns the latest pinned notes list from an append-only JSONL entry stream
- * (matching `crates/sv-daemon/src/executor/runs.rs:110`).
- */
-export function getLatestNotes(entries: SessionEntry[]): string[] {
-  for (let i = entries.length - 1; i >= 0; i -= 1) {
-    const e = entries[i];
-    if (e.type === 'notes' && Array.isArray(e.items)) {
-      return e.items;
-    }
-  }
-  return [];
-}
+export type TurnIndex = ReturnType<typeof indexTurns>;
 
 /**
  * Returns true when a terminal `done` LoopBeat carries an abnormal stop rationale
@@ -158,132 +130,108 @@ export function resolveBlobPath(sessionJsonlPath: string, blob: string): string 
   }
   return blob;
 }
-function nextTurnIndexForLiveEntry(entries: SessionEntry[]): number {
-  let maxTurn = 0;
-  let userCount = 0;
-  for (const e of entries) {
-    if (e.type === 'user') userCount += 1;
-    if (e.turn_index && e.turn_index > maxTurn) maxTurn = e.turn_index;
-  }
-  return Math.max(maxTurn, userCount, 1);
-}
 
-/**
- * Pure, idempotent reducer applying a `StreamDelta` from either live `sv-daemon`
- * (`text_delta`/`thought_delta` BEFORE durable `entry_added`) or `FixtureClient`
- * (`entry_added` BEFORE `text_delta`), plus reconnect replays without duplication.
- */
+// Chunks are transient. The daemon's durable entry replaces the placeholder, including
+// for exec, which streams text but commits a tool_result without a stream_done.
 export function applyStreamDelta(
   prev: SessionEntry[],
   delta: StreamDelta,
-  nowSec = Math.floor(Date.now() / 1000),
-): { entries: SessionEntry[]; activeStreamId?: string | null; turnIndex?: number } {
-  switch (delta.kind) {
-    case 'entry_added': {
-      const incoming = delta.entry;
-      const existingIdx = prev.findIndex((e) => e.id === incoming.id);
-      if (existingIdx >= 0) {
-        const existing = prev[existingIdx];
-        const isToolResult = incoming.type === 'tool_result';
-        const merged: SessionEntry = {
-          ...existing,
-          ...incoming,
-          synthetic: incoming.synthetic,
-          turn_index: incoming.turn_index ?? existing.turn_index,
-          // Live `exec` streams chunks as `text_delta` into a synthetic placeholder, then commits
-          // a durable `tool_result` with `output`/`summary` and NO `text` and NO `stream_done`.
-          text: isToolResult
-            ? incoming.text
-            : incoming.text !== undefined
-              ? incoming.text
-              : existing.text,
-          thought: isToolResult ? incoming.thought : (incoming.thought ?? existing.thought),
-        };
-        const next = prev.slice();
-        next[existingIdx] = merged;
-        return {
-          entries: next,
-          activeStreamId: isToolResult ? null : undefined,
-          turnIndex: merged.turn_index,
-        };
-      }
-      const next = [...prev, incoming];
-      const computedTurn =
-        incoming.turn_index ??
-        (incoming.type === 'user' || incoming.type === 'assistant'
-          ? computeTurnNumbers(next).get(incoming.id)
-          : undefined);
-      return {
-        entries: next,
-        activeStreamId:
-          incoming.type === 'tool_result'
-            ? null
-            : incoming.type === 'assistant' && !incoming.text
-              ? incoming.id
-              : undefined,
-        turnIndex: computedTurn,
-      };
+  nowSec = 0,
+): { entries: SessionEntry[]; activeStreamId?: string | null } {
+  if (delta.kind === 'stream_done') return { entries: prev, activeStreamId: null };
+  const id = delta.kind === 'entry_added' ? delta.entry.id : delta.entryId;
+  const idx = prev.findIndex((e) => e.id === id);
+  if (delta.kind === 'entry_added') {
+    const entries = prev.slice();
+    // Notes can commit during a stream. Preserve commit order when replacing its placeholder.
+    if (idx >= 0 && prev[idx].synthetic && prev[idx].type === 'assistant') {
+      entries.splice(idx, 1);
+      entries.push(delta.entry);
+    } else {
+      entries[idx < 0 ? entries.length : idx] = delta.entry;
     }
+    return { entries, activeStreamId: delta.entry.type === 'tool_result' ? null : undefined };
+  }
+  const entry: SessionEntry = prev[idx] ?? {
+    id, parent: prev.at(-1)?.id ?? null, ts: nowSec, synthetic: true, type: 'assistant', text: '',
+  };
+  if (!entry.synthetic || entry.type !== 'assistant') return { entries: prev }; // late replay after durable commit
+  const entries = prev.slice();
+  entries[idx < 0 ? entries.length : idx] = delta.kind === 'text_delta'
+    ? { ...entry, text: (entry.text ?? '') + delta.chunk }
+    : { ...entry, thought: { ...entry.thought, summary: (entry.thought?.summary ?? '') + delta.chunk } };
+  return { entries, activeStreamId: id };
+}
 
-    case 'text_delta': {
-      const idx = prev.findIndex((e) => e.id === delta.entryId);
-      if (idx >= 0) {
-        const current = prev[idx];
-        const next = prev.slice();
-        next[idx] = { ...current, text: (current.text ?? '') + delta.chunk };
-        return { entries: next, activeStreamId: delta.entryId };
-      }
-      const liveTurn = nextTurnIndexForLiveEntry(prev);
-      const placeholder: SessionEntry = {
-        id: delta.entryId,
-        synthetic: true,
-        parent: prev[prev.length - 1]?.id ?? null,
-        ts: nowSec,
-        type: 'assistant',
-        turn_index: liveTurn,
-        text: delta.chunk,
-      };
-      return {
-        entries: [...prev, placeholder],
-        activeStreamId: delta.entryId,
-        turnIndex: liveTurn,
-      };
+interface SessionState {
+  id: string;
+  entries: SessionEntry[];
+  beat?: LoopBeat;
+  context?: ContextSnapshot;
+  selection?: number;
+  pendingConfirm: ConfirmRequest | null;
+  confirmError: string | null;
+  streamingEntryId: string | null;
+  lastUndoReport: UndoReport | null;
+}
+
+export const emptySession: SessionState = {
+  id: '', entries: [], pendingConfirm: null, confirmError: null, streamingEntryId: null, lastUndoReport: null,
+};
+
+type SessionAction = ServerEvent
+  | { kind: 'open'; sessionId: string; entries: SessionEntry[] }
+  | { kind: 'offline' | 'dismiss_undo' }
+  | { kind: 'select'; selection: number }
+  | { kind: 'decision'; id: string; error?: string }
+  | { kind: 'undo'; sessionId: string; userId: string; report: UndoReport };
+
+export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
+  if (action.kind === 'open') return { ...emptySession, id: action.sessionId, entries: action.entries };
+  if ('sessionId' in action && action.sessionId !== state.id) return state;
+  switch (action.kind) {
+    case 'offline':
+      return { ...emptySession, entries: state.entries, context: state.context };
+    case 'select':
+      return { ...state, selection: action.selection };
+    case 'decision':
+      if (state.pendingConfirm?.id !== action.id) return state;
+      return action.error ? { ...state, confirmError: action.error }
+        : { ...state, pendingConfirm: null, confirmError: null };
+    case 'confirm_needed':
+      return { ...state, pendingConfirm: action.req, confirmError: null };
+    case 'loop_beat': {
+      const done = action.beat.state === 'done' || action.beat.state === 'idle';
+      return { ...state, beat: action.beat,
+        streamingEntryId: done || action.beat.state === 'paused' ? null : state.streamingEntryId,
+        pendingConfirm: done ? null : state.pendingConfirm, confirmError: done ? null : state.confirmError };
     }
-
-    case 'thought_delta': {
-      const idx = prev.findIndex((e) => e.id === delta.entryId);
-      if (idx >= 0) {
-        const current = prev[idx];
-        const next = prev.slice();
-        next[idx] = {
-          ...current,
-          thought: {
-            ...current.thought,
-            summary: (current.thought?.summary ?? '') + delta.chunk,
-          },
-        };
-        return { entries: next, activeStreamId: delta.entryId };
-      }
-      const liveTurn = nextTurnIndexForLiveEntry(prev);
-      const placeholder: SessionEntry = {
-        id: delta.entryId,
-        synthetic: true,
-        parent: prev[prev.length - 1]?.id ?? null,
-        ts: nowSec,
-        type: 'assistant',
-        turn_index: liveTurn,
-        thought: { summary: delta.chunk },
-        text: '',
-      };
-      return {
-        entries: [...prev, placeholder],
-        activeStreamId: delta.entryId,
-        turnIndex: liveTurn,
-      };
+    case 'context_snapshot':
+      return { ...state, context: action.snapshot };
+    case 'hook_applied':
+      return state;
+    case 'delta': {
+      const d = action.delta;
+      const { entries, activeStreamId } = applyStreamDelta(state.entries, d);
+      const id = d.kind === 'entry_added' ? d.entry.id : d.entryId;
+      const follow = entries.length > state.entries.length && d.kind === 'entry_added'
+        && (d.entry.type === 'user' || d.entry.branch_label);
+      const end = activeStreamId === null && id === state.streamingEntryId;
+      const streamingEntryId = end ? null : activeStreamId ?? state.streamingEntryId;
+      if (entries === state.entries && streamingEntryId === state.streamingEntryId) return state;
+      return { ...state, entries, selection: follow ? undefined : state.selection, streamingEntryId };
     }
-
-    case 'stream_done':
-      return { entries: prev, activeStreamId: null };
+    case 'dismiss_undo':
+      return { ...state, lastUndoReport: null };
+    case 'undo': {
+      const { nodes } = indexTurns(state.entries);
+      const entries = state.entries.map((entry) => {
+        if (!entry.changes || nodes.get(entry.id)?.user?.id !== action.userId) return entry;
+        return { ...entry, changes: entry.changes.map((c) =>
+          c.source === 'starvessel' && action.report.restoredFiles.includes(c.path) ? { ...c, reverted: true } : c) };
+      });
+      return { ...state, entries, lastUndoReport: action.report };
+    }
   }
 }
 

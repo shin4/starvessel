@@ -2,6 +2,7 @@
  * Rich realistic developer session fixture implementing CoreClient.
  * Used for offline Vite dev, unit tests, and Playwright Chromium/WebKit E2E.
  */
+import { emptySession, indexTurns, sessionReducer } from './stream-reducer';
 import { getLocale } from '../i18n';
 import { assertSafeExternalUrl, type CoreClient, type KeychainStatus } from './client';
 import type {
@@ -12,6 +13,7 @@ import type {
   Rule,
   SearchHit,
   ServerEvent,
+  StreamDelta,
   SessionEntry,
   SessionSummary,
   TrustMode,
@@ -24,12 +26,6 @@ export interface FixtureClientOptions {
 
 export interface FixtureClientExtras {
   startStreamStress(sessionId: string, tokensPerSec?: number, totalTokens?: number): void;
-  stopStreamStress(): void;
-  triggerLiveDaemonStream(sessionId: string): void;
-  triggerHostMismatchError(sessionId: string): void;
-  getInitialContext(sessionId: string): ContextSnapshot;
-  getInitialBeat(sessionId: string): LoopBeat;
-  getInitialPendingConfirm(sessionId: string): ConfirmRequest | null;
 }
 
 export type FixtureCoreClient = CoreClient & { mode: 'fixture'; fixture: FixtureClientExtras };
@@ -495,7 +491,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     return { provider: row.provider, model: row.model };
   };
 
-  let stressTimer: ReturnType<typeof setInterval> | null = null;
+  const timers = new Map<string, ReturnType<typeof setInterval>>();
   let pendingConfirm: ConfirmRequest | null = options.emptyInitial ? null : structuredClone(INITIAL_CONFIRM);
 
   const emit = (sessionId: string, ev: ServerEvent) => {
@@ -504,95 +500,43 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     for (const fn of subs) fn(ev);
   };
 
-  const stopStreamStress = () => {
-    if (stressTimer !== null) {
-      clearInterval(stressTimer);
-      stressTimer = null;
-    }
+  const append = (sessionId: string, data: Pick<SessionEntry, 'type'> & Partial<SessionEntry>) => {
+    const list = entriesBySession[sessionId];
+    const entry = { id: 'e_' + randomHex8(), parent: list.at(-1)?.id ?? null,
+      ts: Math.floor(Date.now() / 1000), ...data };
+    list.push(entry);
+    emit(sessionId, { kind: 'delta', sessionId, delta: { kind: 'entry_added', entry: structuredClone(entry) } });
+    return entry;
   };
 
-  const startStreamStress = (sessionId: string, tokensPerSec = 200, totalTokens = 640) => {
-    stopStreamStress();
-    const list = entriesBySession[sessionId] ?? [];
-    const last = list[list.length - 1];
-    const nextTurn = Math.max(1, ...list.map((e) => e.turn_index ?? 0)) + 1;
-    const entryId = `e_${randomHex8()}`;
+  const stop = (sessionId: string) => {
+    clearInterval(timers.get(sessionId));
+    timers.delete(sessionId);
+  };
 
-    const streamEntry: SessionEntry = {
-      id: entryId,
-      parent: last?.id ?? null,
-      ts: Math.floor(Date.now() / 1000),
-      type: 'assistant',
-      turn_index: nextTurn,
-      text: '',
-    };
-    list.push(streamEntry);
-    entriesBySession[sessionId] = list;
-
-    emit(sessionId, {
-      kind: 'loop_beat',
-      sessionId,
-      beat: {
-        turnIndex: nextTurn,
-        stepIndex: 1,
-        stage: 'reason',
-        state: 'reasoning',
-        headline: L(`流式输出中 (${tokensPerSec} tok/s 压测)`, `Streaming (${tokensPerSec} tok/s stress test)`),
-        rationale: L('按 30ms 节流合并推送 StreamDelta，验证增量块渲染与帧率基线。', 'Pushing StreamDelta merged on a 30ms throttle to verify incremental block rendering and the frame-rate baseline.'),
-      },
-    });
-
-    emit(sessionId, {
-      kind: 'delta',
-      sessionId,
-      delta: { kind: 'entry_added', entry: structuredClone(streamEntry) },
-    });
-
-    // Build deterministic markdown corpus long enough for requested token count
-    let fullText = STRESS_MARKDOWN_SEGMENTS.join('');
-    while (fullText.length < totalTokens * 3) {
-      fullText += `\n\n> ${L('增量块', 'Incremental block')} #${Math.floor(fullText.length / 180)}${L('：保持 `400/600` 字重与 `tabular-nums` 对齐，验证长文档滚动帧率稳定。', ': keeps `400/600` weights and `tabular-nums` alignment to verify a stable frame rate while scrolling long documents.')}\n\n${STRESS_MARKDOWN_SEGMENTS[3]}${STRESS_MARKDOWN_SEGMENTS[4]}${STRESS_MARKDOWN_SEGMENTS[8]}${STRESS_MARKDOWN_SEGMENTS[10]}`;
-    }
-
-    const tickMs = 30; // Blueprint: 30ms coalesced stream delta
-    // Approx 2.5 chars per CJK/mixed token
-    const charsPerTick = Math.max(6, Math.round((tokensPerSec * 2.5 * tickMs) / 1000));
+  // Both demo paths replay the daemon order: chunks, durable entry, then stream_done.
+  const stream = (sessionId: string, text: string, chunkSize: number, summary?: string) => {
+    stop(sessionId);
+    const entryId = 'e_' + randomHex8();
+    const turnIndex = indexTurns(entriesBySession[sessionId]).current.number || 1;
+    const delta = (delta: StreamDelta) => emit(sessionId, { kind: 'delta', sessionId, delta });
+    emit(sessionId, { kind: 'loop_beat', sessionId, beat: {
+      turnIndex, stepIndex: 1, stage: 'reason', state: 'reasoning', headline: L('推理中', 'Reasoning'),
+    } });
+    if (summary) delta({ kind: 'thought_delta', entryId, chunk: summary });
     let cursor = 0;
-    let emittedTokens = 0;
-
-    stressTimer = setInterval(() => {
-      if (cursor >= fullText.length || emittedTokens >= totalTokens) {
-        stopStreamStress();
-        emit(sessionId, {
-          kind: 'delta',
-          sessionId,
-          delta: { kind: 'stream_done', entryId, tokensGenerated: emittedTokens },
-        });
-        emit(sessionId, {
-          kind: 'loop_beat',
-          sessionId,
-          beat: {
-            turnIndex: nextTurn,
-            stepIndex: 2,
-            stage: 'next',
-            state: 'done',
-            headline: L(`压测完成 · 共生成 ${emittedTokens} tokens`, `Stress test done · ${emittedTokens} tokens generated`),
-          },
-        });
-        return;
-      }
-
-      const chunk = fullText.slice(cursor, cursor + charsPerTick);
-      cursor += charsPerTick;
-      emittedTokens += Math.max(1, Math.round(chunk.length / 2.5));
-      streamEntry.text = (streamEntry.text ?? '') + chunk;
-
-      emit(sessionId, {
-        kind: 'delta',
-        sessionId,
-        delta: { kind: 'text_delta', entryId, chunk },
-      });
-    }, tickMs);
+    timers.set(sessionId, setInterval(() => {
+      delta({ kind: 'text_delta', entryId, chunk: text.slice(cursor, cursor + chunkSize) });
+      cursor += chunkSize;
+      if (cursor < text.length) return;
+      stop(sessionId);
+      append(sessionId, { id: entryId, type: 'assistant', turn_index: turnIndex, text,
+        thought: summary ? { summary } : undefined });
+      delta({ kind: 'stream_done', entryId, tokensGenerated: Math.round(text.length / 2.5) });
+      emit(sessionId, { kind: 'loop_beat', sessionId, beat: {
+        turnIndex, stepIndex: 2, stage: 'next', state: 'done', headline: L('本轮已完成', 'Turn complete'),
+      } });
+    }, 30));
   };
 
   return {
@@ -639,47 +583,18 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     },
 
     async forkSession(sessionId, fromEntryId) {
-      const list = entriesBySession[sessionId] ?? [];
-      const forked: SessionEntry = {
-        id: `e_${randomHex8()}`,
-        parent: fromEntryId,
-        ts: Math.floor(Date.now() / 1000),
-        type: 'user',
-        ...destination(sessionId),
-        turn_index: Math.max(1, ...list.map((e) => e.turn_index ?? 0)) + 1,
-        text: L('换个思路：改用无锁原子版本号校验，对比 singleflight 方案。', 'Try another approach: use a lock-free atomic version check and compare it with the singleflight plan.'),
-        branch_label: L('分支 B · 原子版本号', 'Branch B · atomic version'),
-      };
-      list.push(forked);
-      entriesBySession[sessionId] = list;
-      sessions = sessions.map((s) =>
-        s.id === sessionId ? { ...s, branchCount: (s.branchCount ?? 1) + 1 } : s,
-      );
-      emit(sessionId, {
-        kind: 'delta',
-        sessionId,
-        delta: { kind: 'entry_added', entry: structuredClone(forked) },
+      return append(sessionId, {
+        type: 'notes', parent: fromEntryId, branch_label: L('分支 B · 原子版本号', 'Branch B · atomic version'),
       });
-      return structuredClone(forked);
     },
 
-    async undoTurn(sessionId, turnEntryId): Promise<UndoReport> {
-      const list = entriesBySession[sessionId] ?? [];
-      const startIdx = list.findIndex((e) => e.id === turnEntryId);
-      if (startIdx >= 0) {
-        for (let i = startIdx; i < list.length; i += 1) {
-          if (i > startIdx && list[i].type === 'user') break;
-          if (list[i].changes) {
-            list[i].changes = list[i].changes!.map((c) =>
-              c.source === 'starvessel' ? { ...c, reverted: true } : c,
-            );
-          }
-        }
-      }
-      return {
-        restoredFiles: ['src/auth.rs'],
-        skippedExternal: ['target/debug/deps/ (exec)'],
-      };
+    async undoTurn(sessionId, userId): Promise<UndoReport> {
+      const report = { restoredFiles: ['src/auth.rs'], skippedExternal: ['target/debug/deps/ (exec)'] };
+      entriesBySession[sessionId] = sessionReducer(
+        { ...emptySession, id: sessionId, entries: entriesBySession[sessionId] },
+        { kind: 'undo', sessionId, userId, report },
+      ).entries;
+      return report;
     },
 
     async searchSessions(query) {
@@ -704,6 +619,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
 
     async deleteSession(sessionId) {
       sessions = sessions.filter((s) => s.id !== sessionId);
+      stop(sessionId);
       delete entriesBySession[sessionId];
     },
 
@@ -715,6 +631,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           { id: 'openai', host: 'api.openai.com', wire: 'openai_responses' },
           { id: 'anthropic', host: 'api.anthropic.com', wire: 'anthropic_messages' },
           { id: 'google', host: 'generativelanguage.googleapis.com', wire: 'google_genai' },
+          { id: 'local-magpie', host: '127.0.0.1:3425', wire: 'anthropic_messages' },
           { id: 'qwen', host: 'dashscope.aliyuncs.com', wire: 'openai_chat' },
         ],
       };
@@ -743,161 +660,44 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       if (text.includes('__MISSING_KEY__')) {
         throw new Error('密钥未配置或无法访问钥匙串');
       }
-      const list = entriesBySession[sessionId] ?? [];
-      const last = list[list.length - 1];
-      const nextTurn = Math.max(0, ...list.map((e) => e.turn_index ?? 0)) + 1;
-      const userEntry: SessionEntry = {
-        id: `e_${randomHex8()}`,
-        parent: last?.id ?? null,
-        ts: Math.floor(Date.now() / 1000),
-        type: 'user',
-        ...destination(sessionId),
-        turn_index: nextTurn,
-        text,
-      };
-      list.push(userEntry);
-      entriesBySession[sessionId] = list;
-      emit(sessionId, {
-        kind: 'delta',
-        sessionId,
-        delta: { kind: 'entry_added', entry: structuredClone(userEntry) },
-      });
-
-      const assistantId = `e_${randomHex8()}`;
-
-      emit(sessionId, {
-        kind: 'loop_beat',
-        sessionId,
-        beat: {
-          turnIndex: nextTurn,
-          stepIndex: 1,
-          stage: 'reason',
-          state: 'reasoning',
-          headline: L('正在结合 4 桶上下文推理回复', 'Reasoning over the 4 context buckets'),
-          rationale: L(`收到你的指令：「${text.slice(0, 28)}」`, `Got your instruction: “${text.slice(0, 28)}”`),
-        },
-      });
-
-      // Mirror real sv-daemon ordering: stream thought_delta & text_delta BEFORE durable entry_added
+      const turn_index = indexTurns(entriesBySession[sessionId]).total + 1;
+      append(sessionId, { type: 'user', ...target, turn_index, text });
       const thoughtChunk = L(
         `先核对当前会话上下文与约束，再回复「${text.slice(0, 18)}」。`,
         `Check the session context and constraints first, then reply to “${text.slice(0, 18)}”.`,
       );
-      emit(sessionId, {
-        kind: 'delta',
-        sessionId,
-        delta: { kind: 'thought_delta', entryId: assistantId, chunk: thoughtChunk },
-      });
-
       const reply = L(
         `已收到你的输入：「${text}」。\n\n当前处于 **Fixture 离线工作台模式**，已按 4 桶上下文策略（Sticky Prefix 命中率 \`78%\`）完成本轮模拟流式回复。`,
         `Got your input: “${text}”.\n\nThis is the **offline fixture desk**: the simulated streaming reply for this turn follows the 4-bucket context strategy (sticky prefix hit rate \`78%\`).`,
       );
-      let idx = 0;
-      const timer = setInterval(() => {
-        if (idx >= reply.length) {
-          clearInterval(timer);
-          const committed: SessionEntry = {
-            id: assistantId,
-            parent: userEntry.id,
-            ts: Math.floor(Date.now() / 1000),
-            type: 'assistant',
-            turn_index: nextTurn,
-            thought: { summary: thoughtChunk },
-            text: reply,
-          };
-          list.push(committed);
-          emit(sessionId, {
-            kind: 'delta',
-            sessionId,
-            delta: { kind: 'entry_added', entry: structuredClone(committed) },
-          });
-          emit(sessionId, {
-            kind: 'delta',
-            sessionId,
-            delta: { kind: 'stream_done', entryId: assistantId, tokensGenerated: Math.round(reply.length / 2) },
-          });
-          emit(sessionId, {
-            kind: 'loop_beat',
-            sessionId,
-            beat: {
-              turnIndex: nextTurn,
-              stepIndex: 2,
-              stage: 'next',
-              state: 'done',
-              headline: L('本轮已完成', 'Turn complete'),
-            },
-          });
-          return;
-        }
-        const chunk = reply.slice(idx, idx + 14);
-        idx += 14;
-        emit(sessionId, {
-          kind: 'delta',
-          sessionId,
-          delta: { kind: 'text_delta', entryId: assistantId, chunk },
-        });
-      }, 30);
+      stream(sessionId, reply, 14, thoughtChunk);
     },
 
     async steer(sessionId, text) {
-      const list = entriesBySession[sessionId] ?? [];
-      const last = list[list.length - 1];
-      const steerEntry: SessionEntry = {
-        id: `e_${randomHex8()}`,
-        parent: last?.id ?? null,
-        ts: Math.floor(Date.now() / 1000),
-        type: 'steer',
-        turn_index: last?.turn_index,
-        text,
-      };
-      list.push(steerEntry);
-      emit(sessionId, {
-        kind: 'delta',
-        sessionId,
-        delta: { kind: 'entry_added', entry: structuredClone(steerEntry) },
-      });
+      append(sessionId, { type: 'steer', text });
     },
 
     async setNotes(sessionId, notes) {
-      const list = entriesBySession[sessionId] ?? [];
-      const notesEntry = list.find((e) => e.type === 'notes');
-      if (notesEntry) {
-        notesEntry.items = [...notes];
-      } else {
-        list.splice(1, 0, {
-          id: `e_${randomHex8()}`,
-          parent: list[0]?.id ?? null,
-          ts: Math.floor(Date.now() / 1000),
-          type: 'notes',
-          items: [...notes],
-        });
-      }
+      append(sessionId, { type: 'notes', items: [...notes] });
     },
 
     async cancelRun(sessionId) {
-      stopStreamStress();
-      emit(sessionId, {
-        kind: 'loop_beat',
-        sessionId,
-        beat: {
-          turnIndex: 3,
-          stepIndex: 2,
-          stage: 'next',
-          state: 'done',
-          headline: L('已优雅停止当前回合', 'Stopped the current turn gracefully'),
-          rationale: '已取消',
-        },
-      });
+      stop(sessionId);
+      if (pendingConfirm?.sessionId === sessionId) pendingConfirm = null;
+      emit(sessionId, { kind: 'loop_beat', sessionId, beat: {
+        turnIndex: indexTurns(entriesBySession[sessionId]).current.number, stepIndex: 2,
+        stage: 'next', state: 'done', headline: L('本轮已停止', 'Turn stopped'), rationale: '已取消',
+      } });
     },
 
     async resolveConfirm(id, decision: ConfirmDecision) {
       const current = pendingConfirm;
-      const sessionId = current?.sessionId ?? 'sess_7f3a9c';
+      if (!current || current.id !== id) throw new Error('确认请求已失效');
+      const { sessionId, toolName } = current;
 
       // Mirror real sv-daemon validation on EditAndApprove
       if (decision.kind === 'edit_and_approve') {
-        if (current?.toolName === 'rule') {
+        if (toolName === 'rule') {
           throw new Error('配置或参数无效：规则确认不支持改参');
         }
         let parsed: Record<string, unknown>;
@@ -910,11 +710,10 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         } catch {
           throw new Error('配置或参数无效：请输入合法的 JSON 对象');
         }
-        const tool = current?.toolName ?? 'exec';
-        const targetField = tool === 'exec' ? parsed.command : parsed.path;
-        if (tool !== 'grep' && tool !== 'find' && (typeof targetField !== 'string' || !targetField.trim())) {
+        const targetField = toolName === 'exec' ? parsed.command : parsed.path;
+        if (toolName !== 'grep' && toolName !== 'find' && (typeof targetField !== 'string' || !targetField.trim())) {
           throw new Error(
-            tool === 'exec'
+            toolName === 'exec'
               ? '配置或参数无效：exec 参数必须包含非空 "command" 字符串'
               : '配置或参数无效：文件工具参数必须包含非空 "path" 字符串',
           );
@@ -929,65 +728,51 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
             s.id === sessionId ? { ...s, trustMode: decision.upgradeTrustMode! } : s,
           );
         }
-        const list = entriesBySession[sessionId] ?? [];
-        const toolEntry: SessionEntry = {
-          id: `e_${randomHex8()}`,
-          parent: list[list.length - 1]?.id ?? null,
-          ts: Math.floor(Date.now() / 1000),
+        append(sessionId, {
           type: 'tool_result',
           turn_index: INITIAL_BEAT.turnIndex,
-          tool_name: current?.toolName ?? 'exec',
+          tool_name: toolName,
           ok: true,
           summary:
             decision.kind === 'edit_and_approve'
               ? L('已按改参后命令完成校验并执行通过（8 passed, 0 failed）', 'Re-validated the edited command and ran it (8 passed, 0 failed)')
               : L('cargo test --lib auth 运行通过（8 passed, 0 failed）', 'cargo test --lib auth passed (8 passed, 0 failed)'),
           duration_ms: 910,
-        };
-        list.push(toolEntry);
-        emit(sessionId, {
-          kind: 'delta',
-          sessionId,
-          delta: { kind: 'entry_added', entry: structuredClone(toolEntry) },
-        });
-        emit(sessionId, {
-          kind: 'loop_beat',
-          sessionId,
-          beat: {
-            turnIndex: 3,
-            stepIndex: 3,
-            stage: 'next',
-            state: 'done',
-            headline: L(`已放行并执行完成 (${id})`, `Approved and finished (${id})`),
-          },
-        });
-      } else {
-        emit(sessionId, {
-          kind: 'loop_beat',
-          sessionId,
-          beat: {
-            turnIndex: 3,
-            stepIndex: 3,
-            stage: 'next',
-            state: 'done',
-            headline: decision.kind === 'skip' ? L(`已跳过：${decision.reason || '用户取消'}`, `Skipped: ${decision.reason || 'cancelled by user'}`) : L('已停止当前操作', 'Stopped the current action'),
-            rationale: decision.kind === 'cancel' ? '已取消' : undefined,
-          },
         });
       }
+      const headline = decision.kind === 'skip'
+        ? L(`已跳过：${decision.reason || '用户取消'}`, `Skipped: ${decision.reason || 'cancelled by user'}`)
+        : decision.kind === 'cancel' ? L('已停止当前操作', 'Stopped the current action')
+        : L(`已放行并执行完成 (${id})`, `Approved and finished (${id})`);
+      emit(sessionId, { kind: 'loop_beat', sessionId, beat: {
+        turnIndex: INITIAL_BEAT.turnIndex, stepIndex: 3, stage: 'next', state: 'done', headline,
+        rationale: decision.kind === 'cancel' ? '已取消' : undefined,
+      } });
     },
 
     async setTrustMode(sessionId, mode: TrustMode) {
       sessions = sessions.map((s) => (s.id === sessionId ? { ...s, trustMode: mode } : s));
     },
 
-    async subscribe(sessionId, _afterEntryId, onEvent) {
+    async subscribe(sessionId, afterEntryId, onEvent) {
       let set = listeners.get(sessionId);
       if (!set) {
         set = new Set();
         listeners.set(sessionId, set);
       }
       set.add(onEvent);
+      const list = entriesBySession[sessionId] ?? [];
+      const cursor = list.findIndex((entry) => entry.id === afterEntryId);
+      for (const entry of list.slice(cursor + 1)) {
+        onEvent({ kind: 'delta', sessionId, delta: { kind: 'entry_added', entry: structuredClone(entry) } });
+      }
+      if (sessionId === INITIAL_CONFIRM.sessionId) {
+        onEvent({ kind: 'context_snapshot', sessionId, snapshot: structuredClone(INITIAL_CONTEXT) });
+        if (pendingConfirm) {
+          onEvent({ kind: 'loop_beat', sessionId, beat: structuredClone(INITIAL_BEAT) });
+          onEvent({ kind: 'confirm_needed', sessionId, req: structuredClone(pendingConfirm) });
+        }
+      }
       return () => {
         set?.delete(onEvent);
       };
@@ -1038,65 +823,12 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     },
 
     fixture: {
-      startStreamStress,
-      stopStreamStress,
-      triggerLiveDaemonStream: (sessionId) => {
-        const entryId = `e_${randomHex8()}`;
-        emit(sessionId, {
-          kind: 'loop_beat',
-          sessionId,
-          beat: {
-            turnIndex: 4,
-            stepIndex: 1,
-            stage: 'reason',
-            state: 'reasoning',
-            headline: L('实时活流推送中', 'Live stream in progress'),
-          },
-        });
-        emit(sessionId, {
-          kind: 'delta',
-          sessionId,
-          delta: { kind: 'thought_delta', entryId, chunk: L('正在核对实时流式思考片段…', 'Checking the live streamed thinking chunk…') },
-        });
-        emit(sessionId, {
-          kind: 'delta',
-          sessionId,
-          delta: { kind: 'text_delta', entryId, chunk: L('实时活流正文片段，', 'A live streamed text chunk, ') },
-        });
-        emit(sessionId, {
-          kind: 'delta',
-          sessionId,
-          delta: { kind: 'text_delta', entryId, chunk: L('随后落盘提交且不重复。', 'then committed to disk without duplication.') },
-        });
+      startStreamStress(sessionId, tokensPerSec = 200, totalTokens = 640) {
+        const corpus = STRESS_MARKDOWN_SEGMENTS.join('');
+        const size = Math.ceil(totalTokens * 2.5);
+        stream(sessionId, corpus.repeat(Math.ceil(size / corpus.length)).slice(0, size),
+          Math.max(6, Math.round(tokensPerSec * 2.5 * 0.03)));
       },
-      triggerHostMismatchError: (sessionId) => {
-        emit(sessionId, {
-          kind: 'loop_beat',
-          sessionId,
-          beat: {
-            turnIndex: 4,
-            stepIndex: 0,
-            stage: 'next',
-            state: 'done',
-            headline: L('运行失败', 'Run failed'),
-            rationale: '模型服务主机或端口已变化，请重新授权',
-          },
-        });
-      },
-      getInitialContext: () => structuredClone(INITIAL_CONTEXT),
-      getInitialBeat: (sessionId) =>
-        sessionId === 'sess_7f3a9c' && pendingConfirm
-          ? structuredClone(INITIAL_BEAT)
-          : {
-              turnIndex: 1,
-              stepIndex: 1,
-              stage: 'next',
-              state: 'done',
-              headline: L('空闲就绪', 'Idle and ready'),
-              rationale: L('随时输入指令，或按 ⌘. 查看上下文与循环轨迹。', 'Type an instruction any time, or press ⌘. to see the context and the loop.'),
-            },
-      getInitialPendingConfirm: (sessionId) =>
-        sessionId === 'sess_7f3a9c' ? structuredClone(pendingConfirm) : null,
     },
   };
 }

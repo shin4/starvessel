@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { providerName } from '../core/models';
 import { X } from 'lucide-react';
-import type { CoreClient, KeychainStatus } from '../core/client';
+import type { CoreClient, KeychainStatus, ModelProvider } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
 import type { ThemePreference } from '../hooks/useTheme';
 import { useLocale, useT } from '../i18n';
@@ -16,22 +16,6 @@ export interface SettingsDialogProps {
   onSetTheme: (pref: ThemePreference) => void;
   onNotify: (msg: string) => void;
 }
-
-interface ProviderPreset {
-  id: string;
-  /** `null` = a localized label resolved at render time. */
-  label: string | null;
-  defaultHost: string;
-  wireLabel: string;
-}
-
-const PROVIDER_PRESETS: ProviderPreset[] = [
-  { id: 'local-magpie', label: null, defaultHost: '127.0.0.1:3425', wireLabel: 'openai_chat / anthropic' },
-  { id: 'deepseek', label: 'DeepSeek', defaultHost: 'api.deepseek.com', wireLabel: 'openai_chat' },
-  { id: 'anthropic', label: 'Anthropic Claude', defaultHost: 'api.anthropic.com', wireLabel: 'anthropic_messages' },
-  { id: 'openai', label: 'OpenAI', defaultHost: 'api.openai.com', wireLabel: 'openai_responses' },
-  { id: 'google', label: 'Google Gemini', defaultHost: 'generativelanguage.googleapis.com', wireLabel: 'google_genai' },
-];
 
 /**
  * Validates `allowedHost` matching Rust `host_keychain_set` (host or host:port, no scheme/path/userinfo).
@@ -63,36 +47,36 @@ export function SettingsDialog({
   onSetTheme,
   onNotify,
 }: SettingsDialogProps) {
-  const t = useT().settings;
+  const { settings: t, composer: { model } } = useT();
   const { preference: localePreference, setPreference: setLocalePreference } = useLocale();
-  const providerLabel = (preset: ProviderPreset) => preset.label ?? t.localMagpie;
+  const providerLabel = (id: string) => id === 'local-magpie' ? t.localMagpie : providerName(id);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   useDialogLightDismiss(dialogRef);
 
-  const [presets, setPresets] = useState(PROVIDER_PRESETS);
-  const [selectedProvider, setSelectedProvider] = useState<string>(PROVIDER_PRESETS[0].id);
+  const [presets, setPresets] = useState<ModelProvider[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState('');
   const [statuses, setStatuses] = useState<Record<string, KeychainStatus>>({});
   const [apiKeyInput, setApiKeyInput] = useState('');
-  const [allowedHostInput, setAllowedHostInput] = useState(PROVIDER_PRESETS[0].defaultHost);
+  const [allowedHostInput, setAllowedHostInput] = useState('');
   const [hostError, setHostError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const request = useRef(0);
   const [loading, setLoading] = useState(true);
+  const unavailable = loading || saving || !selectedProvider;
   const refreshData = useCallback(async () => {
     const token = ++request.current;
     setLoading(true);
     const options = await client.listModelOptions().catch(() => null);
     if (token !== request.current) return;
-    const next = new Map(PROVIDER_PRESETS.map((p) => [p.id, p]));
-    for (const { id, host, wire } of options?.providers ?? []) {
-      next.set(id, { id, label: id === 'local-magpie' ? null : providerName(id), defaultHost: host, wireLabel: wire });
-    }
-    const providers = [...next.values()];
+    const providers = options?.providers ?? [];
+    const preferred = initialProvider ?? selectedProvider;
+    const preset = providers.find((p) => p.id === preferred)
+      ?? providers.find((p) => p.id === options?.default.provider) ?? providers[0];
     setPresets(providers);
-    const preset = next.get(initialProvider ?? selectedProvider) ?? providers[0];
-    setSelectedProvider(preset.id);
-    setAllowedHostInput(preset.defaultHost);
+    setSelectedProvider(preset?.id ?? '');
+    setAllowedHostInput(preset?.host ?? '');
+    setStatuses({});
     setLoading(false);
     const statusEntries = await Promise.all(
       providers.map(async (p) => {
@@ -124,7 +108,7 @@ export function SettingsDialog({
   const handleSelectProvider = (providerId: string) => {
     setSelectedProvider(providerId);
     const preset = presets.find((p) => p.id === providerId);
-    setAllowedHostInput(preset?.defaultHost ?? '');
+    setAllowedHostInput(preset?.host ?? '');
     setApiKeyInput('');
     setHostError(null);
   };
@@ -132,7 +116,7 @@ export function SettingsDialog({
   const handleSaveKey = async (e: FormEvent) => {
     e.preventDefault();
     // Native close() hides the dialog before its close event clears React state.
-    if (!open || !dialogRef.current?.open || loading || saving) return;
+    if (!open || !dialogRef.current?.open || unavailable) return;
     const key = apiKeyInput.trim();
     const host = allowedHostInput.trim();
     if (!key) return;
@@ -156,13 +140,12 @@ export function SettingsDialog({
   };
 
   const handleDeleteKey = async (providerId: string) => {
-    if (!open || !dialogRef.current?.open || loading || saving) return;
+    if (!open || !dialogRef.current?.open || unavailable) return;
     await client.host.keychain.delete(providerId);
     setStatuses((prev) => ({ ...prev, [providerId]: { configured: false } }));
     onNotify(t.cleared(providerId));
   };
 
-  const activePreset = presets.find((p) => p.id === selectedProvider) ?? PROVIDER_PRESETS[0];
   const activeStatus = statuses[selectedProvider];
   const hasForbiddenGet = 'get' in client.host.keychain;
 
@@ -265,7 +248,7 @@ export function SettingsDialog({
                       <button
                         key={preset.id}
                         type="button"
-                        disabled={loading || saving}
+                        disabled={unavailable}
                         data-testid={`provider-btn-${preset.id}`}
                         data-selected={isSelected ? 'true' : 'false'}
                         aria-pressed={isSelected}
@@ -275,14 +258,14 @@ export function SettingsDialog({
                         <span className="inline-flex items-center gap-2 min-w-0">
                           {isSelected && <span className="sv-mark" data-kind="ink" aria-hidden="true" />}
                           <span className="truncate" style={{ fontWeight: isSelected ? 600 : 400 }}>
-                            {providerLabel(preset)}
+                            {providerLabel(preset.id)}
                           </span>
                         </span>
                         <span className="sv-mono truncate" style={{ color: 'var(--sv-ink-muted)' }}>
-                          {preset.wireLabel}
+                          {preset.wire}
                         </span>
                         <span className="sv-mono truncate" style={{ color: st?.configured ? 'var(--sv-ink)' : 'var(--sv-ink-muted)' }}>
-                          {st?.hint ?? preset.defaultHost}
+                          {st?.hint ?? preset.host}
                         </span>
                         <span className="text-right" style={{ color: st?.configured ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)', fontWeight: isSelected ? 600 : 400 }}>
                           {isSelected ? t.editing : st?.configured ? t.configured : t.notConfigured}
@@ -292,15 +275,16 @@ export function SettingsDialog({
                   })}
                 </div>
 
+                {!loading && !selectedProvider && <p role="alert">{model.loadError}</p>}
                 <form onSubmit={(e) => void handleSaveKey(e)} className="sv-set-form">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                     <div className="sv-form">
                       <label htmlFor="sv-keychain-apikey" style={{ paddingBlockStart: 0 }}>
-                        {t.apiKeyLabel(providerLabel(activePreset))}
+                        {t.apiKeyLabel(providerLabel(selectedProvider))}
                       </label>
                       <input
                         id="sv-keychain-apikey"
-                        disabled={loading || saving}
+                        disabled={unavailable}
                         data-testid="keychain-apikey-input"
                         type="password"
                         autoComplete="off"
@@ -316,7 +300,7 @@ export function SettingsDialog({
                       </label>
                       <input
                         id="sv-keychain-host"
-                        disabled={loading || saving}
+                        disabled={unavailable}
                         data-testid="keychain-host-input"
                         type="text"
                         value={allowedHostInput}
@@ -341,7 +325,7 @@ export function SettingsDialog({
                     {activeStatus?.configured && (
                       <button
                         type="button"
-                        disabled={loading || saving}
+                        disabled={unavailable}
                         data-testid="keychain-delete-btn"
                         className="sv-btn sv-btn-ghost"
                         onClick={() => void handleDeleteKey(selectedProvider)}
@@ -353,7 +337,7 @@ export function SettingsDialog({
                       type="submit"
                       data-testid="keychain-save-btn"
                       className="sv-btn sv-btn-ink"
-                      disabled={loading || saving || !apiKeyInput.trim() || !allowedHostInput.trim()}
+                      disabled={unavailable || !apiKeyInput.trim() || !allowedHostInput.trim()}
                     >
                       {t.saveKey}
                     </button>

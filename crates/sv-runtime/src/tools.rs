@@ -8,10 +8,10 @@ use crate::{check_id, Result};
 use grep_regex::RegexMatcher;
 use grep_searcher::{sinks::Lossy, BinaryDetection, SearcherBuilder};
 use ignore::overrides::OverrideBuilder;
-use serde::Deserialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use sv_types::tools::ToolArgs;
 use sv_types::{FileChangeItem, FileChangeSource, PathFacts, ToolCallItem};
 use tokio::sync::watch;
 
@@ -39,44 +39,6 @@ pub struct ToolExecution {
     pub file_change: Option<FileChangeItem>,
     pub notice: Option<&'static str>,
     pub duration_ms: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase", deny_unknown_fields)]
-enum ToolArgs {
-    Read {
-        path: String,
-    },
-    Write {
-        path: String,
-        #[serde(alias = "content")]
-        text: String,
-    },
-    Edit {
-        path: String,
-        #[serde(alias = "old_text")]
-        old: String,
-        #[serde(alias = "new_text")]
-        new: String,
-    },
-    Grep {
-        #[serde(default = "workspace_path")]
-        path: String,
-        pattern: String,
-    },
-    Find {
-        #[serde(default = "workspace_path")]
-        path: String,
-        #[serde(alias = "pattern")]
-        glob: String,
-    },
-    Exec {
-        command: String,
-    },
-}
-
-fn workspace_path() -> String {
-    ".".into()
 }
 
 fn required(value: &str) -> Result<&str> {

@@ -26,26 +26,7 @@ pub struct Thinking {
     pub budget_tokens: Option<u32>,
 }
 
-#[derive(Clone)]
-pub struct SystemSegment {
-    pub text: String,
-    pub cacheable: bool,
-}
-
-#[derive(Clone)]
-pub enum LlmMessage {
-    User(String),
-    Assistant {
-        text: String,
-        thought: Option<ThoughtBlock>,
-        tool_calls: Vec<ToolCallItem>,
-    },
-    ToolResult {
-        id: String,
-        name: String,
-        output: String,
-    },
-}
+pub use sv_types::{LlmMessage, SystemSegment};
 
 #[derive(Clone, Serialize)]
 pub struct ToolDefinition {

@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,210 LOC Rust · 5 Crates · macOS 本地测试包 8.8 MiB DMG</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,282 LOC Rust · 5 Crates · macOS 本地测试包 8.8 MiB DMG</span>
             </div>
           </div>
         </div>
@@ -522,12 +522,13 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '11,767 LOC TS/CSS · 45 单测 · 32 E2E',
+          loc: '11,262 LOC TS/CSS · 51 单测 · 32 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
           highlights: [
-            { title: '微缩胶囊 ↔ 舷窗抽屉（顶栏胶囊 ⇄ ⌘. 380px 抽屉）', desc: '平时安静两栏；推开舷窗后同源展示静息 4 拍循环（手动点选任一拍查看说明）、唯一一根上下文构成条（斜纹 = 复用缓存，实心 = 本轮新算，留白 = 窗口余量）、可原地展开文件定位的四桶表，以及全白话 5 挂点规则表（分支页签仅在分叉后按需浮现）。' },
+            { title: '微缩胶囊 ↔ 舷窗抽屉（顶栏胶囊 ⇄ ⌘. 380px 抽屉）', desc: '手动点选四拍查看说明，展开四桶定位文件。规则按五个时机展示，界面可新增全局提醒和交付前静态检查，也可保存插话。其他条件和动作由 TOML 配置。' },
+            { title: '会话事件与服务商列表', desc: '桌面和演示客户端共用事件处理逻辑，按条目 ID 合并流式回复和持久记录。回合与撤回沿父链定位用户消息，分支页签只在出现分叉标记后展示。设置、空白工作台和模型选择器共用 listModelOptions。' },
             { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
             { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认条降级为 40px 轻条。' },
             { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
@@ -570,14 +571,15 @@
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · 841 LOC',
+          sub: 'ts-rs 单源生成 · 981 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '841 LOC Rust（ts-export 可选特性）',
+          loc: '981 LOC Rust（ts-export 可选特性）',
           milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
           highlights: [
+            { title: '共享模型与工具契约', desc: '内核与驱动共享 LlmMessage 和 SystemSegment。六个内置工具共用一份声明，供模型参数描述、运行时解码与读写权限判定使用。' },
             { title: '全链路零漂移原语', desc: '涵盖 SessionEntry ("v":1)、PathFacts、ThoughtBlock、LoopBeat、ContextSnapshot、StreamDelta、HelloHandshake、Rule、ConfirmRequest。' },
             { title: '脱钩不稳定的 tauri-specta', desc: '直接用稳定 serde + ts-rs (#[derive(TS)])，不绑定 Tauri，Electron 逃生舱与 CLI 共享同一份静态定义。' },
             { title: '零成本演进接缝', desc: '独立契约 crate 与版本化 Schema 为未来扩展留好接口，同时保持 <0.5s 编译反馈。' }
@@ -601,13 +603,13 @@ pub struct PathFacts {
           sub: '5 阶段 Loop · 4 桶上下文 · 5 槽规则',
           band: '第二层 · Crate #2 (纯同步 Sans-I/O)',
           accentVar: 'var(--primary)',
-          loc: '2,021 / 2,200 LOC（CI 锁边界）',
-          milestone: 'v2.0 已落地 · 59/59 纯单测 0.00s',
+          loc: '2,020 / 2,200 LOC（CI 锁边界）',
+          milestone: 'v2.0 已落地 · 57/57 纯单测 0.00s',
           x: 358, y: 202, w: 292, h: 68,
           role: '100% 纯同步 Sans-I/O 状态机心脏：CI 门禁禁止 tokio/reqwest/libc/windows-sys/keyring/tauri，以确定性纯函数驱动循环、零击穿缓存上下文与规则。',
           highlights: [
             { title: 'context：永久冻结系统前缀 + 尾插锚定（0 击穿 KV Cache）', desc: 'WirePrompt::system() 首轮冻结永不改写；会话中途「让 AI 记住」与规则增量按单调投影索引（sent_base_msgs）锚定在 wire.messages 尾部，绝不拆散 tool_call/tool_result 配对并跨 compact() 保留。' },
-            { title: 'loop_fsm：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next；支持 Enter Steer、Length 截断熔断、卡死检测与单次溢出精简。' },
+            { title: 'loop_fsm：5 阶段确定性循环', desc: 'Assemble → Reason → Check → Act → Next。每条用户消息开始一轮，工具回流只增加内部循环计数。模型收到执行状态、命令退出信息、输出与截断标记。' },
             { title: 'rules & tree：PathFacts 防软链 + 唯一纯同步 JSONL 解析器', desc: '消费预解析 PathFacts 防软链越界，落实项目 .starvessel/ 封顶与写入必问；tree 统一解码 JSONL v1、孤儿重挂与未配对 tool_call 占位修复。' }
           ],
           customWidget: 'core-mapping',
@@ -627,7 +629,7 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,127 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,117 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
@@ -654,7 +656,7 @@ sv cancel ID        # 停止运行`,
           sub: '6 核工具 · 纯路线 A · 进程清理',
           band: '第三层 · Crate #4 (受控异步平面)',
           accentVar: 'var(--chart-3)',
-          loc: '2,509 LOC Rust · 会话清理与工作区工具',
+          loc: '2,471 LOC Rust · 会话清理与工作区工具',
           milestone: 'v2.0 已落地（已锁 3B：零 OS 沙箱）',
           x: 162, y: 404, w: 258, h: 68,
           role: '负责 6 核内置工具、PathFacts 解析、纯路线 A 进程清理、诚实前后扫描 Undo、JSONL 文件 I/O。',
@@ -704,7 +706,7 @@ sv cancel ID        # 停止运行`,
           sub: '4 协议驱动 · providers.toml',
           band: '第三层 · Crate #3 (异步 SSE)',
           accentVar: 'var(--chart-3)',
-          loc: '1,712 LOC Rust · 7 Golden + 活流 SSE',
+          loc: '1,693 LOC Rust · 7 Golden + 活流 SSE',
           milestone: 'v2.0 已落地 · 100% BYOK',
           x: 774, y: 404, w: 230, h: 68,
           role: '零重型厂商 SDK：以 4 套薄参数化 SSE 驱动 + providers.toml 驯服国产/国际模型，吸收 Magpie 实战经验根治跨厂商 400。',
@@ -1627,7 +1629,7 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
             <div class="grid grid-cols-2 gap-2">
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">Rust 核心实测体量</div>
-                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,210 LOC</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,282 LOC</div>
                 <div class="text-xs text-[var(--muted-foreground)] mt-0.5">5 Crates · sv-core 零 I/O</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">

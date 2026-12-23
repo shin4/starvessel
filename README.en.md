@@ -89,6 +89,8 @@ The model only does the reasoning. Completed thinking, read-only lookups, and ru
 
 When the model wants to call a tool, the call passes the rules first, then you. Confirmation and input share one decision zone at the bottom; vermilion means exactly one thing across the whole interface: **waiting on you**. The tool result is written back to the "Files & tools" bucket, and the loop returns to 01 for the next beat.
 
+Each user message starts a turn. The Porthole and Undo follow that message through every tool call in the turn. Tool results include execution status and flag truncated output. Even a silent command reports its exit code or why it stopped.
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/decision-dark.png">
@@ -103,7 +105,7 @@ When the model wants to call a tool, the call passes the rules first, then you. 
 
 ### 04 · Answer and wrap up
 
-Before delivery, the rules on the "before stop" slot run their checks deterministically. A rule is the thing you would normally say to correct the AI, saved as one readable `.toml` and attached to one of 5 fixed lifecycle slots: **before sending to the model**, **before a tool call**, **after a tool call**, **when stuck in a loop**, and **before stop**. It can give the model a reminder, or deterministically run a static command (such as `cargo check`). Delete the file and it is fully uninstalled.
+The Porthole lets you create two kinds of global rules. You can **remind the model before sending** or **run a static check before finishing** (such as `cargo check`). You can also save a steering message as a reminder. Edit the `.toml` file to scope a rule to a project, file or command. The list still shows rules across all five slots, including before and after tool calls and when the model gets stuck.
 
 <p align="center">
 <picture>
@@ -292,7 +294,7 @@ For notarization, set `SV_NOTARY_PROFILE` to the name of a `notarytool` profile 
 
 DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · local multi-protocol gateways (yetone/magpie · vLLM) · any OpenAI- or Anthropic-compatible endpoint
 
-This list covers drivers and provider profiles. Desktop Settings currently accepts keys for DeepSeek, Anthropic, OpenAI, Google and `local-magpie`. Drivers discard incompatible encrypted reasoning data across protocols.
+Settings, the empty desk and the model picker share one local provider list. It combines 11 built-in profiles with your entries in `~/.starvessel/providers.toml`. Drivers discard incompatible encrypted reasoning data across protocols.
 
 <details>
 <summary><b>Reuse a gateway or inference server already on your machine</b> (<code>~/.starvessel/providers.toml</code>)</summary>
@@ -319,19 +321,19 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,210 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,282 LOC of Rust in total)</summary>
 
 <br>
 
 | Module | Responsibility | Measured size | Hard CI invariant |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 841 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
-| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,021 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 55 tests |
-| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,712 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,509 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,127 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
+| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 981 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
+| [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,020 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 57 tests |
+| [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,693 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,471 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,117 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, scoped file reveal, strict CSP | 1,064 LOC | A 5-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 11,767 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 45/45 + Playwright 32/32 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 11,262 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 51/51 + Playwright 32/32 |
 
 </details>
 

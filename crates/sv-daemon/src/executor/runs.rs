@@ -1,43 +1,28 @@
 use super::*;
 use crate::keychain::BoundSecret;
 use std::mem::take;
-use sv_core::context::{PromptMessage, WirePrompt};
+use sv_core::context::WirePrompt;
 use sv_core::loop_fsm::{Effect::*, *};
 use sv_llm::{
-    FinishReason as WireFinish, LlmError, LlmMessage, LlmRequest, LlmStreamEvent as Event, ProviderProfile,
-    SystemSegment, ToolDefinition,
+    FinishReason as WireFinish, LlmError, LlmRequest, LlmStreamEvent as Event, ProviderProfile, ToolDefinition,
 };
 use sv_runtime::{RuleRunSpec, ToolDispatchRequest, ToolExecution};
 use tokio::task::JoinSet;
 
 fn tools() -> Vec<ToolDefinition> {
-    [
-        ("read", "path", "读取文件"),
-        ("write", "path text", "创建或覆盖文件"),
-        ("edit", "path old new", "精确替换唯一匹配的文本"),
-        ("grep", "path pattern", "按正则搜索内容"),
-        ("find", "path glob", "按通配符查找文件"),
-        ("exec", "command", "以当前用户权限运行本地命令，无系统沙箱"),
-    ]
-    .into_iter()
-    .map(|(name, fields, description)| {
-        let required: Vec<_> = fields.split_whitespace().collect();
-        let properties: Value = required.iter().map(|k| (k.to_string(), json!({"type":"string"}))).collect();
-        let parameters = json!({"type":"object","properties":properties,"required":required});
-        ToolDefinition { name: name.into(), description: description.into(), parameters }
-    })
-    .collect()
+    tools::BUILTINS
+        .iter()
+        .map(|tool| {
+            let required = tool.fields;
+            let properties: Value = required.iter().map(|k| (k.to_string(), json!({"type":"string"}))).collect();
+            let parameters = json!({"type":"object","properties":properties,"required":required});
+            ToolDefinition { name: tool.name.into(), description: tool.description.into(), parameters }
+        })
+        .collect()
 }
 
 fn request(prompt: WirePrompt, model: String, workspace: bool) -> LlmRequest {
-    let system = prompt.system().map(|(text, cacheable)| SystemSegment { text: text.into(), cacheable }).collect();
-    use PromptMessage::*;
-    let convert = |msg| match msg {
-        User(text) => LlmMessage::User(text),
-        Assistant { text, thought, tool_calls } => LlmMessage::Assistant { text, thought, tool_calls },
-        ToolResult { call_id: id, tool_name: name, output } => LlmMessage::ToolResult { id, name, output },
-    };
-    let messages = prompt.messages.into_iter().map(convert).collect();
+    let WirePrompt { system_segments: system, messages, .. } = prompt;
     LlmRequest { model, system, messages, tools: if workspace { tools() } else { vec![] }, ..Default::default() }
 }
 
@@ -161,6 +146,8 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         let first = Input::StartTurn { text, lineage, notes, rules, project_hash, trusted_project };
         let mut initial = step(state, first);
         let index = initial.append.start;
+        let turn_index = initial.state.turn_index;
+        user.turn_index = Some(turn_index);
         initial.state.assign_id(index, turn.clone());
         self.append(s, &id, user.clone())?;
         initial.state.lineage[index] = user;
@@ -189,7 +176,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             s.pending.retain(|_, p| p.req.session_id != id);
             let (mut beat, cancelled) = result.unwrap_or_else(|err| {
                 let (state, stage, rationale) = (LoopBeatKind::Done, LoopStage::Next, Some(err.to_string()));
-                (LoopBeat { state, stage, headline: "运行失败".into(), turn_index: 1, step_index: 0, rationale }, false)
+                (LoopBeat { state, stage, headline: "运行失败".into(), turn_index, step_index: 0, rationale }, false)
             });
             for mut receipt in run.queued {
                 let mut end = new_entry(Kind::Meta, Some(&run.tail));
@@ -475,8 +462,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             let d = StreamDelta::TextDelta { entry_id: entry_id.clone(), chunk: chunk.into() };
             self.state.lock().unwrap().delta(id, d);
         });
-        let result =
-            if call.name == "exec" { observe(&self.rt, root, &mut changes, effect).await } else { effect.await };
+        let result = if tools::access(&call.name) == Some(tools::Access::Exec) {
+            observe(&self.rt, root, &mut changes, effect).await
+        } else {
+            effect.await
+        };
         let mut out = result.unwrap_or_else(|err| {
             let output = if let Runtime(e) = err { e.to_string() } else { err.to_string() };
             ToolExecution { summary: output.clone(), output, ..Default::default() }

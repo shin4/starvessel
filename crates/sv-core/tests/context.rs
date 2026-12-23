@@ -80,8 +80,8 @@ fn prompt_bytes(wire: &WirePrompt) -> Vec<u8> {
                 tool_calls,
             } => json!(["assistant", text, thought, tool_calls]),
             ToolResult {
-                call_id,
-                tool_name,
+                id: call_id,
+                name: tool_name,
                 output,
             } => json!(["tool", call_id, tool_name, output]),
         };
@@ -283,8 +283,8 @@ fn hot_updates_follow_all_paired_results_even_if_results_arrive_later() {
         let paired = run(6, &["热更新"], Some(&pending));
         assert_prefix(&a, &paired);
         assert!(matches!(&paired.wire_prompt.messages[..], [
-            User(_), Assistant { tool_calls, .. }, ToolResult { call_id: first, .. },
-            ToolResult { call_id: second, .. }, User(delta)
+            User(_), Assistant { tool_calls, .. }, ToolResult { id: first, .. },
+            ToolResult { id: second, .. }, User(delta)
         ] if tool_calls.len() == 2 && first == "r" && second == "f" && delta == "让 AI 记住（新增）：热更新"));
         let next = run(8, &["热更新"], Some(&paired));
         assert_prefix(&paired, &next);
@@ -509,9 +509,9 @@ fn projected_wire_preserves_thought_pairs_and_bucket_deltas() {
     use PromptMessage::*;
     assert!(matches!(&v.wire_prompt.messages[..], [
         User(q),Assistant{thought,tool_calls,..},
-        ToolResult{call_id,tool_name,output},ToolResult{output: summary,..},User(steer),User(next)
+        ToolResult{id:call_id,name:tool_name,output},ToolResult{output: summary,..},User(steer),User(next)
     ] if q=="读文件" && *thought == h[3].thought && tool_calls.len()==2 &&
-        call_id=="r" && tool_name=="read" && output=="fn main() {}" && summary=="两个文件" &&
+        call_id=="r" && tool_name=="read" && output=="[成功]\nfn main() {}" && summary=="[成功]\n两个文件" &&
         steer=="改用中文" && next=="继续"));
 }
 
@@ -524,7 +524,7 @@ fn safe_cut_keeps_pairs_and_summary_is_not_a_causal_entry() {
     assert_eq!(plan.compacted_up_to_id, h[5].id);
     let messages = plan.compaction_prompt.messages;
     assert_eq!(messages.len(), 5);
-    assert!(matches!(&messages[3],PromptMessage::ToolResult{call_id, ..} if call_id=="f"));
+    assert!(matches!(&messages[3],PromptMessage::ToolResult{id: call_id, ..} if call_id=="f"));
     assert!(matches!(&messages[4], PromptMessage::User(q) if q.contains("精简")));
     let before = assemble_context(&ContextBuildInput {
         lineage: &h,
@@ -592,4 +592,79 @@ fn threshold_is_inclusive_only_with_older_turns() {
         })
         .needs_compaction
     );
+}
+
+#[test]
+fn tool_projection_keeps_exit_status_empty_output_and_truncation_distinct() {
+    for (name, ok, uncertain, blob, summary, output, expected) in [
+        (
+            "exec",
+            true,
+            false,
+            false,
+            "命令退出码 0",
+            "",
+            "[成功]\n命令退出码 0",
+        ),
+        (
+            "exec",
+            false,
+            false,
+            false,
+            "命令退出码 1",
+            "",
+            "[未成功]\n命令退出码 1",
+        ),
+        (
+            "exec",
+            false,
+            false,
+            true,
+            "命令退出码 2",
+            "err",
+            "[未成功][输出已截断]\n命令退出码 2\nerr",
+        ),
+        (
+            "read",
+            true,
+            false,
+            true,
+            "读取 a",
+            "abc",
+            "[成功][输出已截断]\nabc",
+        ),
+        (
+            "edit",
+            true,
+            false,
+            true,
+            "写入 a",
+            "写入 a",
+            "[成功][差异预览已截断]\n写入 a",
+        ),
+        (
+            "exec",
+            false,
+            true,
+            false,
+            "中断",
+            "中断",
+            "[结果不确定]\n中断",
+        ),
+    ] {
+        let entry = serde_json::from_value(json!({
+            "id":"e_00000002", "parent":"e_00000001", "ts":1, "type":"tool_result",
+            "call_id":"t", "tool_name":name, "ok":ok, "uncertain":uncertain,
+            "blob":blob.then_some("blobs/test.txt"), "summary":summary, "output":output
+        }))
+        .unwrap();
+        let ctx = assemble_context(&ContextBuildInput {
+            lineage: &[entry],
+            ..Default::default()
+        });
+        let Some(PromptMessage::ToolResult { output, .. }) = ctx.wire_prompt.messages.last() else {
+            panic!("missing tool result")
+        };
+        assert_eq!(output, expected);
+    }
 }

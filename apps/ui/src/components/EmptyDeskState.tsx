@@ -5,6 +5,7 @@ import { StarVesselMark } from './StarVesselMark';
 
 export interface EmptyDeskStateProps {
   client: CoreClient;
+  settingsOpen?: boolean;
   onCreateWorkspaceSession: () => void;
   onCreateChatSession: () => void;
   onOpenSettings: () => void;
@@ -17,6 +18,7 @@ export interface EmptyDeskStateProps {
  */
 export function EmptyDeskState({
   client,
+  settingsOpen,
   onCreateWorkspaceSession,
   onCreateChatSession,
   onOpenSettings,
@@ -26,26 +28,20 @@ export function EmptyDeskState({
   const [configuredCount, setConfiguredCount] = useState<number | null>(null);
 
   useEffect(() => {
+    if (settingsOpen) return;
     let alive = true;
-    void Promise.all(
-      ['deepseek', 'anthropic', 'openai', 'google', 'local-magpie'].map((p) =>
-        client.host.keychain
-          .status(p)
-          .then((s) => s.configured)
-          .catch(() => false),
-      ),
+    void client.listModelOptions().then(({ providers }) =>
+      Promise.all(providers.map(({ id }) => client.host.keychain.status(id))),
     ).then((results) => {
-      if (alive) {
-        setConfiguredCount(results.filter(Boolean).length);
-      }
-    });
+      if (alive) setConfiguredCount(results.filter((s) => s.configured).length);
+    }).catch(() => { if (alive) setConfiguredCount(-1); });
     return () => {
       alive = false;
     };
-  }, [client]);
+  }, [client, settingsOpen]);
 
   const keyStatus =
-    configuredCount === null ? '…' : configuredCount > 0 ? t.keyConfigured(configuredCount) : t.keyMissing;
+    configuredCount === null ? '…' : configuredCount < 0 ? '' : configuredCount > 0 ? t.keyConfigured(configuredCount) : t.keyMissing;
   const rows: { testId: string; title: string; desc: string; side: string; onClick: () => void }[] = [
     { testId: 'empty-open-workspace-btn', title: t.openProject, desc: t.openProjectDesc, side: '', onClick: onCreateWorkspaceSession },
     { testId: 'empty-new-chat-btn', title: t.chat, desc: t.chatDesc, side: '', onClick: onCreateChatSession },

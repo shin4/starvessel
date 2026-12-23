@@ -52,7 +52,8 @@ describe('Lost daemon', () => {
       { type: 'tool_result', id: 'temporary', ts: 2, parent: 'answer', synthetic: true },
       { type: 'meta', id: 'receipt', ts: 3, parent: 'answer', queued_kind: 'follow_up', text: '已取消' },
     ];
-    const subscribe = vi.fn(fixture.subscribe);
+    // openSession below uses a separate transcript. Only replay events from that transcript.
+    const subscribe = vi.fn<typeof fixture.subscribe>(async () => () => {});
     const forkSession = vi.fn(async () => entries[0]!);
     const client = { ...fixture, openSession: async () => entries, subscribe, forkSession };
     // subscribe runs before React commits the entries and updates the shortcut handler.
@@ -123,4 +124,52 @@ describe('Lost daemon', () => {
     await waitFor(() => expect(screen.queryByTestId('desk-error-banner')).not.toBeInTheDocument());
     expect(screen.getByTestId('composer-textarea')).toHaveValue('断线时写的草稿');
   });
+});
+
+it('delivers each note once, including a note saved between opening and subscribing', async () => {
+  const client = createFixtureClient({ emptyInitial: true });
+  const { id } = await client.createSession(null);
+  const start = await client.openSession(id);
+  await client.setNotes(id, ['before']);
+  const events = vi.fn();
+  const unsubscribe = await client.subscribe(id, start.at(-1)!.id, events);
+  await client.setNotes(id, ['after']);
+  unsubscribe();
+  const notes = (await client.openSession(id)).slice(start.length);
+  expect(notes).toHaveLength(2);
+  expect(events.mock.calls.map(([event]) => event.delta.entry)).toEqual(notes);
+});
+
+it('uses the configured provider list and host for onboarding and key settings', async () => {
+  const client = createFixtureClient({ emptyInitial: true });
+  client.listModelOptions = async () => ({
+    default: { provider: 'custom', model: 'local' },
+    providers: [{ id: 'custom', host: '192.0.2.1:8080', wire: 'openai_chat' }],
+  });
+  const status = vi.fn(async (_provider: string) => ({ configured: true }));
+  client.host.keychain.status = status;
+  render(<App client={client} />);
+  const button = await screen.findByTestId('empty-configure-key-btn');
+  await waitFor(() => expect(button).toHaveTextContent('已配 1'));
+  const dialog = screen.getByTestId('settings-dialog') as HTMLDialogElement;
+  dialog.showModal = () => { dialog.open = true; };
+  fireEvent.click(button);
+  expect(await screen.findByTestId('provider-btn-custom')).toHaveAttribute('data-selected', 'true');
+  expect(screen.queryAllByTestId(/^provider-btn-/)).toHaveLength(1);
+  expect(screen.getByTestId('keychain-host-input')).toHaveValue('192.0.2.1:8080');
+  expect(status.mock.calls.map(([provider]) => provider)).toEqual(['custom', 'custom']);
+});
+
+it('keeps key entry disabled when the provider list cannot be read', async () => {
+  const client = createFixtureClient({ emptyInitial: true });
+  client.listModelOptions = async () => { throw new Error('offline'); };
+  const status = vi.spyOn(client.host.keychain, 'status');
+  render(<App client={client} />);
+  const dialog = screen.getByTestId('settings-dialog') as HTMLDialogElement;
+  dialog.showModal = () => { dialog.open = true; };
+  fireEvent.click(await screen.findByTestId('empty-configure-key-btn'));
+  expect(await screen.findByText('无法加载模型列表')).toBeInTheDocument();
+  expect(screen.queryAllByTestId(/^provider-btn-/)).toHaveLength(0);
+  expect(screen.getByTestId('keychain-save-btn')).toBeDisabled();
+  expect(status).not.toHaveBeenCalled();
 });

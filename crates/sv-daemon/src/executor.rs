@@ -494,7 +494,7 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             if path.trim().is_empty() {
                 return Err(Invalid);
             }
-            if req.tool_name != "exec" {
+            if tools::access(&req.tool_name) != Some(tools::Access::Exec) {
                 let tree = self.load(sid)?;
                 updated_path_facts = Some(self.rt.path_facts(path, root(&tree).map(Path::new), &self.home)?);
             }

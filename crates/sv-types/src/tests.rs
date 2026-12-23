@@ -192,3 +192,38 @@ fn export_bindings() {
         std::fs::write(path, rendered).expect("write TypeScript bindings");
     }
 }
+
+#[test]
+fn every_advertised_builtin_decodes_its_schema_and_has_the_expected_access() {
+    use tools::{Access::*, ToolArgs};
+    let expected = [
+        ("read", Read),
+        ("write", Write),
+        ("edit", Write),
+        ("grep", Read),
+        ("find", Read),
+        ("exec", Exec),
+    ];
+    assert_eq!(tools::BUILTINS.len(), expected.len());
+    for (name, access) in expected {
+        let tool = tools::BUILTINS.iter().find(|t| t.name == name).unwrap();
+        assert_eq!(tools::access(name), Some(access));
+        let mut fields: Value = tool
+            .fields
+            .iter()
+            .map(|field| (field.to_string(), json!("value")))
+            .collect();
+        assert!(serde_json::from_value::<ToolArgs>(json!({(name): fields})).is_ok());
+        fields["unknown"] = json!("value");
+        assert!(serde_json::from_value::<ToolArgs>(json!({(name): fields})).is_err());
+    }
+    assert_eq!(tools::access("unknown"), None);
+    for args in [
+        json!({"find":{"pattern":"*.rs"}}),
+        json!({"grep":{"pattern":"fn"}}),
+        json!({"edit":{"path":"a","old_text":"a","new_text":"b"}}),
+        json!({"write":{"path":"a","content":"b"}}),
+    ] {
+        assert!(serde_json::from_value::<ToolArgs>(args).is_ok());
+    }
+}

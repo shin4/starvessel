@@ -10,9 +10,8 @@ import type {
 } from '../core/client';
 import {
   SCROLL_PIN_THRESHOLD_PX,
-  computeTurnNumbers,
-  findEnclosingUserTurnId,
-  getLatestNotes,
+  indexTurns,
+  type TurnIndex,
   resolveBlobPath,
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
@@ -22,6 +21,7 @@ import { MarkdownBlocks } from './MarkdownBlocks';
 export interface TurnStreamProps {
   sessionId: string;
   entries: SessionEntry[];
+  turns?: TurnIndex;
   sessionJsonlPath: string;
   streamingEntryId: string | null;
   isRunning: boolean;
@@ -244,6 +244,7 @@ type RenderBlock =
 export function TurnStream({
   sessionId,
   entries,
+  turns = indexTurns(entries),
   sessionJsonlPath,
   streamingEntryId,
   isRunning,
@@ -278,8 +279,7 @@ export function TurnStream({
   const programmaticScrollRef = useRef(false);
   const lastScrollTopRef = useRef(0);
 
-  const notes = useMemo(() => getLatestNotes(entries), [entries]);
-  const turnNumbers = useMemo(() => computeTurnNumbers(entries), [entries]);
+  const { nodes, current: { notes } } = turns;
   const renderBlocks = useMemo<RenderBlock[]>(() => {
     const visible = entries.filter((e) => {
       if (e.type === 'session_meta' || e.type === 'notes') return false;
@@ -290,9 +290,9 @@ export function TurnStream({
     for (const entry of visible) {
       if (isRoutineStreamEntry(entry)) {
         const last = blocks[blocks.length - 1];
-        const entryTurn = turnNumbers.get(entry.id) ?? entry.turn_index;
+        const entryTurn = nodes.get(entry.id)?.number;
         if (last && last.kind === 'routine_group') {
-          const groupTurn = turnNumbers.get(last.entries[0].id) ?? last.entries[0].turn_index;
+          const groupTurn = nodes.get(last.entries[0].id)?.number;
           if (groupTurn === entryTurn) {
             last.entries.push(entry);
             continue;
@@ -304,7 +304,7 @@ export function TurnStream({
       }
     }
     return blocks;
-  }, [entries, turnNumbers]);
+  }, [entries, nodes]);
 
   const scrollToBottomInstant = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -651,7 +651,7 @@ export function TurnStream({
             {renderBlocks.map((block, blockIdx) => {
               if (block.kind === 'routine_group') {
                 const first = block.entries[0];
-                const resolvedTurn = turnNumbers.get(first.id) ?? first.turn_index;
+                const resolvedTurn = nodes.get(first.id)?.number;
                 const open = Boolean(expandedProcesses[block.id]);
                 const toolEntries = block.entries.filter((e) => e.type === 'tool_result');
                 const hookList = block.entries.flatMap((e) => e.hook_applied ?? []);
@@ -715,10 +715,10 @@ export function TurnStream({
               }
 
               const entry = block.entry;
-              const resolvedTurn = turnNumbers.get(entry.id) ?? entry.turn_index;
+              const resolvedTurn = nodes.get(entry.id)?.number;
               const turnNum = resolvedTurn ? String(resolvedTurn).padStart(2, '0') : '··';
               const isSelected = resolvedTurn !== undefined && resolvedTurn === selectedTurnIndex;
-              const undoTargetTurnId = findEnclosingUserTurnId(entries, entry.id);
+              const undoTargetTurnId = nodes.get(entry.id)?.user?.id ?? entry.id;
 
               if (entry.type === 'user') {
                 return (

@@ -288,7 +288,12 @@ async fn sticky_prefix_usage_thought_and_rule_deltas_survive_turns() {
         LlmMessage::User(_), LlmMessage::Assistant { thought: Some(t), .. }, LlmMessage::User(_)
     ] if t == &thought));
     answer(tx, "已核对", vec![]).await;
-    assert_eq!(d.finish().await.0.rationale, None);
+    let (beat, _) = d.finish().await;
+    assert_eq!(beat.rationale, None);
+    assert_eq!(beat.turn_index, 2);
+    let entries = d.entries().await;
+    let turns: Vec<_> = entries.iter().filter_map(|e| e.turn_index).collect();
+    assert_eq!(turns, [1, 1, 2, 2]);
 
     d.call(SetNotes { session_id: d.id.clone(), notes: vec!["新备忘".into()] }).await;
     d.rule(

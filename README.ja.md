@@ -89,6 +89,8 @@
 
 モデルがツールを呼ぼうとすると、まずルールを通り、次にあなたを通ります。確認と入力は画面下部のひとつの決定ゾーンにまとまっています。朱色は UI 全体でただひとつのこと、**あなたを待っている** ことだけを意味します。ツールの結果は「ファイルとツール」バケットに書き戻され、01 に戻って次の拍に入ります。
 
+ユーザーのメッセージごとに新しいターンが始まります。ツールを何度呼び出しても、舷窓と取り消しはそのメッセージを基準にします。ツールの結果には実行状態と出力の省略有無が含まれ、出力がないコマンドでも終了コードや中断理由がモデルに届きます。
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/decision-dark.png">
@@ -103,7 +105,7 @@
 
 ### 04 · 回答と仕上げ
 
-成果物を渡す前に、「仕上げ前」スロットに掛けられたルールが決定的にチェックを実行します。ルールとは、普段 AI を軌道修正するときに口にするひとことを、読みやすい `.toml` 1 本として保存し、5 つの固定ライフサイクルスロットに掛けたものです。スロットは **モデルに送る前**、**ツール呼び出し前**、**ツール呼び出し後**、**同じところで行き詰まったとき**、**仕上げ前** の 5 つ。モデルに注意を促すことも、静的なコマンド（`cargo check` など）を決定的に自動実行することもできます。ファイルを削除すれば完全にアンインストールされます。
+舷窓から追加できるグローバルルールは、**モデルに送る前のリマインダー**と**仕上げ前の静的チェックコマンド**（`cargo check` など）の 2 種類です。途中で出した指示もリマインダーとして保存できます。プロジェクト、ファイル、コマンドで条件を絞る場合は `.toml` を編集します。一覧ではツール呼び出しの前後と行き詰まったときを含む 5 つのタイミングでルールを確認できます。
 
 <p align="center">
 <picture>
@@ -292,7 +294,7 @@ bash scripts/package-macos.sh --notarize
 
 DeepSeek · Anthropic Claude · OpenAI (Chat & Responses) · Google Gemini · Zhipu GLM · Kimi · Qwen · MiniMax · Ollama · LM Studio · ローカルのマルチプロトコルゲートウェイ（yetone/magpie · vLLM）· OpenAI / Anthropic 互換の任意のエンドポイント
 
-上記はドライバーとプリセットの対応範囲です。現在の設定画面でキーを保存できるのは DeepSeek、Anthropic、OpenAI、Google、`local-magpie` です。プロトコルが異なる場合、互換性のない暗号化された思考データは除外されます。
+設定、初期画面、モデル選択画面は共通のローカル一覧を使います。11 件の組み込みプリセットと `~/.starvessel/providers.toml` のユーザー設定が反映されます。プロトコルが異なる場合、互換性のない暗号化された思考データは除外されます。
 
 <details>
 <summary><b>手元のゲートウェイや推論サーバーを再利用する</b>（<code>~/.starvessel/providers.toml</code>）</summary>
@@ -319,19 +321,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,210 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,282 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 841 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
-| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,021 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。テスト 55 件 |
-| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,712 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索 | 2,509 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,127 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 981 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
+| [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,020 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。テスト 57 件 |
+| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,693 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索 | 2,471 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,117 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、許可範囲内のファイル表示、厳格な CSP | 1,064 LOC | 5 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 11,767 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 45/45 + Playwright 32/32 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 11,262 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 51/51 + Playwright 32/32 |
 
 </details>
 

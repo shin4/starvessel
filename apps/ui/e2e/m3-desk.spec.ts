@@ -132,6 +132,9 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(panel).not.toContainText('before_tool');
     await expect(panel).not.toContainText('add_context');
     await page.getByTestId('add-rule-toggle-btn').click();
+    const choices = page.getByTestId('rule-action-select');
+    await expect(choices.locator('option')).toHaveCount(2);
+    await expect(choices).toHaveValue('run');
     await page.getByTestId('rule-name-input').fill('交付前运行 clippy');
     await page.getByTestId('rule-argv-input').fill('cargo clippy && rm -rf /');
     await page.getByTestId('save-rule-submit').click();
@@ -141,6 +144,14 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await page.getByTestId('save-rule-submit').click();
     await expect(panel).toContainText('交付前运行 clippy');
     await expect(panel).toContainText('cargo clippy --workspace');
+    await expect(page.getByTestId('rule-slot-before_stop')).toContainText('交付前运行 clippy');
+    await page.getByTestId('add-rule-toggle-btn').click();
+    await choices.selectOption('add_context');
+    await expect(page.getByTestId('rule-argv-input')).toHaveCount(0);
+    await page.getByTestId('rule-name-input').fill('提醒先读文档');
+    await page.locator('#sv-rule-desc').fill('先看项目说明');
+    await page.getByTestId('save-rule-submit').click();
+    await expect(page.getByTestId('rule-slot-before_prompt')).toContainText('先看项目说明');
   });
 
   test('renders quiet two-column desk, TopBar Porthole pill, single 380px drawer, collapsible search, and lean Settings', async ({

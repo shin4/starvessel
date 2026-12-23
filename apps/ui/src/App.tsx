@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   isMacDesktopOverlay,
   type ConfirmDecision,
-  type ConfirmRequest,
   type ContextSnapshot,
   type CoreClient,
   type FileChangeItem,
@@ -13,14 +12,14 @@ import {
   type SessionSummary,
   type TrustMode,
   type TrustScope,
-  type UndoReport,
 } from './core/client';
 import type { FixtureCoreClient } from './core/fixture-client';
 import {
-  applyStreamDelta,
+  sessionReducer,
+  emptySession,
+  indexTurns,
   classifyClientError,
   offlineError,
-  getLatestNotes,
   isAbnormalDoneBeat,
   type DeskError,
 } from './core/stream-reducer';
@@ -94,11 +93,14 @@ export function App({ client }: { client: CoreClient }) {
   const destinationDialog = useRef<HTMLDialogElement>(null);
   const [openedId, setOpenedId] = useState('');
   const [connection, setConnection] = useState(0);
-  const [entries, setEntries] = useState<SessionEntry[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const t = useT().app;
-  const [beatState, setBeat] = useState<LoopBeat>(IDLE_BEAT);
-  const [contextState, setContext] = useState<ContextSnapshot>(EMPTY_CONTEXT);
+  const [session, dispatch] = useReducer(sessionReducer, emptySession);
+  const { entries, beat: beatState = IDLE_BEAT, context: contextState = EMPTY_CONTEXT,
+    pendingConfirm, confirmError, streamingEntryId, lastUndoReport } = session;
+  const turns = useMemo(() => indexTurns(entries), [entries]);
+  const selectedTurnIndex = session.selection ?? (turns.current.number || 1);
+  const setSelectedTurnIndex = (selection: number) => dispatch({ kind: 'select', selection });
   const beat = useMemo(
     () => (beatState === IDLE_BEAT ? { ...IDLE_BEAT, headline: t.ready } : beatState),
     [beatState, t],
@@ -107,13 +109,8 @@ export function App({ client }: { client: CoreClient }) {
     () => (contextState === EMPTY_CONTEXT ? localizedEmptyContext(t) : contextState),
     [contextState, t],
   );
-  const [pendingConfirm, setPendingConfirm] = useState<ConfirmRequest | null>(null);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [deskError, setDeskError] = useState<DeskError | null>(null);
-  const [streamingEntryId, setStreamingEntryId] = useState<string | null>(null);
-  const [selectedTurnIndex, setSelectedTurnIndex] = useState<number>(1);
   const [trustScope, setTrustScope] = useState<TrustScope>('workspace');
-  const [lastUndoReport, setLastUndoReport] = useState<UndoReport | null>(null);
 
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [portholeOpen, setPortholeOpen] = useState(false);
@@ -197,10 +194,7 @@ export function App({ client }: { client: CoreClient }) {
     () =>
       client.onDisconnect(() => {
         setOpenedId('');
-        setStreamingEntryId(null);
-        setPendingConfirm(null);
-        setConfirmError(null);
-        setBeat(IDLE_BEAT);
+        dispatch({ kind: 'offline' });
         setSessions((prev) => prev.map((s) => ({ ...s, active: false, needsAttention: false })));
         setDeskError(offlineError());
       }),
@@ -222,77 +216,23 @@ export function App({ client }: { client: CoreClient }) {
   // Open session entries & subscribe to live ServerEvent stream
   useEffect(() => {
     setOpenedId('');
-    if (!activeSessionId) {
-      setEntries([]);
-      setPendingConfirm(null);
-      setConfirmError(null);
-      setStreamingEntryId(null);
-      setContext(EMPTY_CONTEXT);
-      setBeat(IDLE_BEAT);
-      return;
-    }
+    dispatch({ kind: 'open', sessionId: activeSessionId, entries: [] });
+    if (!activeSessionId) return;
 
     let alive = true;
     let unsubscribe: (() => void) | null = null;
 
     const handleEvent = (ev: ServerEvent) => {
-      if (!alive) return;
-      switch (ev.kind) {
-        case 'loop_beat':
-          setBeat(ev.beat);
-          if (ev.beat.turnIndex > 0) {
-            setSelectedTurnIndex(ev.beat.turnIndex);
-          }
-          if (
-            ev.beat.state === 'done' ||
-            ev.beat.state === 'paused' ||
-            ev.beat.state === 'idle'
-          ) {
-            setStreamingEntryId(null);
-          }
-          if (ev.beat.state === 'done') {
-            if (isAbnormalDoneBeat(ev.beat)) {
-              setDeskError(classifyClientError(ev.beat.rationale, getT().app.errors.runAbnormal));
-            }
-            void client
-              .listSessions()
-              .then((list) => {
-                if (alive) setSessions(list);
-              })
-              .catch(() => {});
-          }
-          break;
-        case 'context_snapshot':
-          setContext(ev.snapshot);
-          break;
-        case 'confirm_needed':
-          setConfirmError(null);
-          setPendingConfirm(ev.req);
-          break;
-        case 'delta': {
-          const d = ev.delta;
-          setEntries((prev) => {
-            const reduced = applyStreamDelta(prev, d);
-            if (reduced.turnIndex !== undefined) {
-              setSelectedTurnIndex(reduced.turnIndex);
-            }
-            if (reduced.activeStreamId !== undefined) {
-              setStreamingEntryId(reduced.activeStreamId);
-            }
-            return reduced.entries;
-          });
-          if (d.kind === 'stream_done') {
-            setStreamingEntryId((cur) => (cur === d.entryId ? null : cur));
-          }
-          break;
+      if (!alive || ev.sessionId !== activeSessionId) return;
+      dispatch(ev);
+      if (ev.kind === 'loop_beat' && ev.beat.state === 'done') {
+        if (isAbnormalDoneBeat(ev.beat)) {
+          setDeskError(classifyClientError(ev.beat.rationale, getT().app.errors.runAbnormal));
         }
-        case 'hook_applied':
-          notify(
-            ev.hook.kind === 'run'
-              ? getT().app.hookRan(ev.hook.ruleName)
-              : getT().app.hookReminded(ev.hook.ruleName),
-          );
-          break;
+        void client.listSessions().then((list) => { if (alive) setSessions(list); }).catch(() => {});
+      } else if (ev.kind === 'hook_applied') {
+        const t = getT().app;
+        notify(ev.hook.kind === 'run' ? t.hookRan(ev.hook.ruleName) : t.hookReminded(ev.hook.ruleName));
       }
     };
 
@@ -300,23 +240,8 @@ export function App({ client }: { client: CoreClient }) {
       .openSession(activeSessionId)
       .then(async (list) => {
         if (!alive) return;
-        setEntries(list);
-        setStreamingEntryId(null);
-        setLastUndoReport(null);
-        setConfirmError(null);
+        dispatch({ kind: 'open', sessionId: activeSessionId, entries: list });
         setDeskError(null);
-        if (fixture) {
-          const initialBeat = fixture.fixture.getInitialBeat(activeSessionId);
-          setContext(fixture.fixture.getInitialContext(activeSessionId));
-          setBeat(initialBeat);
-          setSelectedTurnIndex(initialBeat.turnIndex || 1);
-          setPendingConfirm(fixture.fixture.getInitialPendingConfirm(activeSessionId));
-        } else {
-          setContext(EMPTY_CONTEXT);
-          setBeat(IDLE_BEAT);
-          setSelectedTurnIndex(1);
-          setPendingConfirm(null);
-        }
         const unsub = await client.subscribe(activeSessionId, lastDurableId(list), handleEvent);
         if (!alive) {
           unsub();
@@ -335,17 +260,9 @@ export function App({ client }: { client: CoreClient }) {
       alive = false;
       unsubscribe?.();
     };
-  }, [activeSessionId, client, connection, fixture, notify]);
+  }, [activeSessionId, client, connection, notify]);
 
-  const previousTurn = useMemo(() => {
-    // A live fork leaves the old branch visible. Follow its branch point back to the previous turn.
-    let branchPoint: string | null = null;
-    return entries.findLast((entry) => {
-      if (branchPoint && entry.id !== branchPoint) return false;
-      branchPoint = entry.branch_label ? entry.parent : null;
-      return entry.type === 'user';
-    });
-  }, [entries]);
+  const previousTurn = turns.current.user;
   const sendDraft = useCallback((confirmed: boolean) => {
     const trimmed = draft.trim();
     if (savingModel || !trimmed || !activeSessionId || openedId !== activeSessionId) return;
@@ -455,11 +372,9 @@ export function App({ client }: { client: CoreClient }) {
       if (e.key === 'Escape' && !settingsOpen && !diffChange && !e.repeat && isRunning && activeSessionId) {
         const now = e.timeStamp;
         if (lastEscRef.current !== null && now - lastEscRef.current < 500) {
-          fixture?.fixture.stopStreamStress();
           void client
             .cancelRun(activeSessionId)
             .catch((err: unknown) => setDeskError(classifyClientError(err, getT().app.errors.stop)));
-          setStreamingEntryId(null);
           notify(getT().app.stopped);
           lastEscRef.current = null;
         } else {
@@ -474,7 +389,6 @@ export function App({ client }: { client: CoreClient }) {
     client,
     closePorthole,
     diffChange,
-    fixture,
     handleForkCurrent,
     isRunning,
     notify,
@@ -531,9 +445,8 @@ export function App({ client }: { client: CoreClient }) {
 
   const handleResolveConfirm = async (id: string, decision: ConfirmDecision): Promise<boolean> => {
     try {
-      setConfirmError(null);
       await client.resolveConfirm(id, decision);
-      setPendingConfirm(null);
+      dispatch({ kind: 'decision', id });
       void client
         .listSessions()
         .then(setSessions)
@@ -548,7 +461,7 @@ export function App({ client }: { client: CoreClient }) {
       return true;
     } catch (err: unknown) {
       const classified = classifyClientError(err, t.errors.confirm);
-      setConfirmError(classified.message);
+      dispatch({ kind: 'decision', id, error: classified.message });
       return false;
     }
   };
@@ -557,28 +470,7 @@ export function App({ client }: { client: CoreClient }) {
     if (!activeSessionId) return;
     try {
       const report = await client.undoTurn(activeSessionId, turnEntryId);
-      setLastUndoReport(report);
-      setEntries((prev) => {
-        const startIdx = prev.findIndex((e) => e.id === turnEntryId);
-        if (startIdx < 0) return prev;
-        let endIdx = prev.length;
-        for (let i = startIdx + 1; i < prev.length; i += 1) {
-          if (prev[i].type === 'user') {
-            endIdx = i;
-            break;
-          }
-        }
-        return prev.map((e, idx) =>
-          idx >= startIdx && idx < endIdx && e.changes
-            ? {
-                ...e,
-                changes: e.changes.map((c) =>
-                  c.source === 'starvessel' ? { ...c, reverted: true } : c,
-                ),
-              }
-            : e,
-        );
-      });
+      dispatch({ kind: 'undo', sessionId: activeSessionId, userId: turnEntryId, report });
       notify(t.undone(report.restoredFiles.length, report.skippedExternal.length));
     } catch (err: unknown) {
       setDeskError(classifyClientError(err, t.errors.undo));
@@ -600,7 +492,7 @@ export function App({ client }: { client: CoreClient }) {
 
   const handleSaveSteerAsRule = async (text: string) => {
     const newRule: Rule = {
-      id: `user-rule-${Date.now().toString(16).slice(-4)}`,
+      id: crypto.randomUUID(),
       name: text.slice(0, 22) || t.defaultRuleName,
       slot: 'before_prompt',
       scope: 'global',
@@ -614,7 +506,8 @@ export function App({ client }: { client: CoreClient }) {
   };
 
   const handleJumpToEntry = (entry: SessionEntry) => {
-    if (entry.turn_index) setSelectedTurnIndex(entry.turn_index);
+    const number = turns.nodes.get(entry.id)?.number;
+    if (number) setSelectedTurnIndex(number);
     const el = document.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -623,17 +516,6 @@ export function App({ client }: { client: CoreClient }) {
     if (!activeSessionId) return;
     try {
       await client.setNotes(activeSessionId, notes);
-      setEntries((prev) => {
-        const newNotesEntry: SessionEntry = {
-          synthetic: true,
-          id: `e_notes_${Date.now().toString(16)}`,
-          parent: prev[prev.length - 1]?.id ?? null,
-          ts: Math.floor(Date.now() / 1000),
-          type: 'notes',
-          items: notes,
-        };
-        return [...prev, newNotesEntry];
-      });
       notify(t.notesUpdated);
     } catch (err: unknown) {
       setDeskError(classifyClientError(err, t.errors.updateNotes));
@@ -696,6 +578,7 @@ export function App({ client }: { client: CoreClient }) {
 
           {!sessionsLoading && !hasSessions ? (
             <EmptyDeskState
+              settingsOpen={settingsOpen}
               client={client}
               onCreateWorkspaceSession={() => void handleCreateSession(true)}
               onCreateChatSession={() => void handleCreateSession(false)}
@@ -705,6 +588,7 @@ export function App({ client }: { client: CoreClient }) {
             <TurnStream
               sessionId={activeSession.id}
               entries={entries}
+              turns={turns}
               sessionJsonlPath={activeSession.jsonlPath}
               streamingEntryId={streamingEntryId}
               isRunning={isRunning}
@@ -712,7 +596,7 @@ export function App({ client }: { client: CoreClient }) {
               lastUndoReport={lastUndoReport}
               scrollToBottomSignal={scrollToBottomSignal}
               openNotesSignal={openNotesSignal}
-              onDismissUndoReport={() => setLastUndoReport(null)}
+              onDismissUndoReport={() => dispatch({ kind: 'dismiss_undo' })}
               onSelectTurn={setSelectedTurnIndex}
               onForkFromEntry={(id) => void handleForkFromEntry(id)}
               onUndoTurn={(id) => void handleUndoTurn(id)}
@@ -748,7 +632,7 @@ export function App({ client }: { client: CoreClient }) {
             onDraftChange={setDraft}
             isRunning={isRunning}
             hasMessages={entries.some((e) => e.type === 'user')}
-            notesCount={getLatestNotes(entries).length}
+            notesCount={turns.current.notes.length}
             disabled={savingModel || !hasSessions || openedId !== activeSessionId}
             trustMode={activeSession.trustMode}
             pendingConfirm={pendingConfirm}
@@ -762,9 +646,7 @@ export function App({ client }: { client: CoreClient }) {
             onKeyDown={ime.handleKeyDown}
             onSubmit={handleSendOrSteer}
             onCancelRun={() => {
-              fixture?.fixture.stopStreamStress();
               if (activeSessionId) void client.cancelRun(activeSessionId).catch(() => {});
-              setStreamingEntryId(null);
             }}
             onResolveConfirm={handleResolveConfirm}
             onDismissError={() => setDeskError(null)}
@@ -780,6 +662,7 @@ export function App({ client }: { client: CoreClient }) {
             entries={entries}
             beat={beat}
             context={context}
+            turns={turns}
             rules={rules}
             selectedTurnIndex={selectedTurnIndex}
             isRunning={isRunning}

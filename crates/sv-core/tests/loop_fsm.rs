@@ -447,7 +447,12 @@ fn batch_order_is_proposal_order_even_when_parallel_reads_finish_in_reverse() {
         assert_eq!(recorded, ids);
     }
     assert_eq!(beats(&o), [Settling, Assembling, Reasoning]);
-    assert_eq!(o.state.turn_index, 2);
+    assert_eq!(o.state.turn_index, 1);
+    assert!(o
+        .state
+        .lineage
+        .iter()
+        .all(|entry| entry.turn_index == Some(1)));
     assert_eq!(prompt(&o).messages.len(), 10);
     assert_eq!(
         o.state
@@ -1082,4 +1087,30 @@ fn pending_writes_are_checked_again_on_trust_downgrade() {
     check_batch(&o, SerialWrite, &["w"]);
     let o = completed(o.state, &["w"], true);
     assert_eq!(o.state.modified_paths, ["b"]);
+}
+
+#[test]
+fn new_turn_counts_user_entries_even_in_old_iteration_numbered_history() {
+    let mut previous = stop(begin(Ask)).state.lineage;
+    previous.last_mut().unwrap().turn_index = Some(17);
+    let second = start(config(Ask), previous, vec![]);
+    assert_eq!(second.state.turn_index, 2);
+    let result = completed(
+        resolve(tools(second.state, vec![call("r", "read", "a")])).state,
+        &["r"],
+        true,
+    );
+    let done = stop(result.state);
+    assert_eq!(done.state.turn_index, 2);
+    let entries = &done.state.lineage[2..];
+    assert_eq!(
+        entries.iter().map(|e| e.entry_type).collect::<Vec<_>>(),
+        [
+            Entry::User,
+            Entry::Assistant,
+            Entry::ToolResult,
+            Entry::Assistant
+        ]
+    );
+    assert!(entries.iter().all(|e| e.turn_index == Some(2)));
 }

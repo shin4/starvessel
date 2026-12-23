@@ -1,6 +1,7 @@
 //! Pure policy over runtime-supplied facts. No action here executes a command.
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
+use sv_types::tools::{access, Access};
 use sv_types::{RuleActionKind::*, RuleScope::*, RuleSlot::*, *};
 use thiserror::Error;
 
@@ -175,37 +176,28 @@ fn glob(pattern: &str, value: &str, path: bool) -> bool {
     dp[chars.len()]
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct PathFactsRequest {
-    pub call_id: String,
-    pub path: String,
-}
+pub use sv_types::tools::{tool_target, PathFactsRequest};
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApprovedToolCall {
     pub call: ToolCallItem,
     pub path_facts: Option<PathFacts>,
 }
-pub fn tool_target<'a>(tool: &str, args: &'a serde_json::Value) -> &'a str {
-    match (tool, args.as_object()) {
-        ("grep" | "find", Some(m)) if !m.contains_key("path") => ".",
-        ("exec", _) => args["command"].as_str().unwrap_or_default(),
-        _ => args["path"].as_str().unwrap_or_default(),
-    }
-}
 impl ApprovedToolCall {
     pub(crate) fn readonly(&self) -> bool {
-        matches!(self.call.name.as_str(), "read" | "grep" | "find")
+        access(&self.call.name) == Some(Access::Read)
     }
     pub(crate) fn target(&self) -> &str {
         tool_target(&self.call.name, &self.call.args)
     }
     pub(crate) fn valid(&self, has_workspace: bool) -> bool {
         let inside = self.path_facts.as_ref().is_some_and(|f| f.inside_workspace);
-        has_workspace && !self.target().trim().is_empty() && (self.call.name == "exec" || inside)
+        has_workspace
+            && !self.target().trim().is_empty()
+            && (access(&self.call.name) == Some(Access::Exec) || inside)
     }
     fn needs_facts(&self) -> bool {
         self.path_facts.is_none()
-            && (self.readonly() || matches!(self.call.name.as_str(), "edit" | "write"))
+            && matches!(access(&self.call.name), Some(Access::Read | Access::Write))
     }
     pub(crate) fn request(&self) -> Option<PathFactsRequest> {
         self.needs_facts().then(|| PathFactsRequest {
@@ -394,9 +386,10 @@ pub enum PolicyDecision {
     },
 }
 pub fn evaluate_tool_call(ctx: &ToolEvalContext) -> PolicyDecision {
-    let exec = ctx.tool_name == "exec";
-    let write = matches!(ctx.tool_name, "write" | "edit");
-    let file = write || matches!(ctx.tool_name, "read" | "find" | "grep");
+    let tool = access(ctx.tool_name);
+    let exec = tool == Some(Access::Exec);
+    let write = tool == Some(Access::Write);
+    let file = write || tool == Some(Access::Read);
     if !ctx.has_workspace && (write || exec) {
         return PolicyDecision::RequireWorkspace;
     }

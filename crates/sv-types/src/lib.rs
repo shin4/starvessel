@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod tools;
+
 pub const PROTO_VERSION: u32 = 1;
 
 // Shared representation for string-valued enums on disk and over IPC.
@@ -354,6 +356,27 @@ pub struct ToolCallItem {
     pub name: String,
     #[cfg_attr(feature = "ts-export", ts(type = "Record<string, unknown>"))]
     pub args: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemSegment {
+    pub text: String,
+    pub cacheable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LlmMessage {
+    User(String),
+    Assistant {
+        text: String,
+        thought: Option<ThoughtBlock>,
+        tool_calls: Vec<ToolCallItem>,
+    },
+    ToolResult {
+        id: String,
+        name: String,
+        output: String,
+    },
 }
 
 /// Branch-local model projection. Stored only in non-causal JSONL metadata.
