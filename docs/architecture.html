@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">10,732 LOC Rust · 5 Crates · 历史实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">10,672 LOC Rust · 5 Crates · 历史实测 9.8 MB DMG / 21 MB App · macOS M0–M4 就绪</span>
             </div>
           </div>
         </div>
@@ -626,12 +626,13 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,619 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,559 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
           highlights: [
             { title: '端口化 EffectExecutor (~600 LOC)', desc: '对 LlmPort 与 RuntimePort 参数化，支持 tokio::time::pause() 确定性测试流取消、Steer 竞态、30ms 帧合并与重连回放。' },
+            { title: '工具审批与改参', desc: 'sv-core 决定是否询问及能否升级信任。EffectExecutor 用一次性 ID 转交决议，改参时通过共用的 tool_target() 取得目标，文件路径重新核验后交回内核。' },
             { title: '双通道 IPC（移除 interprocess 依赖）', desc: '父宿主私有 --stdio 独占特权；外部通道改用原生 tokio::net::UnixListener (~20 LOC) 与 Windows ServerOptions + ~45 LOC SDDL，仅限只读/steer/cancel。' },
             { title: '钥匙串诚实边界 + base_url 主机绑定', desc: '密钥绑定目标 Host，更换主机或端口须重新授权；诚实说明 macOS Keychain 绑代码签名身份，Windows CredReadW 属同用户会话隔离（防配置/WebView 泄露，不防恶意同用户 exec）。' },
             { title: 'Peer 续做的发送边界', desc: '上一轮服务商已知且相同、委派期间模型目标未变，才允许在 Peer 成功后自动续做。其余输入保留为「未发送」，可放回输入框确认发送。' },

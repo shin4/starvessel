@@ -43,6 +43,18 @@ impl RuntimePort for Runtime {
             version: None,
         }]
     }
+    async fn dispatch_tool(
+        &self,
+        req: sv_runtime::ToolDispatchRequest<'_>,
+        cancel: Option<tokio::sync::watch::Receiver<bool>>,
+        on_chunk: impl FnMut(&str) + Send,
+    ) -> Result<sv_runtime::ToolExecution> {
+        // Exercise high-impact approval through dispatch without ever invoking Git.
+        if req.call.name == "exec" && req.call.args["command"] == "git push --force" {
+            return Ok(sv_runtime::ToolExecution { ok: true, output: "simulated push".into(), ..Default::default() });
+        }
+        Ok(sv_runtime::dispatch_tool(req, cancel, on_chunk).await?)
+    }
     async fn delegate(
         &self,
         _: PeerInfo,

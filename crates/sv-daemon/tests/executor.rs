@@ -193,7 +193,7 @@ async fn external_subscription_keeps_daemon_alive_until_last_disconnect() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn reconnect_replays_disk_then_coalesced_deltas_then_pending_confirm() {
+async fn reconnect_replays_disk_then_coalesced_deltas_while_streaming() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join(".starvessel");
     let (exec, mut model) = fixture(&home);
@@ -218,20 +218,15 @@ async fn reconnect_replays_disk_then_coalesced_deltas_then_pending_confirm() {
         panic!()
     };
     assert_eq!(chunk, "明窗书桌");
-    exec.evaluate_and_gate_tool(id, "write", "test", "{}").unwrap();
     let replay = Subscribe { session_id: id.into(), after_entry_id: Some(root) };
     let reply = exec.dispatch(ExternalIpc, replay.clone()).await.unwrap();
-    let [ServerEvent::Delta { delta: StreamDelta::EntryAdded { entry }, .. }, ServerEvent::Delta { delta: StreamDelta::TextDelta { chunk, .. }, .. }, ServerEvent::ConfirmNeeded { req, .. }] =
+    let [ServerEvent::Delta { delta: StreamDelta::EntryAdded { entry }, .. }, ServerEvent::Delta { delta: StreamDelta::TextDelta { chunk, .. }, .. }] =
         &reply.events[..]
     else {
         panic!("{:?}", reply.events)
     };
     assert_eq!(entry.text.as_deref(), Some("测试"));
     assert_eq!(chunk, "明窗书桌");
-    let approve =
-        ResolveConfirm { id: req.id.clone(), decision: ConfirmDecision::Approve { upgrade_trust_mode: None } };
-    call(&exec, approve.clone()).await;
-    assert!(matches!(exec.dispatch(PrivilegedStdio, approve).await, Err(DaemonError::NotFound)));
     // Alternating channels are never merged. Only the last 256 in-flight deltas survive.
     for i in 0..260 {
         tx.send(if i % 2 == 0 { Event::ThoughtDelta(i.to_string()) } else { Event::TextDelta(i.to_string()) })
@@ -324,11 +319,13 @@ async fn edited_tool_args_recheck_policy_and_restore_exact_target() {
     };
     assert_eq!(original.is_config_write, Some(false));
     let replay = Subscribe { session_id: id.into(), after_entry_id: Some(turn.clone()) };
-    let events = exec.dispatch(PrivilegedStdio, replay).await.unwrap().events;
-    assert!(matches!(&events[..], [
-        ServerEvent::Delta { delta: StreamDelta::EntryAdded { entry }, .. },
-        ServerEvent::ConfirmNeeded { .. },
-    ] if entry.tool_calls.is_some()));
+    for channel in [PrivilegedStdio, ExternalIpc] {
+        let events = exec.dispatch(channel, replay.clone()).await.unwrap().events;
+        assert!(matches!(&events[..], [
+            ServerEvent::Delta { delta: StreamDelta::EntryAdded { entry }, .. },
+            ServerEvent::ConfirmNeeded { req, .. },
+        ] if entry.tool_calls.is_some() && req == &original));
+    }
     call(&exec, FollowUp { session_id: id.into(), text: "继续".into() }).await;
     call(&exec, SetTrustMode { session_id: id.into(), mode: TrustMode::Trust, scope: TrustScope::Session }).await;
     let edited_args_json = json!({"path":".starvessel/test","text":"edited"}).to_string();
@@ -342,7 +339,10 @@ async fn edited_tool_args_recheck_policy_and_restore_exact_target() {
     assert_eq!(req.is_config_write, Some(true));
     let path = workspace.join(".starvessel/test");
     assert!(!path.exists());
-    call(&exec, ResolveConfirm { id: req.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
+    let approve = |id| ResolveConfirm { id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } };
+    assert!(matches!(exec.dispatch(PrivilegedStdio, approve(original.id)).await, Err(DaemonError::NotFound)));
+    call(&exec, approve(req.id.clone())).await;
+    assert!(matches!(exec.dispatch(PrivilegedStdio, approve(req.id)).await, Err(DaemonError::NotFound)));
     let tx = timeout(Duration::from_secs(5), calls.recv()).await.unwrap().unwrap();
     tx.send(done(vec![])).await.unwrap();
     calls.recv().await.unwrap().send(done(vec![])).await.unwrap();

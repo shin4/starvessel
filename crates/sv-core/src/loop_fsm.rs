@@ -614,9 +614,8 @@ impl StepOutput {
     fn check(&mut self) {
         let s = &mut self.state;
         while let Some(t) = s.pending.checking.front() {
-            let policy = evaluate_tool_call(&s.policy(&s.paths(), Some(t)));
             let mut req = s.confirmation(&t.call.name, String::new());
-            match policy {
+            match evaluate_tool_call(&s.policy(&s.paths(), Some(t))) {
                 Allow if t.valid(s.config.has_workspace) => {
                     let next = s.pending.checking.pop_front().unwrap();
                     s.pending.ready.push_back(next);
@@ -664,8 +663,7 @@ impl StepOutput {
             Approve { .. } if facts.is_some() && facts != t.path_facts => {}
             Approve { upgrade_trust_mode } => {
                 let t = &s.pending.checking[0];
-                let policy = evaluate_tool_call(&s.policy(&s.paths(), Some(t)));
-                let can_upgrade = match policy {
+                let can_upgrade = match evaluate_tool_call(&s.policy(&s.paths(), Some(t))) {
                     Skip { .. } | EditArgs { .. } | RequireWorkspace => return self.check(),
                     Ask {
                         can_upgrade_to_workspace,

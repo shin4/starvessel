@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**：5-Crate Rust 核心实测 **10,732 LOC**（纯同步心脏 `sv-core` 锁定 **2,200 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,218 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
+> **当前实现快照**：5-Crate Rust 核心实测 **10,672 LOC**（纯同步心脏 `sv-core` 锁定 **2,200 / 2,200 LOC** + CI 依赖门禁）+ Tauri v2 薄壳 **1,103 LOC** + React 19 / Vite UI **13,218 LOC**；macOS `arm64` Developer ID 签名并经 Apple 公证的包此前实测（记录于 `e38fdb2`） **21 MB `.app` / 9.8 MB `.dmg`**（另备 Windows 双轨 NSIS 打包底座：常规包 + 离线 WebView2 一体包）。原立项目标值（~8–9k LOC Rust / ~15–25 MB / 12–14 周）保留作为基线对照。
 
 ---
 
@@ -163,6 +163,7 @@ flowchart TD
    - **`每次问我 (Ask)`（首启安全默认）**：只读检索自动放行；文件写、命令与越界操作均弹窗确认，首张确认卡提供一键升级「信任此目录并切至『本目录放行』」。
    - **`本目录放行 (Workspace)`（日常主力）**：**UI 与设置页如实表述**——*「内置文件工具（`read`/`write`/`edit`/`grep`/`find`）通过 `PathFacts` 严格限制在当前工作区内；本地命令（`exec`）未启用系统沙箱，以当前用户权限运行并配有进程树清理与高危命令提醒」*。
    - **`信任模式 (Trust)`**：全速顺畅执行，随时可按 `Enter` 纠偏、`Esc Esc` 急停。
+   - **工具审批**：`sv-core` 生成确认请求，收到决议后按最新策略复核。仅当原请求和当前策略都允许，且用户明确选择时，才从 `Ask` 升级到 `Workspace`。daemon 用随机的一次性 ID 关联本轮请求。改参时与内核共用 `tool_target()` 提取路径或命令，重新解析文件路径后交回内核判断。无效目标保留原确认，已替换或取消的请求不能再次批准。
    - **符号链接防御（`#8` `PathFacts`）**：`sv-runtime` 在调用 `sv-core::rules` 前预解析 `PathFacts { canonical, inside_workspace, exists, is_symlink }`（根治 `workspace/evil_link -> ~/.ssh/id_rsa` 绕过），并在实际打开文件前做二次核验。
 2. **`#1` 配置 / 规则 / Host 权限分级（防恶意仓库自我提权，~120 LOC）**：
    - **项目级 `.starvessel/` 能力封顶**：仓库内的 `.starvessel/` 仅允许声明 `hint`、`ask`、`skip`；**硬性禁止**项目级规则声明 `allow`、自动 `kind = "run"` 或覆盖 `providers.toml`。
