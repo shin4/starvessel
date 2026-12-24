@@ -176,37 +176,36 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
 
     await expect(page.getByTestId('m0-spike-panel')).toHaveCount(0);
 
-    // 2. Open single 380px Porthole drawer: 4-beat quiet loop, single tape, 4-bucket drill-down
+    // 2. One turn at a glance, with the request pager and context breakdown folded.
     await portholePill.click();
     await expect(portholePill).toHaveAttribute('aria-expanded', 'true');
     const panel = page.getByTestId('porthole-panel');
     await expect(panel).toBeVisible();
 
     const stage = page.getByTestId('loop-kinetic-stage');
-    await expect(stage).toHaveAttribute('data-active-beat', 'settled');
-    await expect(page.getByTestId('compact-pips')).toBeVisible();
+    await expect(stage.getByTestId('turn-steps')).toContainText('tests/auth_test.rs');
+    await expect(stage.getByTestId('turn-steps')).toContainText('cargo test --lib auth');
+    await expect(page.getByTestId('porthole-request-label')).toHaveCount(0);
 
     // Turn stepper inside Porthole header
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T03');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('第 3 轮');
     await page.getByTestId('porthole-prev-turn').click();
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T02');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('第 2 轮');
     await page.getByTestId('porthole-next-turn').click();
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('T03');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('第 3 轮');
 
     await expect(page.getByTestId('kinetic-play-btn')).toHaveCount(0);
     await page.keyboard.press('Control+k');
     await expect(page.getByTestId('open-command-palette')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // Click node 03 to freeze inspection and highlight bucket 03
-    await page.getByTestId('loop-node-tools').click();
-    await expect(stage).toHaveAttribute('data-active-beat', '3');
-    await expect(page.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
-
     // Single graphic tape (zero text inside) + hairline bucket drill-down
     await expect(page.getByTestId('cache-tape-strip')).toHaveText('');
     await expect(page.getByTestId('tape-cached-seg')).toBeVisible();
-    await expect(page.getByTestId('porthole-cache-chip')).toContainText('78% 缓存');
+    await expect(page.getByTestId('porthole-cache-chip')).toContainText('输入复用 78%');
+    await expect(page.getByTestId('swiss-context-ledger')).toHaveCount(0);
+    await page.getByTestId('toggle-context').click();
+    await expect(page.getByTestId('ctx-bucket-files_and_tools')).toContainText('文件与工具');
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toHaveCount(0);
     await page.getByTestId('ctx-bucket-conversation').click();
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toBeVisible();
@@ -309,7 +308,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await argsTextarea.fill('{"command": "cargo test --lib auth -- --nocapture"}');
     await page.getByTestId('confirm-edit-submit-btn').click();
     await expect(page.getByTestId('confirm-card-full')).not.toBeVisible();
-    await expect(page.getByTestId('process-summary-toggle').last()).toContainText('已按改参后命令完成校验并执行通过');
+    await expect(page.getByTestId('process-summary-toggle').last()).toContainText('改参后校验通过，命令退出码 0');
 
     // 2. HostMismatch error preserves draft and surfaces one-click recovery into SettingsDialog
     const composer = page.getByTestId('composer-textarea');

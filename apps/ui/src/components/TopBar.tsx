@@ -77,14 +77,14 @@ export function TopBar({
         >
           {hasPendingConfirm && <span className="sv-mark" data-kind="wait" aria-hidden="true" />}
           <span>{t.porthole}</span>
-          <span className="sv-micro-tape" aria-hidden="true">
+          {context.limitTokens > 0 && <span className="sv-micro-tape" aria-hidden="true">
             {shares.cachedLimitPct > 0 && (
               <span className="sv-hatch" style={{ inlineSize: `${shares.cachedLimitPct}%` }} />
             )}
             {shares.freshLimitPct > 0 && (
               <span data-kind="new" style={{ inlineSize: `${shares.freshLimitPct}%` }} />
             )}
-          </span>
+          </span>}
           {context.totalTokens > 0 && (
             <span className="sv-num text-[11.5px]" style={{ color: 'var(--sv-ink)' }}>
               {formatTokensCompact(context.totalTokens)}

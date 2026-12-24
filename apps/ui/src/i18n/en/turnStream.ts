@@ -60,7 +60,7 @@ export const turnStream: Messages['turnStream'] = {
   closeUndoReport: 'Close undo report',
 
   // Turns
-  selectTurn: (turn: string) => `Select turn ${turn} to view its context`,
+  selectTurn: (turn: string) => `View turn ${turn} in Porthole`,
   forkTitle: 'Fork here to try a new idea (forks the conversation; files on disk stay as they are)',
   fork: 'Fork',
   saveAsRule: 'Save as rule',

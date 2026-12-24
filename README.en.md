@@ -12,7 +12,7 @@
 ### This is how AI and a Harness get work done.
 
 **The easiest Agent Harness to understand.**<br>
-What went into the context this turn, how much the cache saved, how tools and rules hand off to each other — open the Porthole and see it at a glance.
+Open the Porthole to follow your question through the files StarVessel read, the commands it ran, and the result.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/local-first-dark.svg">
@@ -39,18 +39,18 @@ What went into the context this turn, how much the cache saved, how tools and ru
 
 **How do you truly understand your Agent and take control of it? Start by seeing how a single turn runs.**
 
-You say one sentence; behind the scenes the Harness does four things, then goes back to the model with the tool results for another round of thinking. That is the Agent loop. Every picture below is a real piece of the interface.
+One message starts a turn. Ask StarVessel to check concurrent refreshes and the Porthole shows your question, the test run, and the model’s reply together. Expand **Run command** to see the exact `cargo test` command, how long it ran, and what it returned.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/loop-dark.png">
-  <img src="docs/assets/en/loop-light.png" width="420" alt="The four-beat loop: 01 Context, 02 Thinking, 03 Tool (awaiting confirmation), 04 Answer, with tool results flowing back to 01">
+  <img src="docs/assets/en/loop-light.png" width="420" alt="Turn 2 from question to reply, with Run command expanded to show cargo test, the 850 ms duration and test output.">
 </picture>
 </p>
 
-### 01 · Assemble the context
+### What went into the context?
 
-A large language model has no memory of its own; every turn, the context has to be assembled again and sent over. StarVessel splits it into four open ledgers — **System / Rules & notes / Files & tools / Conversation** — and draws them on a single bar: hatching is reused cache, solid is computed this turn, and blank is headroom left in the window.
+Open **Context breakdown** to see **System**, **Rules & notes**, **Files & tools**, and **Conversation**. The request shown here follows a read of `tests/auth_test.rs`. Files and tools grew by about 1.9k tokens and conversation by 100, for a total increase of about 2.0k.
 
 <p align="center">
 <picture>
@@ -59,7 +59,7 @@ A large language model has no memory of its own; every turn, the context has to 
 </picture>
 </p>
 
-StarVessel freezes the system prefix after the first turn and appends **Have AI remember** notes to the message history. The provider determines actual cache hits. The Porthole estimates reuse from the latest reported cache read and the local context estimate. Selecting a past turn does not restore its cache snapshot.
+The same request used an estimated 24.6k tokens. The provider reported 19.2k cache reads, leaving about 5.4k fresh tokens. Hatching shows reuse, solid ink marks fresh input, and blank space shows headroom. The bar follows the selected request and flags missing cache data. After the first turn, the system prefix stays fixed and new **Have AI remember** notes go at the end of the message history.
 
 <details>
 <summary><b>Three guarantees about context</b> (frozen prefix · tail anchoring · tool pairs never split)</summary>
@@ -74,22 +74,22 @@ StarVessel freezes the system prefix after the first turn and appends **Have AI 
 
 </details>
 
-### 02 · The model thinks
+### Why can one turn take several model requests?
 
-The model only does the reasoning. Completed thinking, read-only lookups, and rule reminders fold quietly into a single summary line — click to reveal every step.
+The model can answer directly or ask StarVessel to read files and run tests first. Expand **Model requests** to review the model, any recorded reasoning summary, and input changes for each request. The turn’s steps and any pending approval stay in place as you switch requests.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/steps-dark.png">
-  <img src="docs/assets/en/steps-light.png" width="700" alt="Expanded step details: a thinking summary and a rule reminder triggered before a tool call">
+  <img src="docs/assets/en/steps-light.png" width="700" alt="Expanded reasoning summary and an arrow beside the test step leading to the Porthole.">
 </picture>
 </p>
 
-### 03 · Call a tool ↺ flow back
+### Check what actually ran
 
-When the model wants to call a tool, the call passes the rules first, then you. Confirmation and input share one decision zone at the bottom; vermilion means exactly one thing across the whole interface: **waiting on you**. The tool result is written back to the "Files & tools" bucket, and the loop returns to 01 for the next beat.
+StarVessel checks the proposed action against your rules. When it needs your decision, the command appears next to the composer. You can run it, edit the arguments, or skip it. Vermilion means **waiting on you**.
 
-Each user message starts a turn. The Porthole and Undo follow that message through every tool call in the turn. Tool results include execution status and flag truncated output. Even a silent command reports its exit code or why it stopped.
+Select ↗ beside a chat step to jump to that call, or expand **Read file** or **Run command** in the Porthole to see arguments, duration, and output. Compare edited calls with the original proposal. Skips, interruptions, and uncertain results have distinct labels. Older sessions show only recorded details. **Show in chat** reveals the original step. Undo still applies to the whole turn.
 
 <p align="center">
 <picture>
@@ -103,9 +103,9 @@ Each user message starts a turn. The Porthole and Undo follow that message throu
 - **Honest changes and undo**: files StarVessel edits itself are backed up to `.undo/` before writing, with per-file diff and one-click undo; files changed on disk by `exec` commands are listed plainly after the turn as "external change · cannot be undone", pointing you to `git diff` — it never pretends it can restore everything.
 - **Reopen old sessions.** Previous agent handoffs remain readable. You can restore an unsent follow-up as a draft. Opening a session never sends it.
 
-### 04 · Answer and wrap up
+### Which rules took effect?
 
-The Porthole lets you create two kinds of global rules. You can **remind the model before sending** or **run a static check before finishing** (such as `cargo check`). You can also save a steering message as a reminder. Edit the `.toml` file to scope a rule to a project, file or command. The list still shows rules across all five slots, including before and after tool calls and when the model gets stuck.
+Reminders and checks appear alongside the steps in the turn. **Rules** groups these records by request. You can add global reminders and static checks such as `cargo check`, or save a steering message as a reminder. Edit `.toml` to set project, file, or command conditions.
 
 <p align="center">
 <picture>
@@ -145,7 +145,7 @@ The main workbench uses a quiet two-column 「刻度」 layout: no cards, no sha
   <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel two-column workbench: folded routine step line, honest file change cards, bottom decision zone, and top-bar Porthole pill">
 </picture>
 
-The Porthole rests in a **top-bar pill**. Press `⌘.` to open the **380px drawer**. Select any of the four beats to see what happens at that step, inspect the context breakdown, or review rules for each of the five slots.
+Press `⌘.` or click **Porthole** in the top bar to open the **380px drawer**. Select a turn number in chat to inspect that turn directly. Three or more consecutive successful lookups fold into one expandable row. Select **Model reply** to read the full answer in chat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
@@ -169,13 +169,13 @@ The Porthole rests in a **top-bar pill**. Press `⌘.` to open the **380px drawe
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-dark.png">
-  <img src="docs/assets/en/lens-light.png" width="832" alt="StarVessel with the 380px Porthole drawer open: 4-beat loop, single context bar, and four-bucket ledger">
+  <img src="docs/assets/en/lens-light.png" width="832" alt="The Porthole shows the question, the file read, the command awaiting approval, model request count, and context usage.">
 </picture>
 
 | | |
 | :-- | :-- |
-| **4-beat loop, click any row to freeze** | Click any of `01 Context · 02 Thinking · 03 Tool · 04 Answer` to freeze on that beat and cross-highlight its context bucket; step across turns with `‹ T02 ›` |
-| **One bar and inline bucket drill-down** | One context bar against the window limit (hatch = reused cache, solid = fresh, blank = headroom); expand any bucket inline to inspect contents or reveal read files |
+| **Inspect each request** | Select `01 Context · 02 Model · 03 Tools & rules · 04 Next` to explore a step. Expand **StarVessel ran** to check the arguments, duration and output. |
+| **Context and changes** | The bar and all four groups follow the selected request. Expand **Files & tools** to reveal a file in your file manager. |
 | **Clear split between notes and rules** | **Have AI remember** stays scoped to this session; long-term habits live in the plain-language **Rules** tab across 5 checkpoints; **Branches** appears only once you fork |
 
 </details>
@@ -202,7 +202,7 @@ Most Agent tools hide context, cache, and the tool loop inside a black box. That
 
 StarVessel puts the whole machine out in the open:
 
-- **See what actually happened each turn**: which 4 buckets went into the context, how much KV cache was reused, why the model called this tool, which rule stepped in or ran a check — press `⌘.` to open the Porthole and it is all there.
+- **See what happened in each turn.** Press `⌘.` to open the Porthole and follow StarVessel’s actions. Expand a tool, rule, or model request to check results, input changes, and cache reuse.
 - **Take the wheel at any time**: press `Enter` to steer right after the current step. While a CJK IME is composing, the confirmation card drops to a 40px light strip and never steals focus or swallows characters.
 - **It fits better the longer you use it — habits become a few lines of plain text**: save an offhand correction as `~/.starvessel/rules/*.toml` in one click (remind the model, or run a static `cargo check` automatically); delete the file and it is gone, with no black-box plugin tax.
 - **Local storage** keeps sessions in plain-text `.jsonl` files and API keys in the system keychain. Deleting a session also removes its attachments, undo backups and recovered tail fragments. Workspace files stay intact.
@@ -321,19 +321,19 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,282 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,309 LOC of Rust in total)</summary>
 
 <br>
 
 | Module | Responsibility | Measured size | Hard CI invariant |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 981 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
+| [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 994 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,020 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 57 tests |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,693 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,471 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,117 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,131 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, scoped file reveal, strict CSP | 1,064 LOC | A 5-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 11,262 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 51/51 + Playwright 32/32 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,015 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 65/65 + Playwright 48/48 |
 
 </details>
 
@@ -363,7 +363,7 @@ The documents below are written in Chinese.
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the restricted CLI (`inspect` / `steer` / `cancel`), the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
 - [x] **Dual-OS CI and Git history secret scanning**: [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) on `main` passed Rust / Clippy / Tauri / UI unit tests / Playwright Chromium & WebKit in full on `macos-latest` and `windows-latest` (see the badge at the top for the latest status), including real Windows Named Pipe SDDL denial and Job Object tests.
 - [x] **macOS `arm64` signing and notarization results recorded in [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
-- [x] **Local macOS `arm64` test build.** The trimmed ad-hoc build is about 24 MiB and the DMG about 8.8 MiB. The packaged daemon and a temporary keychain entry were tested. The notarization above applies only to the linked revision.
+- [x] **Local macOS `arm64` test build.** The ad-hoc app is about 24 MiB and its DMG about 8.9 MiB. The app signature, bundled daemon handshake and DMG checksum were verified. The notarization above applies only to the linked revision.
 - [ ] **v2.0 release wrap-up.** Sign and notarize the release build and verify the offline WebView2 installer and CJK IME on Windows 11 hardware.
 
 ## License and contributing

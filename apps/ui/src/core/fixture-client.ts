@@ -8,7 +8,7 @@ import { assertSafeExternalUrl, type CoreClient, type KeychainStatus } from './c
 import type {
   ConfirmDecision,
   ConfirmRequest,
-  ContextSnapshot,
+  EntryContext,
   LoopBeat,
   Rule,
   SearchHit,
@@ -47,7 +47,7 @@ const INITIAL_SESSIONS: SessionSummary[] = [
     title: L('重构 JWT 刷新逻辑', 'Refactor JWT refresh logic'),
     workspace: '/Users/me/api-srv',
     ...defaultModel,
-    trustMode: 'workspace',
+    trustMode: 'ask',
     updatedAt: 1766041320,
     jsonlPath: '~/.starvessel/sessions/2026-12-18_7f3a9c.jsonl',
     active: true,
@@ -97,6 +97,15 @@ const AUTH_DIFF_PREVIEW = `@@ -84,18 +84,32 @@ pub struct TokenRefresher {
      }
  }`;
 
+function measurement(files: number, conversation: number, cached: number, out: number) {
+  const context: EntryContext = {
+    buckets: [800, 700, files, conversation], cached_tokens: cached, limit_tokens: 128000,
+    system_preview: L('在授权工作区内检查代码并验证修改。', 'Inspect code and verify edits in the authorized workspace.'),
+    rules_preview: [L('不引入新 crate', 'No new crates'), L('保持现有错误码兼容', 'Keep existing error codes compatible')],
+  };
+  return { context, usage: { in: context.buckets.reduce((sum, n) => sum + n), out, cached_read: cached } };
+}
+
 const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
   sess_7f3a9c: [
     {
@@ -129,6 +138,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       ts: 1766041226,
       type: 'assistant',
       turn_index: 1,
+      ...measurement(0, 10600, 0, 630),
       thought: {
         summary: L('已核对锁粒度与过期窗口：原 Mutex 仅串行化请求，未合并并发刷新导致重复命中上游鉴权接口。改用单飞通知器且不新增外部依赖。', 'Checked lock granularity and the expiry window: the old Mutex only serialized requests and never merged concurrent refreshes, so the upstream auth endpoint was hit repeatedly. Switching to a singleflight notifier with no new dependency.'),
         opaque: {
@@ -156,6 +166,7 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
           slot: 'before_stop',
           kind: 'run',
           summary: 'cargo check --quiet',
+          argv: ['cargo', 'check', '--quiet'],
           exitCode: 0,
           durationMs: 1200,
         },
@@ -186,24 +197,34 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       text: L('补齐并发单测并验证错误码兼容。', 'Add the concurrency unit tests and verify error-code compatibility.'),
     },
     {
-      id: 'e_d04e662a',
+      id: 'e_73cf511a',
       parent: 'e_c7192b01',
+      ts: 1766041268,
+      type: 'assistant',
+      turn_index: 2,
+      ...measurement(0, 15100, 10240, 72),
+      thought: {
+        summary: L('用 16 个并发请求检查刷新是否只触发一次，再核对返回的错误码。', 'Check that 16 concurrent requests trigger just one refresh, then verify the error code.'),
+      },
+      tool_calls: [{ id: 'concurrency', name: 'exec', args: { command: 'cargo test --lib auth::concurrent' } }],
+    },
+    {
+      id: 'e_5b0186aa',
+      parent: 'e_73cf511a',
+      ts: 1766041270,
+      type: 'tool_result',
+      call_id: 'concurrency', tool_name: 'exec', ok: true, skipped: false, duration_ms: 850,
+      summary: L('并发用例通过', 'Concurrency test passed'),
+      output: 'test auth::concurrent ... ok\ntest result: ok. 1 passed; 0 failed',
+    },
+    {
+      id: 'e_d04e662a',
+      parent: 'e_5b0186aa',
       ts: 1766041275,
       type: 'assistant',
       turn_index: 2,
-      thought: {
-        summary: L('先读取 tests/auth_test.rs 的现有夹具，再补充 16 并发 singleflight 用例并运行定向单测。', 'Read the existing fixtures in tests/auth_test.rs first, then add a 16-way concurrent singleflight case and run the targeted unit tests.'),
-      },
-      text: L('我先读取了 `tests/auth_test.rs`（214 行，耗时 `14ms`），准备运行 `cargo test --lib auth` 验证单飞锁与错误码兼容性。', 'I read `tests/auth_test.rs` first (214 lines, `14ms`) and am about to run `cargo test --lib auth` to verify the singleflight lock and error-code compatibility.'),
-      hook_applied: [
-        {
-          ruleId: 'ask-before-config-write',
-          ruleName: L('改配置前先问我', 'Ask me before changing config'),
-          slot: 'before_tool',
-          kind: 'hint',
-          summary: L('改配置前先问我（本轮未触及配置文件）', 'Ask me before changing config (no config files touched this turn)'),
-        },
-      ],
+      ...measurement(3500, 15900, 15360, 96),
+      text: L('并发测试通过。16 个请求只触发一次刷新，已有错误码保持不变。', 'The concurrency test passed. All 16 requests shared one refresh and kept the existing error codes.'),
     },
     {
       id: 'e_f82b119c',
@@ -215,12 +236,32 @@ const INITIAL_ENTRIES: Record<string, SessionEntry[]> = {
       text: L('再检查一下刷新失败时，等待的请求会收到什么？', 'What happens to the waiting requests if the refresh fails?'),
     },
     {
-      id: 'e_9b44a102',
+      id: 'e_6d748c01',
       parent: 'e_f82b119c',
+      ts: 1766041304,
+      type: 'assistant',
+      turn_index: 3,
+      ...measurement(3500, 17600, 16384, 60),
+      tool_calls: [{ id: 'read-tests', name: 'read', args: { path: 'tests/auth_test.rs' } }],
+    },
+    {
+      id: 'e_5849bb06',
+      parent: 'e_6d748c01',
+      ts: 1766041305,
+      type: 'tool_result',
+      call_id: 'read-tests', tool_name: 'read', ok: true, skipped: false, duration_ms: 14,
+      summary: L('读取 tests/auth_test.rs', 'Read tests/auth_test.rs'),
+      output: 'async fn refresh_timeout() {\n    let results = refresh_concurrently(16).await;\n    assert!(results.iter().all(|r| matches!(r, Err(AuthError::Expired))));\n}',
+    },
+    {
+      id: 'e_9b44a102',
+      parent: 'e_5849bb06',
       ts: 1766041318,
       type: 'assistant',
       turn_index: 3,
-      text: L('等待中的请求会收到同一个错误，下一次请求可以重新发起刷新。我补了一个超时用例，准备和并发用例一起跑。', 'All waiting requests receive the same error. The next request can retry the refresh. I added a timeout case to run alongside the concurrency test.'),
+      ...measurement(5400, 17700, 19188, 110),
+      tool_calls: [{ id: 'test-auth', name: 'exec', args: { command: 'cargo test --lib auth' } }],
+      text: L('超时用例要求所有等待的请求收到同一个错误。我会把它和并发用例一起跑。', 'The timeout test expects every waiting request to receive the same error. I’ll run it with the concurrency tests.'),
     },
   ],
   sess_2b9e41: [
@@ -313,44 +354,6 @@ All pure-sync unit tests should finish deterministically within \`1.5s\`.`,
   ],
 };
 
-const INITIAL_CONTEXT: ContextSnapshot = {
-  totalTokens: 24600,
-  limitTokens: 128000,
-  cachedTokens: 19188,
-  cacheHitRatio: 0.78,
-  buckets: [
-    {
-      key: 'system',
-      label: L('系统设定', 'System setup'),
-      tokens: 800,
-      preview: [L('StarVessel v2 不可变内核基础协议（Sticky Prefix 已锁定）', 'StarVessel v2 immutable kernel base protocol (sticky prefix locked)'), L('6 核内置工具声明（read / write / edit / grep / find / exec）', '6 built-in tool declarations (read / write / edit / grep / find / exec)')],
-    },
-    {
-      key: 'rules_and_notes',
-      label: L('我的常驻与规则', 'My standing notes and rules'),
-      tokens: 700,
-      detailCount: 3,
-      preview: [L('让 AI 记住：不引入新 crate · 保持现有错误码兼容', 'Have AI remember: No new crates · Keep existing error codes compatible'), L('全局规则：改配置前先问我（调工具前）', 'Global rule: Ask me before changing config (before tool)'), L('项目规则：Rust 修改后自动运行 cargo check（收尾前）', 'Project rule: Run cargo check after Rust edits (before stop)')],
-    },
-    {
-      key: 'files_and_tools',
-      label: L('读过的文件与工具', 'Files read and tools'),
-      tokens: 5400,
-      preview: [L('src/auth.rs (214 行 · +1.9k)', 'src/auth.rs (214 lines · +1.9k)'), L('tests/auth_test.rs (214 行 · 14ms)', 'tests/auth_test.rs (214 lines · 14ms)'), 'cargo check --quiet (exit 0 · 1.2s)'],
-    },
-    {
-      key: 'conversation',
-      label: L('对话与执行记录', 'Conversation and run log'),
-      tokens: 17700,
-      preview: [L('第 01 轮：排查并发刷新竞态并完成 singleflight 改造', 'Turn 01: found the concurrent refresh race and finished the singleflight refactor'), L('第 02 轮：补齐并发单测并核对错误码', 'Turn 02: added concurrency tests and checked error codes'), L('第 03 轮：补充超时测试，等待确认执行 cargo test', 'Turn 03: added a timeout test, waiting to run cargo test')],
-    },
-  ],
-  turnDeltas: [
-    { tokensDelta: 1900, label: L('读了 src/auth.rs (214 行)', 'Read src/auth.rs (214 lines)') },
-    { tokensDelta: 100, label: L('插话：用 singleflight 锁', 'Steer: use a singleflight lock') },
-  ],
-};
-
 const INITIAL_BEAT: LoopBeat = {
   turnIndex: 3,
   stepIndex: 2,
@@ -362,13 +365,14 @@ const INITIAL_BEAT: LoopBeat = {
 
 const INITIAL_CONFIRM: ConfirmRequest = {
   id: 'cfm_auth_test_01',
+  callId: 'test-auth',
   sessionId: 'sess_7f3a9c',
   toolName: 'exec',
   title: L('exec 命令确认', 'Confirm command'),
   commandOrPath: 'cargo test --lib auth',
   argsJson: JSON.stringify({ command: 'cargo test --lib auth' }, null, 2),
-  trustMode: 'workspace',
-  reason: L('以当前用户权限运行（无系统沙箱），支持进程树清理与高危命令提醒。', 'Runs with your user privileges (no OS sandbox), with process-tree cleanup and high-impact command reminders.'),
+  trustMode: 'ask',
+  reason: '需要确认本次操作',
   isHighImpact: false,
   canUpgradeToWorkspace: false,
 };
@@ -381,7 +385,7 @@ const INITIAL_RULES: Rule[] = [
     scope: 'global',
     enabled: true,
     actionKind: 'add_context',
-    description: L('追加至「我的常驻与规则」桶，不覆写内核基础系统提示。', 'Appended to the “My standing notes and rules” bucket; never overwrites the kernel base system prompt.'),
+    description: L('发给模型时，附上编码规范和中文注释要求。', 'Include the coding conventions and Chinese comment guidelines in the model input.'),
   },
   {
     id: 'ask-before-push',
@@ -695,6 +699,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       if (!current || current.id !== id) throw new Error('确认请求已失效');
       const { sessionId, toolName } = current;
 
+      let edited: SessionEntry['executed_call'];
       // Mirror real sv-daemon validation on EditAndApprove
       if (decision.kind === 'edit_and_approve') {
         if (toolName === 'rule') {
@@ -710,6 +715,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         } catch {
           throw new Error('配置或参数无效：请输入合法的 JSON 对象');
         }
+        edited = { id: current.callId!, name: toolName, args: parsed };
         const targetField = toolName === 'exec' ? parsed.command : parsed.path;
         if (toolName !== 'grep' && toolName !== 'find' && (typeof targetField !== 'string' || !targetField.trim())) {
           throw new Error(
@@ -732,13 +738,26 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
           type: 'tool_result',
           turn_index: INITIAL_BEAT.turnIndex,
           tool_name: toolName,
+          call_id: current.callId,
+          executed_call: edited,
+          skipped: false,
           ok: true,
+          output: 'test result: ok. 8 passed; 0 failed',
           summary:
             decision.kind === 'edit_and_approve'
-              ? L('已按改参后命令完成校验并执行通过（8 passed, 0 failed）', 'Re-validated the edited command and ran it (8 passed, 0 failed)')
-              : L('cargo test --lib auth 运行通过（8 passed, 0 failed）', 'cargo test --lib auth passed (8 passed, 0 failed)'),
+              ? L('改参后校验通过，命令退出码 0', 'Edits validated. Exit code 0')
+              : L('命令退出码 0', 'Exit code 0'),
           duration_ms: 910,
         });
+      } else if (decision.kind === 'skip') {
+        append(sessionId, { type: 'tool_result', tool_name: toolName, call_id: current.callId,
+          ok: false, skipped: true, output: decision.reason || L('已跳过', 'Skipped') });
+      }
+      if (decision.kind !== 'cancel') {
+        append(sessionId, { type: 'assistant', turn_index: INITIAL_BEAT.turnIndex,
+          ...measurement(decision.kind === 'skip' ? 5420 : 5620, 17810, 23552, 54),
+          text: decision.kind === 'skip' ? L('测试已跳过，结果尚未验证。', 'Tests were skipped. The result is unverified.')
+            : L('8 个用例全部通过，等待中的请求都收到了同一个错误。', 'All eight tests passed. Every waiting request received the same error.') });
       }
       const headline = decision.kind === 'skip'
         ? L(`已跳过：${decision.reason || '用户取消'}`, `Skipped: ${decision.reason || 'cancelled by user'}`)
@@ -767,7 +786,6 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         onEvent({ kind: 'delta', sessionId, delta: { kind: 'entry_added', entry: structuredClone(entry) } });
       }
       if (sessionId === INITIAL_CONFIRM.sessionId) {
-        onEvent({ kind: 'context_snapshot', sessionId, snapshot: structuredClone(INITIAL_CONTEXT) });
         if (pendingConfirm) {
           onEvent({ kind: 'loop_beat', sessionId, beat: structuredClone(INITIAL_BEAT) });
           onEvent({ kind: 'confirm_needed', sessionId, req: structuredClone(pendingConfirm) });

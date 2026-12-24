@@ -58,7 +58,7 @@ export const turnStream = {
   closeUndoReport: '关闭撤回报告',
 
   // Turns
-  selectTurn: (turn: string) => `选择第 ${turn} 轮查看上下文`,
+  selectTurn: (turn: string) => `在舷窗中查看第 ${turn} 轮`,
   forkTitle: '从此处分叉试新思路（对话分叉，磁盘文件保持原样）',
   fork: '分叉',
   saveAsRule: '存为规则',

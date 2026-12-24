@@ -2,7 +2,7 @@ export const leftRail = {
   /** Trust modes, keyed by `TrustMode`. */
   trustModes: {
     ask: { label: '每次问我', short: '每次问我', desc: '只读放行；写文件与命令前确认' },
-    workspace: { label: '本目录放行', short: '本目录放行', desc: '目录内写文件放行；exec 与配置写确认' },
+    workspace: { label: '本目录放行', short: '本目录放行', desc: '放行目录内的普通写入和常规命令，配置写入与高危命令仍需确认' },
     trust: { label: '信任模式', short: '信任模式', desc: '常规工具放行；配置写与高危命令确认' },
   },
   toLightTheme: '切换至晨纸主题',

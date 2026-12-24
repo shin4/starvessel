@@ -325,6 +325,18 @@ fn compaction_freezes_current_state_then_accepts_new_edits_in_the_tail() {
         ..Default::default()
     };
     let compact = build(&active, &["保留甲", "保留乙"], Some(&b), input(3));
+    assert_eq!(
+        compact.entry_context.compacted_up_to_id.as_ref(),
+        Some(&h[1].id)
+    );
+    assert_eq!(
+        compact.entry_context.system_preview.as_deref(),
+        Some("新系统")
+    );
+    assert_eq!(
+        compact.entry_context.rules_preview.as_ref().unwrap(),
+        &["保留规则", "保留甲", "保留乙"]
+    );
     assert!(compact.wire_prompt.system_deltas.is_empty());
     assert_eq!(
         compact.wire_prompt.messages,

@@ -1,12 +1,7 @@
 import type { ContextBucketKey, ContextSnapshot } from '../core/client';
 
 /** Canonical bucket order of the wire prompt: frozen prefix first, conversation last. */
-export const BUCKET_SPEC: { key: ContextBucketKey; num: string }[] = [
-  { key: 'system', num: '01' },
-  { key: 'rules_and_notes', num: '02' },
-  { key: 'files_and_tools', num: '03' },
-  { key: 'conversation', num: '04' },
-];
+export const BUCKET_SPEC: ContextBucketKey[] = ['system', 'rules_and_notes', 'files_and_tools', 'conversation'];
 
 export function formatTokensCompact(tokens: number): string {
   if (tokens < 1000) return `${tokens}`;

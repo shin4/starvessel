@@ -181,6 +181,7 @@ pub use sv_types::tools::{tool_target, PathFactsRequest};
 pub struct ApprovedToolCall {
     pub call: ToolCallItem,
     pub path_facts: Option<PathFacts>,
+    pub(crate) edited: bool,
 }
 impl ApprovedToolCall {
     pub(crate) fn readonly(&self) -> bool {

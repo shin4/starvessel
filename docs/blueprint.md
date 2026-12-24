@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**　5 个 Rust crate 共 **9,282 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,064 LOC**，React 19 / Vite UI **11,262 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.8 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
+> **当前实现快照**　5 个 Rust crate 共 **9,309 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,064 LOC**，React 19 / Vite UI **12,015 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.9 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
 
 ---
 
@@ -51,7 +51,7 @@
 ```mermaid
 flowchart TD
   subgraph UILayer["桌面与外部入口 (零核心业务逻辑)"]
-    UI["React 19 + Vite UI (11,262 LOC · CI 禁引入 @tauri-apps/*)"]
+    UI["React 19 + Vite UI (12,015 LOC · CI 禁引入 @tauri-apps/*)"]
     SHELL["可互换极薄宿主 (1,064 LOC · Tauri v2 主选 / Electron 逃生舱)"]
     CLI["外部 CLI / 观察者 (sv inspect / steer / cancel)"]
   end
@@ -61,12 +61,12 @@ flowchart TD
     EXT_IPC["普通通道: macOS UDS 0600 / Win Tokio Named Pipe+SDDL (仅只读/steer/cancel)"]
   end
 
-  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,117 LOC)"]
+  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,131 LOC)"]
     EXEC["EffectExecutor (参数化 LlmPort 与 RuntimePort · 30ms 合并 · hello 握手)"]
     GLUE["IPC / CLI / keyring / daemon.lock (零 interprocess 依赖)"]
 
     subgraph PureSync["纯同步 Sans-I/O 心脏 (CI 禁 tokio/reqwest/libc/windows-sys · 单测 1.5 秒内)"]
-      TYPES["1. sv-types (981 LOC · serde + ts-rs → bindings.ts)"]
+      TYPES["1. sv-types (994 LOC · serde + ts-rs → bindings.ts)"]
       CORE["2. sv-core (2,020 LOC · loop_fsm / context / tree / rules · 消费 PathFacts)"]
     end
 
@@ -96,11 +96,11 @@ flowchart TD
 
 | # | Crate | 运行模型 | 模块构成与精准职责（v2.0 施工版） | 核心依赖 | 实测 LOC | 目标单测 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | **`sv-types`** | 纯同步 | 共享模型消息 `LlmMessage`、系统段 `SystemSegment` 和 6 个工具的参数、描述与访问类型。桌面契约包括 `SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 981 | <0.5s |
+| **1** | **`sv-types`** | 纯同步 | 共享模型消息 `LlmMessage`、系统段 `SystemSegment` 和 6 个工具的参数、描述与访问类型。桌面契约包括 `SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 994 | <0.5s |
 | **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,020** | **<1.5s** |
 | **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,693 | ~2s |
 | **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,471 | ~3–4s |
-| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,117 | ~3–4s |
+| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,131 | ~3–4s |
 
 > 立项基线为约 8,000–9,000 行 Rust。上表列出当前实际行数。时间和内存仍以目标值标注，需在 Apple M 系列与 Windows 11 x64 NVMe 上分别实测。
 
@@ -128,13 +128,17 @@ flowchart TD
 {"v":1,"id":"e_7f3a9c12","parent":null,"ts":1766041200,"type":"session_meta","title":"重构 JWT 刷新逻辑","workspace":"/Users/me/api-srv","model":"deepseek-flash"}
 {"id":"e_4b81d0a3","parent":"e_7f3a9c12","ts":1766041205,"type":"notes","items":["不引入新 crate","保持现有错误码兼容"]}
 {"id":"e_91c20e44","parent":"e_4b81d0a3","ts":1766041210,"type":"user","text":"排查 src/auth.rs 并发刷新 token 时的竞态并重构"}
-{"id":"e_a305f819","parent":"e_91c20e44","ts":1766041214,"type":"assistant","thought":{"summary":"需先核对锁粒度与过期窗口","opaque":{"wire":"openai_chat:deepseek","kind":"reasoning_content","payload":"..."}},"text":"我先读一下 src/auth.rs...","tool_calls":[{"id":"tc_1","name":"read","args":{"path":"src/auth.rs"}}],"context":{"buckets":[420,48,380,95],"cached_tokens":420},"usage":{"in":943,"out":86}}
-{"id":"e_c7192b01","parent":"e_a305f819","ts":1766041215,"type":"tool_result","call_id":"tc_1","ok":true,"summary":"读取 214 行","blob":"blobs/a91c.txt"}
+{"id":"e_a305f819","parent":"e_91c20e44","ts":1766041214,"type":"assistant","thought":{"summary":"先核对锁粒度与过期窗口","opaque":{"wire":"openai_chat:deepseek","kind":"reasoning_content","payload":"..."}},"text":"我先读一下 src/auth.rs。","tool_calls":[{"id":"tc_1","name":"read","args":{"path":"src/auth.rs"}}],"context":{"buckets":[420,48,0,95],"cached_tokens":420,"limit_tokens":128000,"system_preview":"检查工作区内的代码","rules_preview":["不引入新 crate","保持现有错误码兼容"]},"usage":{"in":563,"out":86,"cached_read":420}}
+{"id":"e_c7192b01","parent":"e_a305f819","ts":1766041215,"type":"tool_result","call_id":"tc_1","tool_name":"read","ok":true,"skipped":false,"duration_ms":14,"summary":"读取 214 行","blob":"blobs/a91c.txt"}
 {"id":"e_d04e662a","parent":"e_c7192b01","ts":1766041220,"type":"steer","text":"顺便把刷新锁改成单飞 (singleflight) 避免雪崩"}
 {"id":"e_f82b119c","parent":"e_c7192b01","ts":1766041290,"type":"user","text":"换个思路：改用无锁原子版本号校验"}
 ```
 
 **回放顺序与精简恢复**
+
+- 每条 `user` 开启一轮。舷窗把每次落盘的 `assistant` 视作一次模型决定，沿 `parent` 关联本轮输入。同次提出的多个调用用 `call_id` 对应各自结果。`ConfirmRequest.callId` 指明正在确认的调用。临时流式片段和归档的外部协作者记录不参与计数。
+- `assistant.tool_calls` 保留模型提议。新 `tool_result` 用 `skipped` 区分跳过和执行，仅在确认时改参后实际执行的调用附带 `executed_call`。旧记录缺少该标记时只能核对原提议。执行输出沿用 `summary`、`output` 与 `blob`，不重复存一份。
+- 静态检查在 `hook_applied` 保存当时的 `argv`、退出码和耗时。提示随本次请求显示，工具后和收尾检查归到触发它的请求。若检查后不再调用模型，daemon 从当前分支父节点旁的 `meta` 恢复记录，检查本身不进入模型消息。界面查看记录不会重新执行命令。
 
 - 插话先以链外 `meta` 保存原文和 `queued_kind`。内核消费时，daemon 按 `step()` 返回的追加范围顺序写入正式记录，用 `input_id` 关联原文。搜索按这个 ID 合并原文和正式记录，优先返回正式记录，未消费的输入仍可检索。规则反馈、截断和工具参数解析失败的重试提示也按原位写入 `feedback`，投影给模型时使用用户角色。
 - 取消时为未消费输入追加取消标记。断电后仍无消费或取消记录的输入显示为中断。两种情况都只允许用户手动放回输入框，重启时不会执行。分叉不会让已消费输入重新出现。
@@ -254,7 +258,7 @@ export interface CoreClient {
 
 ## 三、30 秒看懂的清晰 Loop、`sv-llm` 协议治理与反 DSH 可插拔内核
 
-### 3.1 4 大原语、确定性状态机与 5 阶段 ↔ 4 拍 ↔ 5 槽统一映射
+### 3.1 四大原语、确定性状态机与五个规则时机
 
 `sv-core::loop_fsm`（~1,000 LOC 纯同步 Rust）围绕 `TurnNode`、`LoopState`、`step(state, input) -> (state, Vec<Effect>, Vec<LoopEvent>)` 与 `ToolResult` 运转：
 
@@ -291,13 +295,13 @@ stateDiagram-v2
     Done --> [*]
 ```
 
-| 内核 5 阶段 (`sv-core`) | 内部 FSM 状态 | 用户看到的 4 拍 UI（舷窗透视） | 规范挂点（5 槽） | 向用户回答的一句白话 |
+| 内核 5 阶段 (`sv-core`) | 内部 FSM 状态 | 舷窗中可核对的记录 | 规范挂点（5 槽） | 用户关心的问题 |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. `Assemble`** | `Assembling`, `Compacting` | **① 准备上下文 (`Context`)** | **`before_prompt`** | *「模型这一轮到底看见了什么？」* |
-| **2. `Reason`** | `Reasoning` | **② 模型思考 (`Model`)** | *(干净推理，借 `providers.toml` 换模型)* | *「它为什么决定这样做？」* |
-| **3. `Check`** | `Checking`, `Paused` | **③ 规则与工具 (`Tool` · 检查规则/等你确认)** | **`before_tool`** | *「动文件/跑命令前，哪条规则或信任模式起了作用？」* |
-| **4. `Act`** | `Acting` | **③ 规则与工具 (`Tool` · 执行中)** | **`after_tool`** | *「具体做了什么？返回了什么结果？」* |
-| **5. `Next`** | `Settling`, `Done` | **④ 结果与下一步 (`Next`)** | **`on_stuck`**, **`before_stop`** | *「结果如何？卡住或交卷前还要补什么？」* |
+| **1. `Assemble`** | `Assembling`, `Compacting` | 准备上下文、按请求查看输入 | **`before_prompt`** | 模型这次看见了什么？ |
+| **2. `Reason`** | `Reasoning` | 模型请求、已有的思考摘要或答复 | 无 | 模型直接作答，还是提出了工具调用？ |
+| **3. `Check`** | `Checking`, `Paused` | 操作旁的待确认原因或跳过结果 | **`before_tool`** | 这一步为什么需要我确认？ |
+| **4. `Act`** | `Acting` | 实际调用、参数、耗时与结果 | **`after_tool`** | 星舟执行了什么？ |
+| **5. `Next`** | `Settling`, `Done` | 规则检查、后续请求、最终答复或停止原因 | **`on_stuck`**, **`before_stop`** | 结果交给了模型吗？最后怎么样了？ |
 
 *（外加只读旁路 **`Observer`** 事件流供状态胶囊、通知与用量统计。）* 核心循环完整保留 Pi 1.4.0 与 Codex 的 6 项高杠杆机制：白话 4 桶 `ContextView` 与**零击穿 KV Cache 机制**（`WirePrompt::system()` 永久冻结为只读前缀，会话中途新增或修改的「让 AI 记住」与规则增量按单调投影索引 `sent_base_msgs` 锚定在 `wire.messages` 尾部，绝不拆散 `Assistant(tool_calls)` 与 `ToolResult` 配对，跨越 `StickyPrefix::compact()` 自动保留，前置缓存 0 击穿）、在工具配对完成后按顺序消费 `Steer`、只读并发 + 写操作有序、`Length` 截断工具熔断、单次溢出自动精简、以及 O(1) 无损分叉。
 
@@ -305,7 +309,7 @@ stateDiagram-v2
 
 **桌面事件**　正式客户端和演示客户端共用会话状态更新逻辑。流式片段只是临时显示，最终按 `entry_added` 的顺序和 ID 合并。「让 AI 记住」同样等待该事件，避免多出一条本地记录。分支层级由 `parent` 和 `branch_label` 确定。
 
-舷窗中的缓存比例由上一次模型用量的 `cached_read` 和本地估算的上下文总量计算。切换历史轮次只切换轮次条目，尚未还原历史缓存快照。前缀保持稳定，实际命中仍取决于服务商。
+每个 `assistant.context` 保留四桶估算值、窗口上限 `limit_tokens`、有效系统设定与规则预览 `system_preview`、`rules_preview`，精简后另存 `compacted_up_to_id`。回看时沿这次请求的父链还原对话与工具预览，在精简切点停止。上下文增量由相邻两次请求的同一桶相减。缓存比例取所选请求的 `usage.cached_read` 除以本地估算总量。请求进行中等待服务商回报，未报告与明确为零分开展示。旧记录只使用已有数据，不借用其他请求的缓存或上限。
 
 ### 3.2 `sv-llm`：4 协议驱动、`providers.toml` 与吸收自 `yetone/magpie` 的协议护盾
 
@@ -417,46 +421,42 @@ on_nonzero = "feed_stderr_to_model" # 失败时回喂报错让模型自修，通
 | 成长阶段 | 用户当下感受 | 界面自然浮现的触点（开箱全由 6 核工具真实驱动） | 用户自然掌握的 Agent 原理 |
 | :--- | :--- | :--- | :--- |
 | **Day 1 · 用起来** | *「好安静、好快、写代码查日志真顺手」* | 默认两栏、无气泡阅读流、一行一事的步骤行（`edit  src/auth.rs  +42 −18    Diff  撤回`）、单行中文进度、**运行中 `Enter` 插话**、三档信任开关 | Agent 可边跑边带方向，且每一步改动清晰可控 |
-| **Week 1 · 看懂它** | *「原来上下文和缓存是这样省钱提速的！」* | 顶栏右上角微缩舷窗胶囊 → `⌘.` 推开**舷窗抽屉**：4 拍循环、唯一一把上下文构成尺 + 4 桶白话上下文与缓存复用率、`⑂ 换个思路` 按需分叉、一键打开 `.jsonl` | 理解「大模型无状态、每轮重装 4 桶」「Sticky Prefix 缓存复用」「分叉不污染原主线」 |
+| **Week 1 · 看懂它** | *「为什么又请求了一次模型？」* | `⌘.` 查看整轮步骤，点开操作核对工具结果，再展开「模型请求」对照前后两次的输入变化。 | 理解模型提议、实际执行、上下文增量和缓存复用之间的关系 |
 | **Month 1 · 改造它** | 把常用纠偏留在自己的工作台 | 将插话保存为全局规则。通过可读 TOML 在 5 个时机添加提醒或有界的静态命令，例如 `cargo check`。 | 区分模型提示与确定性规则，了解执行边界。 |
 
 ### 5.2 晨纸星夜双主题与双端高工艺字体/IME 纪律
 
 - **反「AI Slop」铁律与「刻度」瑞士编辑风**：零紫粉霓虹、零通用聊天气泡、零闪烁星星、零虚假转圈、零盒套盒视觉噪音。**没有卡片、没有投影、没有渐变**：区域只靠 1px 发丝线与留白分隔，统一 `2px` 圆角；坚持**左侧 `48px` 等宽回合轻轨**、**一行一事的步骤行**（`类别 | 内容 | 状态与操作`，思考 / 规则 / 工具 / 改动同一种行）、**2px 顶缘状态丝**，以及 **晨纸（Paper Light：`#F7F6F3` 画布 / `#EEEDE8` 选中行与表单面 / `#111110` 墨黑）与碳黑星夜（Carbon Dark：`#0B0C0E` 画布 / `#15171B` 面 / `#F4F3EF` 银白墨）**双原生一等公民。**信号朱红 `#EA4B1E` / `#FF5B2E` 只表示一件事：在等你**（运行中用墨色，不用朱红）；旧会话的外部记录用虚线区分。状态记号统一为 `■ 已完成 / ○ 进行中 / ● 等你 / □ 未开始`；Diff 为单色（新增行落在面色上，删除行淡化加删除线）。
-- **极简两栏与两态舷窗**：主界面默认两栏为 `224px 会话栏 | 对话（正文 ≤ 800px）`。平时安静无右侧仪表盘，仅在顶栏右上角保留一枚极简**舷窗胶囊**（内嵌微缩构成条：**斜纹 = 复用的缓存，实心 = 本轮新算，留白 = 窗口余量**；待确认时亮朱红点）。按 `⌘.` 或点击胶囊平滑推开唯一的 **380px 舷窗抽屉**（默认仅 `透视 | 规则` 两页签，产生分叉后按需浮现 `分支` 页签）：内含静息 4 拍循环（点击单拍查看，再次点击取消选中，严格遵从 `prefers-reduced-motion`）、唯一一根零内嵌文字上下文构成尺、可原地展开含文件定位链接的四桶表、以及去代码枚举的全白话 5 时机规则表与全套 WAI-ARIA Tablist 键盘漫游。对话流中已完成的思考、常规只读工具与提醒默认折叠为单行摘要（点击展开），仅文件改动卡、报错步骤与底部**决策区**（1.5px 墨色顶缘）始终摊开；设置是 `⌘,` 打开的整页。
+- **极简两栏与两态舷窗**。默认布局为 `224px 会话栏 | 对话（正文 ≤ 800px）`。顶栏胶囊显示最近请求的用量，待确认时亮朱红点。`⌘.` 或点击胶囊打开唯一的 **380px 舷窗抽屉**，默认有「透视」和「规则」，分叉后出现「分支」。设置在 `⌘,` 整页打开。
+- **按一轮对话查看**。透视页先显示用户问题，再按记录列出操作、状态和答复预览。纯对话只显示直接答复。连续三次及以上成功的常规读取或搜索合为一行，保留逐次查看的入口。待确认、改参、跳过、失败和文件改动单独列出。确认仍在输入区处理。
+- **按需核对输入**。「模型请求」默认收起。展开后可以手动切换请求，整轮步骤和待确认事项保留在原位。上下文刻度默认对应最新请求，手动查看时对应所选请求。斜纹表示缓存复用，实心表示估算的新算部分，留白表示余量。展开「上下文组成」查看分类与相邻请求的增量。
+- **双向定位**。点对话左侧的轮次数字查看整轮，点步骤旁的箭头或工具名直接展开对应调用。命令、参数、耗时和结果留在步骤内，改参时并列原提议与实际调用。点「在对话中定位」或答复预览回到原文。「规则」页签按请求列出本轮记录，与现行配置分开展示。键盘导航与 `prefers-reduced-motion` 继续适用。
 - **跨平台中英混排与 IME 铁律**：正文字体栈 `'Geist', 'Inter', -apple-system, 'PingFang SC', 'MiSans', 'HarmonyOS Sans SC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif`；等宽栈 `'Geist Mono', 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei UI'`（**末尾严禁裸 `monospace`**；Geist / Geist Mono 的拉丁子集随包分发（OFL 1.1，约 52 KB），字体绝不从网络加载；中文走系统字体）；全局只用 `400`/`600` 字重；数字强制 `tabular-nums`；组字期（`isComposing` / `keyCode === 229`）确认条自动降级为输入框上方 40px 轻条，绝不抢焦吞字。
 
 ### 5.3 核心界面蓝图（`10A` 开发者真实任务 · 100% 由 6 核工具驱动）
 
-**视图 A · 推开舷窗模式（按 `⌘.` 展开，v2.0 首发）**：展示真实开发者任务（重构 `src/auth.rs` + 确定性 `⚙️ 规则已执行 cargo check` + 诚实区分「StarVessel 一键撤回」与「外部改动」）：
+**视图 A · 推开舷窗（`⌘.`）**。第二轮里，模型提出运行测试，星舟执行命令并将结果交给下一次请求。
 
 ```text
-┌───┬─────────────────────────────────────────────┬──────────────────────────────────┐
-│ ◎ │ 重构 JWT 刷新逻辑    [● 舷窗 ▓▓▪░ 24.6k ⌘.]     │ [透视] [规则]            ×│
-│ + │─ ①上下文 ─▶ ②思考 ─▶ ③工具与规则 ─▶ ④下一步 │──────────────────────────────────│
-│   │ 📌 让 AI 记住：不加新 crate · 兼容现有错误码 │ 正在看：第 02 轮 · 第 2 步       │
-│!1 │                                             │                                  │
-│~1 │  01  [排查 src/auth.rs 并发刷新竞态并重构]  │ 上下文占用  24.6k / 128k (19%)   │
-│   │      ▸ 已完成 4 步 · ⚙️ 已执行 cargo check  │ [█|█|████|██████████░░░░░░░░░░░] │
-│   │      ┌───────────────────────────────────╲  │ ⚡ 已复用上轮缓存 78% (更快更省) │
-│   │      │ [RS] src/auth.rs (+42 -18) [Diff] │  │                                  │
-│   │      │      StarVessel 编辑 · [一键撤回] │  │ ── 这一轮新增了什么 ──────────── │
-│   │      └───────────────────────────────────┘  │  +1.9k  读了 src/auth.rs (214行) │
-│   │      外部改动(exec): target/ · [查看列表]   │  +0.1k  插话：用 singleflight 锁 │
-│   │                                             │                                  │
-│   │  02  [补齐并发单测并验证错误码兼容] ◀ 选中  │ ── 模型现在看见的 4 块内容 ───── │
-│   │      ▾ 正在执行                             │  ▸ 系统设定               0.8k   │
-│   │        ✓ 读了 tests/auth_test.rs (14ms)     │  ▸ 我的常驻与规则 (3)     0.7k ✎ │
-│   │        💬 规则提醒：改配置前先问我          │  ▸ 读过的文件与工具       5.4k   │
-│   │        ⏳ 准备运行 cargo test --lib auth    │  ▸ 对话与执行记录        17.7k   │
-│   │                                             │                                  │
-│   │  ┌─ ● 先问你一声 · 本目录放行(exec 无沙箱)┐ │                                  │
-│   │  │ 命令 cargo test --lib auth             │ │ ── 这一步为什么这样做 ──────── │
-│   │  │ ▸ [✎ 改一下再执行]                     │ │  刚完成 singleflight 锁改造，  │
-│   │  │   [跳过并说明原因]  [执行 ↵]           │ │  运行定向单测验证并发刷新竞态。│
-│   │  └────────────────────────────────────────┘ │                                  │
-│⚙  │  草稿已保留 · Enter 插话 · 双按 Esc 停止      │  [打开本地 .jsonl 会话文件 ↗]    │
-└───┴─────────────────────────────────────────────┴──────────────────────────────────┘
+会话栏  │ 对话                                      │ 透视     规则                ×
+        │                                           │
+        │ 02  补齐并发单测并验证错误码兼容。        │ ‹ 第 2 轮 ›           回到当前轮
+        │                                           │ 补齐并发单测并验证错误码兼容。
+        │     ▸ 思考                                │ ────────────────────────────────
+        │     ▸ exec · 并发用例通过 (850ms) ↗       │ 01  准备上下文      16.6k tokens ›
+        │                                           │ 02  运行命令              成功  ⌄
+        │     并发测试通过。16 个请求只触发         │     星舟执行 · 850ms
+        │     一次刷新，已有错误码保持不变。        │     cargo test --lib auth::concurrent
+        │                                           │     执行结果
+        │                                           │     test result: ok. 1 passed
+        │                                           │     结果已带入下一次模型请求。
+        │                                           │     ↖ 在对话中定位
+        │                                           │ 03  模型答复                   ↖
+        │                                           │     并发测试通过。16 个请求…
+        │                                           │ ────────────────────────────────
+        │                                           │ 模型请求                    2 次 ›
+        │                                           │ 上下文组成          20.9k / 128k ›
+        │     继续对话…                             │ 窗口已用 16%        输入复用 75%
 ```
 
 **视图 B · 5 槽循环规则轨道（v2.0 首发列表开关 + 纠偏一键「存为规则」，v2.1 升级为 `⌘⇧R` 可视化 5 槽看板）**：
@@ -515,7 +515,7 @@ sequenceDiagram
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |
-| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,282 LOC。 |
+| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,309 LOC。 |
 | **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
 | **v2.2 · 可选高阶生态延展** | • **Tier-3 WASM 插件**（`wasmtime` + WASI 0.3 / `.wit`，Feature `sv-plugin-wasm`，*按需启用*）<br>• 受控自定义 Artifact 渲染器（安全 HTML/图表/表格预览）、可选 A2A v1 远程协同、若用户需要再以可选插件提供轻量系统沙箱 | 模块化按需挂载 |
 
@@ -549,7 +549,7 @@ sequenceDiagram
 | **M0 · 双端技术与安全门禁** | 第 1–2 周 | 初始化 5-Crate 工作区、`ts-rs` 管线与 `sv-core` CI 依赖门禁；双端真机跑绿 **`M0-1` 至 `M0-5`**；一次性拍板 Tauri v2 或 Electron。 | 5 项门禁在 macOS 14+ & Win11 x64 全绿，签名/CI 流水线跑通。 |
 | **M1 · 纯同步心脏与模型层** | 第 3–5 周 | 完成 `sv-types`、`sv-core`（5 阶段 FSM、4 桶上下文、JSONL v1 唯一解析器、`PathFacts` 策略、`#1` 信任分级、冻结 5 槽含静态 `kind = "run"`）与 `sv-llm`（含 `ThoughtBlock` 与双超时）。 | `sv-core` 100% 确定性单测 <1.5s 全绿；桌面私有 `--stdio` 链路跑通主流国产/国际 BYOK 与跨模型切换。 |
 | **M2 · 纯路线 A 运行时与 IPC** | 第 6–8 周 | 完成 `sv-runtime`（6 核工具、纯路线 A 监管、诚实 `.undo/` + 前后扫描）与 `sv-daemon`（端口化 `EffectExecutor` 异步确定性测试、双通道 IPC、`hello`/重连补齐/30s 退出）。 | `tokio::time::pause()` 并发测试全绿；集成测试跑通「改码 → 规则 `cargo check` → 撤回 → 中断运行与进程清理」。 |
-| **M3 · 舷窗 UI 与成长曲线** | 第 9–11 周 | 落地 `CoreClient`（CI 禁 `@tauri-apps/*`）与高工艺前端：晨纸/星夜、单行折叠过程 + 清爽改动卡、三档信任与诚实文案、IME 安全确认卡（含改参）、`Enter` 插话、「让 AI 记住」、`⌘.` 两态舷窗、一键「存为规则」、WebView CSP。 | 团队开发者内部狗粮（Dogfooding）全面开跑；新人 30 秒上手、10 秒看懂 4 拍循环与 4 桶上下文。 |
+| **M3 · 舷窗 UI 与成长曲线** | 第 9–11 周 | 落地 `CoreClient`（CI 禁 `@tauri-apps/*`）与高工艺前端：晨纸/星夜、单行折叠过程 + 清爽改动卡、三档信任与诚实文案、IME 安全确认卡（含改参）、`Enter` 插话、「让 AI 记住」、`⌘.` 两态舷窗、一键「存为规则」、WebView CSP。 | 团队开发者内部狗粮（Dogfooding）全面开跑；新人 30 秒上手、10 秒看懂本轮操作与结果，按需核对上下文。 |
 | **M4 · 双端打磨、打包与 v2.0 发布** | 第 12–14 周 | Playwright (Chromium+WebKit) UI 回归 + macOS/Win11 真机字体/DPI/IME 精修、120fps 压测、macOS 公证与 Windows 双轨打包（实测 ~7 MB 常规包 + ~290 MB 离线包）、全量安全复测。 | **StarVessel v2.0 正式发布（macOS 14+ `arm64` & Win11 `x64`）**，随即转入 v2.1（MCP + 办公能力包 + 5 槽可视化看板 + `gix` 多文件 Diff）。 |
 
 > [!TIP]

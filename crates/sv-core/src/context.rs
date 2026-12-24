@@ -64,7 +64,8 @@ impl WirePrompt {
                 Assistant => "回复",
                 ToolResult => {
                     let Some(call_id) = &e.call_id else { continue };
-                    let call = calls.iter().find(|c| c.id == *call_id);
+                    let proposal = calls.iter().find(|c| c.id == *call_id);
+                    let call = e.executed_call.as_ref().or(proposal);
                     let name = e.tool_name.as_ref().or_else(|| call.map(|c| &c.name));
                     let tool_name = name.cloned().unwrap_or_default();
                     let output = tool_output(e, &tool_name);
@@ -295,9 +296,8 @@ pub fn assemble_context(input: &ContextBuildInput) -> ContextView {
     buckets[1].detail_count = Some(buckets[1].preview.len() as u32);
 
     let mut entries = input.lineage;
-    let boundary = input
-        .compacted_up_to_id
-        .and_then(|id| cut_index(entries, id));
+    let anchor = input.compacted_up_to_id;
+    let boundary = anchor.and_then(|id| cut_index(entries, id));
     if let (Some(summary), Some(start)) = (input.compaction_summary, boundary) {
         if p.epoch.as_ref().is_none_or(|(s, _)| s != summary) {
             p.summary_as_message = entries[start..].iter().all(|e| !content(e));
@@ -373,6 +373,14 @@ pub fn assemble_context(input: &ContextBuildInput) -> ContextView {
     let (cached_tokens, limit_tokens) = (cached.min(total_tokens), input.limit_tokens);
     let threshold = limit_tokens as f64 * input.compact_threshold_ratio;
     ContextView {
+        entry_context: EntryContext {
+            buckets: counts,
+            cached_tokens,
+            limit_tokens: Some(limit_tokens),
+            compacted_up_to_id: p.epoch.as_ref().and(anchor).map(String::from),
+            system_preview: buckets[0].preview.first().cloned(),
+            rules_preview: Some(buckets[1].preview.clone()),
+        },
         sticky_prefix: p,
         snapshot: ContextSnapshot {
             buckets,
@@ -381,10 +389,6 @@ pub fn assemble_context(input: &ContextBuildInput) -> ContextView {
             cached_tokens,
             cache_hit_ratio: cached_tokens as f64 / total_tokens.max(1) as f64,
             turn_deltas,
-        },
-        entry_context: EntryContext {
-            buckets: counts,
-            cached_tokens,
         },
         needs_compaction: total_tokens as f64 >= threshold && cut(entries, 1).is_some(),
         wire_prompt: wire,

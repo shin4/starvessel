@@ -22,6 +22,7 @@ import {
   offlineError,
   isAbnormalDoneBeat,
   type DeskError,
+  type Inspection,
 } from './core/stream-reducer';
 import { useImeTextarea } from './hooks/useImeTextarea';
 import { useTheme } from './hooks/useTheme';
@@ -36,7 +37,8 @@ import { PortholeDrawer, type PortholeTab } from './components/PortholeDrawer';
 import { SettingsDialog } from './components/SettingsDialog';
 import { StatusFilament } from './components/StatusFilament';
 import { TopBar } from './components/TopBar';
-import { TurnStream } from './components/TurnStream';
+import { TurnStream, type TurnStreamHandle } from './components/TurnStream';
+import { requestMeter } from './components/request-history';
 
 /**
  * Sentinels for "nothing assembled yet". They carry no display strings: `App` swaps in the
@@ -100,7 +102,8 @@ export function App({ client }: { client: CoreClient }) {
     pendingConfirm, confirmError, streamingEntryId, lastUndoReport } = session;
   const turns = useMemo(() => indexTurns(entries), [entries]);
   const selectedTurnIndex = session.selection ?? (turns.current.number || 1);
-  const setSelectedTurnIndex = (selection: number) => dispatch({ kind: 'select', selection });
+  const setSelectedTurnIndex = (selection: number, inspection?: Inspection) => dispatch({ kind: 'select', selection, inspection });
+  const streamRef = useRef<TurnStreamHandle>(null);
   const beat = useMemo(
     () => (beatState === IDLE_BEAT ? { ...IDLE_BEAT, headline: t.ready } : beatState),
     [beatState, t],
@@ -109,6 +112,9 @@ export function App({ client }: { client: CoreClient }) {
     () => (contextState === EMPTY_CONTEXT ? localizedEmptyContext(t) : contextState),
     [contextState, t],
   );
+  const latest = turns.current.assistant;
+  const topContext = beat.state === 'reasoning' ? { ...context, cachedTokens: 0, cacheHitRatio: 0 }
+    : latest?.context ? { ...context, ...requestMeter(latest) } : context;
   const [deskError, setDeskError] = useState<DeskError | null>(null);
   const [trustScope, setTrustScope] = useState<TrustScope>('workspace');
 
@@ -316,8 +322,9 @@ export function App({ client }: { client: CoreClient }) {
   });
 
   const togglePorthole = useCallback(() => {
+    if (!portholeOpen && session.inspection) dispatch({ kind: 'select', selection: selectedTurnIndex });
     setPortholeOpen((v) => !v);
-  }, []);
+  }, [portholeOpen, session.inspection, selectedTurnIndex]);
 
   const closePorthole = useCallback(() => {
     setPortholeOpen(false);
@@ -505,11 +512,10 @@ export function App({ client }: { client: CoreClient }) {
     setPortholeTab('rules');
   };
 
-  const handleJumpToEntry = (entry: SessionEntry) => {
+  const handleJumpToEntry = (entry: SessionEntry, hookId?: string) => {
     const number = turns.nodes.get(entry.id)?.number;
-    if (number) setSelectedTurnIndex(number);
-    const el = document.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (entry.type === 'user' && number) setSelectedTurnIndex(number);
+    streamRef.current?.reveal(entry.id, hookId);
   };
 
   const handleUpdateNotes = async (notes: string[]) => {
@@ -557,7 +563,7 @@ export function App({ client }: { client: CoreClient }) {
         <main className="flex flex-col min-w-0 min-h-0" aria-label={t.mainAria}>
           <TopBar
             session={activeSession}
-            context={context}
+            context={topContext}
             portholeOpen={portholeOpen}
             hasPendingConfirm={Boolean(pendingConfirm)}
             onTogglePorthole={togglePorthole}
@@ -586,6 +592,7 @@ export function App({ client }: { client: CoreClient }) {
             />
           ) : (
             <TurnStream
+              ref={streamRef}
               sessionId={activeSession.id}
               entries={entries}
               turns={turns}
@@ -598,6 +605,13 @@ export function App({ client }: { client: CoreClient }) {
               openNotesSignal={openNotesSignal}
               onDismissUndoReport={() => dispatch({ kind: 'dismiss_undo' })}
               onSelectTurn={setSelectedTurnIndex}
+              onInspectEntry={target => {
+                const node = turns.nodes.get(target.entryId);
+                if (!node?.number) return;
+                setSelectedTurnIndex(node.number, node.user?.id === target.entryId ? undefined : target);
+                setPortholeOpen(true);
+                setPortholeTab('inspect');
+              }}
               onForkFromEntry={(id) => void handleForkFromEntry(id)}
               onUndoTurn={(id) => void handleUndoTurn(id)}
               onRecoverInput={(text) => setDraft((prev) => prev ? prev + '\n' + text : text)}
@@ -665,6 +679,8 @@ export function App({ client }: { client: CoreClient }) {
             turns={turns}
             rules={rules}
             selectedTurnIndex={selectedTurnIndex}
+            inspection={session.inspection}
+            pendingHooks={session.pendingHooks}
             isRunning={isRunning}
             pendingConfirm={pendingConfirm}
             activeTab={portholeTab}

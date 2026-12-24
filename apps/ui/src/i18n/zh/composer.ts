@@ -1,4 +1,5 @@
 export const composer = {
+  commandPermissions: '命令以当前用户权限运行，无系统沙箱。',
   model: {
     title: '切换模型',
     scope: '仅当前会话',

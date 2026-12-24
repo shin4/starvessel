@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,282 LOC Rust · 5 Crates · macOS 本地测试包 8.8 MiB DMG</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,309 LOC Rust · 5 Crates · macOS 本地测试包 8.9 MiB DMG</span>
             </div>
           </div>
         </div>
@@ -522,24 +522,32 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '11,262 LOC TS/CSS · 51 单测 · 32 E2E',
+          loc: '12,015 LOC TS/CSS · 65 单测 · 48 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
           highlights: [
-            { title: '微缩胶囊 ↔ 舷窗抽屉（顶栏胶囊 ⇄ ⌘. 380px 抽屉）', desc: '手动点选四拍查看说明，展开四桶定位文件。规则按五个时机展示，界面可新增全局提醒和交付前静态检查，也可保存插话。其他条件和动作由 TOML 配置。' },
+            { title: '从一轮对话看懂执行过程', desc: '点对话轮次查看问题、操作和答复。连续成功的查阅可折叠，点步骤查看命令、参数、耗时和结果，再从详情回到原文。按需切换模型请求，只更新请求和上下文信息，保留整轮步骤与待确认事项。' },
             { title: '会话事件与服务商列表', desc: '桌面和演示客户端共用事件处理逻辑，按条目 ID 合并流式回复和持久记录。回合与撤回沿父链定位用户消息，分支页签只在出现分叉标记后展示。设置、空白工作台和模型选择器共用 listModelOptions。' },
             { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
             { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认条降级为 40px 轻条。' },
             { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
           ],
-          snippetTitle: '4 拍舷窗闭环（单一 380px 抽屉）',
+          snippetTitle: '第二轮对话与展开的运行命令（380px 舷窗）',
           snippet:
-`01 上下文  → 24.6k / 128k · 78% 缓存复用 · 📌 尾插 0 击穿
-02 思考    → 推理与策略拆解（ThoughtBlock 跨源防 400）
-03 工具 ↺  → edit src/auth.rs · ⚙ cargo check (exit 0) → 回流上下文
-04 答复    → +2.0k 落盘 .jsonl · Diff / 撤回 · 外部改动如实列示`,
-          rationale: '不做黑盒最强、不做大而全、也不盲从极简教条；用清晰克制的两栏工作台与按需推开的「舷窗」让大家真正看懂 Agent 在 Harness 中的流向，并在日常使用中与 AI 一起成长。'
+`‹ 第 2 轮 ›                 回到当前轮
+补齐并发单测并验证错误码兼容。
+01 准备上下文              16.6k tokens ›
+02 运行命令                       成功 ⌄
+   星舟执行 · 850ms
+   cargo test --lib auth::concurrent
+   test result: ok. 1 passed
+   结果已带入下一次模型请求。
+03 模型答复                           ↖
+   并发测试通过。16 个请求只触发一次刷新…
+模型请求                          2 次 ›
+上下文组成                20.9k / 128k ›`,
+          rationale: '请求的四桶用量、有效规则预览和精简切点随 assistant 保存。舷窗沿该分支还原输入，按相邻请求计算增量。缓存只取本次 usage.cached_read，服务商没有报告时单独标明。'
         },
 
         shell: {
@@ -571,10 +579,10 @@
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · 981 LOC',
+          sub: 'ts-rs 单源生成 · 994 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '981 LOC Rust（ts-export 可选特性）',
+          loc: '994 LOC Rust（ts-export 可选特性）',
           milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
@@ -629,7 +637,7 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,117 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,131 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
@@ -694,10 +702,10 @@ sv cancel ID        # 停止运行`,
           snippet:
 `{"v":1,"id":"e_1a2b3c4d","parent":null,"type":"session_meta","workspace":"/repo/app"}
 {"id":"e_5e6f7a8b","parent":"e_1a2b3c4d","type":"user","text":"检查 src/login.tsx 重渲染"}
-{"id":"e_9c0d1e2f","parent":"e_5e6f7a8b","type":"assistant","text":"先读源码...","usage":{"cached":420}}
-{"id":"e_3a4b5c6d","parent":"e_9c0d1e2f","type":"tool_result","summary":"读 184 行","path":"src/login.tsx"}
+{"id":"e_9c0d1e2f","parent":"e_5e6f7a8b","type":"assistant","tool_calls":[{"id":"tc_1","name":"read","args":{"path":"src/login.tsx"}}],"context":{"buckets":[420,48,0,95],"cached_tokens":420,"limit_tokens":128000},"usage":{"in":563,"out":86,"cached_read":420}}
+{"id":"e_3a4b5c6d","parent":"e_9c0d1e2f","type":"tool_result","call_id":"tc_1","tool_name":"read","skipped":false,"ok":true,"duration_ms":14,"summary":"读取 184 行"}
 {"id":"e_7f8a9b0c","parent":"e_3a4b5c6d","type":"steer","text":"顺便查 useEffect 依赖"}`,
-          rationale: '纯文本即文档即真相：开发者随手打开 .jsonl 即可看懂 Agent 记忆结构，且天然抗合并冲突、抗断电、零迁移债。'
+          rationale: '模型提议留在 assistant.tool_calls。确认用 callId 定位具体调用。工具结果记录 skipped，改参后执行才附带 executed_call。规则保存触发时的 argv、耗时和退出码。重开时只展示当前分支上的收尾记录，链外 meta 不参与模型消息。'
         },
 
         llm: {
@@ -1629,12 +1637,12 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
             <div class="grid grid-cols-2 gap-2">
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">Rust 核心实测体量</div>
-                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,282 LOC</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,309 LOC</div>
                 <div class="text-xs text-[var(--muted-foreground)] mt-0.5">5 Crates · sv-core 零 I/O</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">macOS 本地测试包</div>
-                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">8.8 MiB DMG</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">8.9 MiB DMG</div>
                 <div class="text-xs text-[var(--muted-foreground)] mt-0.5">arm64 · ad-hoc 签名</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
@@ -1681,36 +1689,36 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
       function renderCoreMappingWidget() {
         return `
           <div class="sv-subsurface rounded-lg p-3 flex flex-col gap-2.5">
-            <div class="text-xs font-semibold text-[var(--foreground)]">5 阶段 ↔ 4 拍 UI ↔ 冻结 5 槽合法动作矩阵</div>
+            <div class="text-xs font-semibold text-[var(--foreground)]">内核 5 阶段、舷窗记录与 5 个规则时机</div>
             <div class="space-y-1.5 text-xs">
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">1. Assemble</span> <span class="text-[var(--muted-foreground)]">→ ① 准备上下文</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">1. Assemble</span> <span class="text-[var(--muted-foreground)]">→ 准备上下文</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">before_prompt</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：add_context</div>
               </div>
               <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)]">
-                <span><span class="font-mono font-semibold text-[var(--primary)]">2. Reason</span> <span class="text-[var(--muted-foreground)]">→ ② 模型思考</span></span>
+                <span><span class="font-mono font-semibold text-[var(--primary)]">2. Reason</span> <span class="text-[var(--muted-foreground)]">→ 模型请求</span></span>
                 <span class="text-[var(--muted-foreground)] shrink-0">干净推理（ThoughtBlock）</span>
               </div>
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">3. Check</span> <span class="text-[var(--muted-foreground)]">→ ③ 规则与确认</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">3. Check</span> <span class="text-[var(--muted-foreground)]">→ 规则与确认</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">before_tool</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：allow(全局) / ask / skip / edit_args</div>
               </div>
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ ③ 工具与本机进程</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ 实际调用与结果</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">after_tool</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：add_hint / run (静态 argv)</div>
               </div>
               <div class="flex flex-col gap-0.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">5. Next</span> <span class="text-[var(--muted-foreground)]">→ ④ 结果与下一步</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">5. Next</span> <span class="text-[var(--muted-foreground)]">→ 后续请求、答复或停止</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">on_stuck · before_stop</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：on_stuck (hint/pause) · before_stop (hint/run/pause)</div>

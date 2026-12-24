@@ -277,7 +277,10 @@ async fn sticky_prefix_usage_thought_and_rule_deltas_survive_turns() {
     d.finish().await;
     let e = d.entries().await.pop().unwrap();
     assert_eq!(e.usage, Some(usage));
-    assert!(e.context.is_some());
+    let first_context = e.context.unwrap();
+    assert_eq!(first_context.cached_tokens, 2);
+    assert_eq!(first_context.limit_tokens, Some(128_000));
+    assert_eq!(first_context.rules_preview.unwrap(), ["原备忘"]);
     assert_eq!(e.thought, Some(thought.clone()));
     d.start().await;
     let (second, tx) = d.next().await;
@@ -505,6 +508,8 @@ async fn coalescing_steer_live_notes_replay_and_skip() {
     let entries = d.entries().await;
     let result = entries.iter().find(|e| e.call_id.as_deref() == Some("skip")).unwrap();
     assert_eq!(result.ok, Some(false));
+    assert_eq!(result.skipped, Some(true));
+    assert!(result.executed_call.is_none());
     assert_ne!(result.interrupted, Some(true));
     assert!(!d.root.join("x").exists());
 }
@@ -650,6 +655,7 @@ async fn edited_exec_rechecks_the_command_and_preserves_pending_on_invalid_input
     d.start().await;
     answer(d.next().await.1, "", vec![tool("cmd", "exec", json!({"command":"echo hello"}))]).await;
     let original = d.confirm().await;
+    assert_eq!(original.call_id.as_deref(), Some("cmd"));
     for invalid in [json!([]), json!({"path":"other"}), json!({"command":"  "}), json!({"command":42})] {
         let edit = edit_approval(&original, invalid);
         assert!(matches!(d.exec.dispatch(PrivilegedStdio, edit).await, Err(DaemonError::Invalid)));
@@ -657,6 +663,7 @@ async fn edited_exec_rechecks_the_command_and_preserves_pending_on_invalid_input
     assert!(matches!(d.replay(None).await.last(), Some(ServerEvent::ConfirmNeeded { req, .. }) if req == &original));
     d.call(edit_approval(&original, json!({"command":"echo ~/.ssh/id_rsa"}))).await;
     let updated = d.confirm().await;
+    assert_eq!(updated.call_id, original.call_id);
     assert_ne!(updated.id, original.id);
     assert_eq!(updated.command_or_path, "echo ~/.ssh/id_rsa");
     assert_eq!(updated.is_high_impact, Some(true));
@@ -664,6 +671,31 @@ async fn edited_exec_rechecks_the_command_and_preserves_pending_on_invalid_input
     d.call(ResolveConfirm { id: updated.id, decision: ConfirmDecision::Cancel }).await;
     assert_eq!(d.finish().await.0.rationale.as_deref(), Some("已取消"));
     assert!(d.order.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn edited_exec_preserves_the_proposal_and_the_executed_command_on_reopen() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    answer(d.next().await.1, "", vec![tool("cmd", "exec", json!({"command":"echo proposed"}))]).await;
+    let req = d.confirm().await;
+    d.call(edit_approval(&req, json!({"command":"echo revised"}))).await;
+    let updated = d.confirm().await;
+    assert_eq!(updated.command_or_path, "echo revised");
+    d.call(ResolveConfirm { id: updated.id, decision: ConfirmDecision::Approve { upgrade_trust_mode: None } }).await;
+    let (request, tx) = d.next().await;
+    assert!(
+        matches!(request.messages.last(), Some(LlmMessage::ToolResult { output, .. }) if output.contains("revised"))
+    );
+    answer(tx, "完成", vec![]).await;
+    assert_eq!(d.finish().await.0.rationale, None);
+    let entries = d.entries().await;
+    let result = entries.iter().find(|e| e.call_id.as_deref() == Some("cmd")).unwrap();
+    let proposal = entries.iter().find(|e| Some(&e.id) == result.parent.as_ref()).unwrap();
+    assert_eq!(proposal.tool_calls.as_ref().unwrap()[0].args["command"], "echo proposed");
+    assert_eq!(result.executed_call.as_ref().unwrap().args["command"], "echo revised");
+    assert_eq!(result.skipped, Some(false));
+    assert_eq!(result.ok, Some(true));
 }
 
 #[tokio::test]
@@ -685,13 +717,18 @@ async fn edited_search_defaults_only_an_omitted_path_to_the_workspace() {
             let edit = edit_approval(&req, invalid);
             assert!(matches!(d.exec.dispatch(PrivilegedStdio, edit).await, Err(DaemonError::Invalid)));
         }
-        d.call(edit_approval(&req, args)).await;
+        d.call(edit_approval(&req, args.clone())).await;
         let (request, tx) = d.next().await;
         assert!(
             matches!(request.messages.last(), Some(LlmMessage::ToolResult { output, .. }) if output.contains("note.txt"))
         );
         answer(tx, "完成", vec![]).await;
         assert_eq!(d.finish().await.0.rationale, None);
+        let entries = d.entries().await;
+        let result = entries.iter().find(|e| e.call_id.as_deref() == Some(name)).unwrap();
+        assert_eq!(result.executed_call.as_ref().unwrap().args, args);
+        let proposal = entries.iter().find(|e| Some(&e.id) == result.parent.as_ref()).unwrap();
+        assert_eq!(proposal.tool_calls.as_ref().unwrap()[0].args["path"], "src");
     }
 }
 
@@ -758,10 +795,17 @@ on_nonzero="feed_stderr_to_model"
     assert_eq!(fs::read_to_string(d.root.join(".checks")).unwrap(), "x\nx\n");
     assert_eq!(fs::read_to_string(&lib).unwrap(), "fixed\n");
     let entries = d.entries().await;
+    let recorded: Vec<_> = entries.iter().flat_map(|e| e.hook_applied.iter().flatten()).collect();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].exit_code, Some(7));
+    assert_eq!(recorded[1].exit_code, Some(0));
+    assert_eq!(recorded[1].argv.as_ref().unwrap()[1], "check");
     let edits: Vec<_> = entries.iter().filter(|e| e.entry_type == SessionEntryType::ToolResult).collect();
     assert_eq!(edits.len(), 2);
-    for e in edits {
+    for e in &edits {
         assert_eq!(e.ok, Some(true));
+        assert_eq!(e.skipped, Some(false));
+        assert!(e.executed_call.is_none());
         assert!(e.duration_ms.is_some() && e.summary.is_some());
         let change = &e.changes.as_ref().unwrap()[0];
         assert_eq!(change.path, "src/lib.rs");
@@ -778,6 +822,8 @@ on_nonzero="feed_stderr_to_model"
     assert_eq!(d.call(undo(external)).await, json!({"restoredFiles":[],"skippedExternal":["other.txt"]}));
     assert_eq!(fs::read_to_string(&lib).unwrap(), "initial\n");
     assert_eq!(fs::read_to_string(d.root.join("other.txt")).unwrap(), "external\n");
+    d.call(ForkSession { session_id: d.id.clone(), from_entry_id: edits[0].id.clone() }).await;
+    assert!(d.entries().await.iter().all(|e| e.hook_applied.is_none()));
 }
 
 #[test]

@@ -31,8 +31,8 @@ const FIGURE = {
     panel: ['推开舷窗', '⌘. · 380px 抽屉'],
     legend: '怎么读这把尺',
     rows: [
-      ['hatch', '斜纹', '复用的缓存，不重算'],
-      ['solid', '实心', '本轮新算的部分'],
+      ['hatch', '斜纹', '服务商报告的缓存复用量'],
+      ['solid', '实心', '本次请求估算的新算部分'],
       ['blank', '留白', '窗口里还剩的余量'],
       ['signal', '朱红', '只表示一件事：在等你'],
     ],
@@ -42,8 +42,8 @@ const FIGURE = {
     panel: ['Open Porthole', '⌘. · 380px drawer'],
     legend: 'How to read the bar',
     rows: [
-      ['hatch', 'Hatch', 'Reused cache, not recomputed'],
-      ['solid', 'Solid', 'Computed this turn'],
+      ['hatch', 'Hatch', 'Cache reads reported by the provider'],
+      ['solid', 'Solid', 'Estimated fresh input for this request'],
       ['blank', 'Blank', 'Headroom left in the window'],
       ['signal', 'Vermilion', 'One meaning: waiting on you'],
     ],
@@ -170,13 +170,18 @@ for (const scheme of ['light', 'dark']) {
   await save('lens', scheme, await page.screenshot());
 
   const panelShot = await panel.screenshot();
-  const loopSec = panel.locator('[data-testid="loop-kinetic-stage"]');
-  await save('loop', scheme, await loopSec.screenshot());
 
-  // Expand bucket 03 so readers see files & reveal icons inside the single-bar context view
+  // Reveal the context breakdown and its exact file paths.
+  await panel.getByTestId('toggle-context').click();
   await page.getByTestId('ctx-bucket-files_and_tools').click();
-  const contextSec = panel.locator('section').nth(1);
+  const contextSec = panel.getByTestId('request-context');
   await save('context', scheme, await contextSec.screenshot());
+
+  // A completed turn, with the command, its output and the final reply together.
+  await panel.getByTestId('porthole-prev-turn').click();
+  await panel.getByTestId('inspect-execution').click();
+  await save('loop', scheme, await panel.getByTestId('loop-kinetic-stage').screenshot());
+  await panel.getByTestId('porthole-next-turn').click();
 
   // Rules tab (5 plain-language checkpoints)
   await page.getByTestId('porthole-tab-rules').click();

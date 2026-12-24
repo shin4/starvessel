@@ -12,7 +12,7 @@
 ### AI 和 Harness 是这么干活的。
 
 **最容易理解的 Agent Harness。**<br>
-每一轮上下文装了什么、缓存省了多少、工具与规则如何接力，推开舷窗一眼看清。
+推开舷窗，顺着你的问题看星舟读了哪些文件、执行了什么命令、最后得到了什么结果。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/local-first-dark.svg">
@@ -36,18 +36,18 @@
 
 **怎样才能真正理解并掌控自己的 Agent？先看清它的一轮是怎么跑的。**
 
-你说一句话，Harness 会在背后做四件事，然后带着工具结果回到模型再想一轮——这就是 Agent 循环。下面每一步配的图，都是界面里真实的一块。
+你发出一条消息，就开启了一轮对话。比如你请星舟检查并发刷新，舷窗会把问题、运行的测试和模型答复放在一起。点开「运行命令」，可以核对下面这条 `cargo test` 实际跑了多久、返回了什么。
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.png">
-  <img src="docs/assets/loop-light.png" width="420" alt="四拍循环：01 上下文、02 思考、03 工具（待确认）、04 答复，工具结果回流到 01">
+  <img src="docs/assets/loop-light.png" width="420" alt="第 2 轮从用户问题到模型答复。运行命令已展开，显示 cargo test、850ms 耗时和测试输出。">
 </picture>
 </p>
 
-### 01 · 装填上下文
+### 上下文里有什么
 
-大模型本身没有记忆，每一轮都得把上下文重新装好发过去。StarVessel 把它拆成 **系统 / 规则与记住 / 文件与工具 / 对话** 4 桶明账，画在一根构成尺上：斜纹是复用的缓存，实心是本轮新算，留白是窗口余量。
+展开「上下文组成」，查看 **系统、规则与记住、文件与工具、对话** 四类输入。下图是读取 `tests/auth_test.rs` 后的那次请求。文件与工具增加了约 1.9k 个 token，对话增加了 100 个，合计增加约 2.0k。
 
 <p align="center">
 <picture>
@@ -56,7 +56,7 @@
 </picture>
 </p>
 
-首轮装配后，系统前缀保持不变。通过 **让 AI 记住** 新增的约定会追加到消息尾部。实际缓存命中由模型服务商决定。舷窗根据最近一次返回的缓存用量和本地估算的上下文大小显示比例，切换历史轮次时不会还原该轮的缓存快照。
+同一次请求共占用约 24.6k，服务商报告复用了约 19.2k，估算新算约 5.4k。构成尺上的斜纹表示缓存复用，实心表示新算，留白表示余量。切换请求时，舷窗会同步切换记录。服务商未报告缓存时，界面会标明。首轮装配后系统前缀保持不变，**让 AI 记住** 新增的约定追加到消息尾部。
 
 <details>
 <summary><b>上下文的三条保证</b>（冻结前缀 · 尾插锚定 · 不拆工具配对）</summary>
@@ -71,22 +71,22 @@
 
 </details>
 
-### 02 · 模型思考
+### 为什么一轮里有多次模型请求
 
-模型只负责推理。已完成的思考、只读查阅与规则提醒平时安静收拢成一行摘要，点开即见每步明细。
+模型可以直接回答，也可以先让星舟查文件、跑测试，再根据结果作答。展开「模型请求」可逐次查看模型、已记录的思考摘要和输入变化。切换请求时，上方仍显示整轮步骤，待确认的操作也会留在原处。
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/steps-dark.png">
-  <img src="docs/assets/steps-light.png" width="700" alt="展开后的步骤明细：思考摘要 62 字，以及调工具前触发的规则提醒">
+  <img src="docs/assets/steps-light.png" width="700" alt="展开第二轮的思考摘要，并从测试步骤旁的箭头打开舷窗。">
 </picture>
 </p>
 
-### 03 · 调工具 ↺ 回流
+### 核对实际执行的操作
 
-模型想调工具时，先过规则，再过你。确认与输入合在底部同一个决策区；朱红在整个界面里只表示一件事：**在等你**。工具结果写回「文件与工具」桶，再回到 01 进入下一拍。
+星舟按规则检查模型提议的操作。需要你决定时，底部决策区会显示待确认命令，支持执行、改参数和跳过。朱红只表示**在等你**。
 
-每条用户消息开始一轮。模型在同一轮可以多次调用工具，舷窗和撤回都按这条用户消息定位。工具结果会标明执行状态和截断情况。即使命令没有输出，模型也能看到退出码或中止原因。
+点对话步骤旁的 ↗ 直达对应调用，或在舷窗点开「读取文件」「运行命令」等步骤，查看参数、耗时和输出。改过参数时可以对照原提议和实际调用。跳过、中断和结果不确定会分别标明，旧记录只展示能核实的信息。「在对话中定位」会展开原步骤。撤回仍按整轮处理。
 
 <p align="center">
 <picture>
@@ -100,9 +100,9 @@
 - **诚实的改动与撤回**：StarVessel 自己改的文件写前自动备份至 `.undo/`，支持单文件 Diff 与一键撤回；`exec` 命令 改的磁盘文件，回合结束后如实列为「外部改动 · 不可撤回」，引导用 `git diff` 审阅，绝不假装全能还原。
 - **打开旧会话**。以往的外部协作记录可供查看，未发送的续做指令可手动恢复为草稿。打开会话不会执行这些指令。
 
-### 04 · 答复与收尾
+### 哪些规则起了作用
 
-在舷窗里可以新增两类全局规则，分别是**发给模型前的提醒**和**交付收尾前的静态检查命令**（如 `cargo check`）。也可以把插话直接存为提醒。按项目、文件或命令限定条件，请编辑 `.toml`。规则列表仍按五个时机展示，包括调工具前、调工具后和反复卡住时。
+本轮触发的提醒和检查会出现在执行步骤中。「规则」页签按请求列出这些记录，也能新增全局提醒和交付前的静态检查（如 `cargo check`），或把插话存为提醒。按项目、文件或命令限定条件，请编辑 `.toml`。
 
 <p align="center">
 <picture>
@@ -142,7 +142,7 @@ argv = ["cargo", "check", "--quiet"]
   <img src="docs/assets/desk-light.png" width="832" alt="StarVessel 极简两栏主界面：单行折叠过程、诚实文件改动卡、底部决策区与顶栏微缩舷窗胶囊">
 </picture>
 
-舷窗平时收在顶栏的**胶囊**里。按 `⌘.` 打开 **380px 抽屉**，再点选四拍循环中的任一拍，查看该步的说明。构成尺、四桶明细和五个时机的规则都在这里。
+按 `⌘.` 或点顶栏的**舷窗**，打开右侧 **380px 抽屉**。点对话左侧的轮次数字也能直接查看那一轮。连续三次以上的成功查阅合为一行，点开能逐条检查。点「模型答复」回到对话看全文。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-states-dark.png">
@@ -166,13 +166,13 @@ argv = ["cargo", "check", "--quiet"]
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lens-dark.png">
-  <img src="docs/assets/lens-light.png" width="832" alt="推开舷窗后的主工作台：右侧 380px 舷窗抽屉展示本轮 4 拍循环、单根构成尺与四桶明细">
+  <img src="docs/assets/lens-light.png" width="832" alt="右侧舷窗按本轮问题列出已读取的文件、待确认的命令、模型请求次数和上下文用量。">
 </picture>
 
 | | |
 | :-- | :-- |
-| **4 拍循环，点哪停哪** | `01 上下文 · 02 思考 · 03 工具 · 04 答复` 四行随时可点击定格到任意一拍，并自动联动高亮对应上下文桶；顶部 `‹ T02 ›` 可随时切换轮次 |
-| **一把尺与四桶原地展开** | 只留一根构成尺（斜纹 = 复用缓存，实心 = 本轮新算，留白 = 窗口余量）；点击四桶即可原地展开明细并一键在文件管理器定位读过的文件 |
+| **按请求回看** | `01 上下文 · 02 模型 · 03 工具与规则 · 04 下一步` 可逐项查看。点开「星舟执行」核对参数、耗时和输出 |
+| **上下文与增量** | 构成尺和四类明细随所选请求切换。展开「文件与工具」可在文件管理器定位文件 |
 | **「让 AI 记住」与规则分工清晰** | 临时交代仅管本次会话；长期规矩放在「规则」页签，全白话展示 5 个时机且零底层枚举黑话；`分支` 页签仅在实际分叉后按需出现 |
 
 </details>
@@ -199,7 +199,7 @@ argv = ["cargo", "check", "--quiet"]
 
 StarVessel 把整套运转搬到明面上：
 
-- **看清每一轮到底发生了什么**：上下文装了哪 4 块、KV Cache 复用了多少、模型为什么调这个工具、哪条规则拦了手或自动跑了检查，按 `⌘.` 推开舷窗一眼明白。
+- **看清每一轮发生了什么**。按 `⌘.` 打开舷窗，先看星舟做了什么。需要核对细节时，点开工具、规则或单次请求，查看执行结果、输入变化和缓存复用量。
 - **跑着跑着随时接管方向**：按 `Enter` 在当前步骤结束后立刻插话纠偏。中文输入法组字期间确认卡自动降级为 40px 轻条，绝不抢焦吞字。
 - **越用越顺手，把习惯写成几行明文**：随口一句纠偏一键存成 `~/.starvessel/rules/*.toml`（提醒模型或自动跑静态 `cargo check`），删文件就彻底卸载，没有黑盒插件税。
 - **本地存储** 使用纯文本 `.jsonl` 保存会话，API Key 存入系统钥匙串。删除会话时会一并清理关联附件、撤回备份和损坏尾段，工作区文件保持原样。
@@ -318,19 +318,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,282 LOC Rust）</summary>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,309 LOC Rust）</summary>
 
 <br>
 
 | 模块 | 职责 | 实测规模 | CI 硬不变量 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 981 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
+| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 994 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,020 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，57 项测试 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,693 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索 | 2,471 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,117 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,131 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、限域定位文件、严格 CSP | 1,064 LOC | 5 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 11,262 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 51/51 + Playwright 32/32 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 12,015 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 65/65 + Playwright 48/48 |
 
 </details>
 
@@ -358,7 +358,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、受限 CLI（`inspect` / `steer` / `cancel`）、Tauri v2 薄壳、固定系统前缀与尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
 - [x] **双端 CI 与 Git 历史密钥扫描**：`main` 上的 [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) 在 `macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测 / Playwright Chromium & WebKit（最新状态见页首徽章），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
 - [x] **macOS `arm64` 签名与公证实测（记录于 [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)）**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
-- [x] **本地 macOS `arm64` 测试包**。精简后的 ad-hoc 构建约 24 MiB，DMG 约 8.8 MiB，已验证包内守护进程和临时钥匙串条目。上面的公证记录仅适用于对应历史版本。
+- [x] **本地 macOS `arm64` 测试包**。本次 ad-hoc 应用约 24 MiB，DMG 约 8.9 MiB，已校验应用签名、包内守护进程握手和 DMG 校验和。上面的公证记录仅适用于对应历史版本。
 - [ ] **v2.0 发布收尾**。对正式构建重新签名、公证，并在 Windows 11 真机验证离线 WebView2 安装包与中文 IME。
 
 ## 许可证与贡献
