@@ -3,7 +3,7 @@ use super::storage::*;
 use super::tools::*;
 use super::undo::*;
 use crate::Result;
-use std::{fs, io, path::Path, time::Instant};
+use std::{fs, io, io::Write, path::Path, time::Instant};
 use tempfile::tempdir;
 
 #[test]
@@ -254,20 +254,30 @@ fn m0_4_index_and_cjk_search() -> Result<()> {
     assert_eq!(store.load_or_refresh_index()?.len(), 2000);
     let cold = start.elapsed();
     assert!(tmp.path().join("cache/index.json").is_file());
+    // Change titles but keep size and mtime. The new title shows up only if an unchanged session is read again.
+    for n in (2..2000).step_by(100) {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .open(dir.join(format!("{n:08x}.jsonl")))?;
+        let mtime = file.metadata()?.modified()?;
+        file.write_all(body.replace("测试", "重读").as_bytes())?;
+        file.set_modified(mtime)?;
+    }
     let start = Instant::now();
-    assert_eq!(store.load_or_refresh_index()?.len(), 2000);
+    let index = store.load_or_refresh_index()?;
     let warm = start.elapsed();
+    assert!(index.len() == 2000 && index.iter().all(|s| s.title == "测试"));
     store.append_entry_line(
         "00000001",
         r#"{"id":"a","ts":3,"title":"新版","model":"m2","items":["鉴权"]}"#,
     )?;
     store.append_entry_line("000007cf", r#"{"id":"b","ts":2,"text":"部署"}"#)?;
-    let start = Instant::now();
+    // This refresh also syncs the index to disk, which takes as long as other writers keep the disk busy.
+    // So check what it read, and time only the warm refresh, which writes nothing.
     let index = store.load_or_refresh_index()?;
-    let incremental = start.elapsed();
-    eprintln!("2,000 sessions (~200 MB) cold {cold:?}, warm {warm:?}, incremental {incremental:?}");
-    assert!(warm.as_millis() < 50 && incremental.as_millis() < 100);
-    assert_eq!(index.len(), 2000);
+    eprintln!("2,000 sessions (~200 MB) cold {cold:?}, warm {warm:?}");
+    assert!(warm.as_millis() < 50);
+    assert!(index.len() == 2000 && index[1..].iter().all(|s| s.title == "测试"));
     assert_eq!(
         (&*index[0].title, &*index[0].model, index[0].updated_at),
         ("新版", "m2", 3)
