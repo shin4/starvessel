@@ -32,19 +32,32 @@ test.describe('StarVessel v2 English interface', () => {
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
 
     await page.getByTestId('toggle-porthole').click();
-    await expect(page.getByTestId('turn-steps')).toContainText('Read file');
-    await expect(page.getByTestId('turn-steps')).toContainText('Needs approval');
-    await page.getByTestId('toggle-context').click();
-    await expect(page.getByTestId('context-details')).toContainText('Rules & notes');
-    await page.getByTestId('toggle-requests').click();
-    await expect(page.getByTestId('porthole-request-label')).toHaveText('Request 2 / 2');
-    await page.getByTestId('porthole-prev-request').click();
-    await page.getByRole('button', { name: /^Read file/ }).click();
+    await expect(page.getByTestId('turn-steps')).toContainText('Asked to read a file');
+    await expect(page.getByTestId('turn-steps')).toContainText('OK to run cargo test --lib auth');
+    await expect(page.getByTestId('request-context')).toContainText('Context of request 2');
+    await expect(page.getByTestId('request-context')).toContainText('Rules & notes');
+
+    // At the smallest window the longer English buttons stay clear of the drawer and of the command.
+    await page.setViewportSize({ width: 960, height: 640 });
+    const drawer = (await page.getByTestId('porthole-panel').boundingBox())!;
+    const run = (await page.getByTestId('confirm-approve-btn').boundingBox())!;
+    const command = (await page.getByTestId('confirm-card-full').getByTitle('cargo test --lib auth').boundingBox())!;
+    expect(run.x + run.width).toBeLessThan(drawer.x);
+    expect(command.width).toBeGreaterThanOrEqual(160);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.getByRole('button', { name: /^StarVessel ?Read/ }).click();
+    await expect(page.getByTestId('execution-detail')).toContainText('Went into request 2');
     await expect(page.getByTestId('execution-detail')).toContainText('Show in chat');
-    await expect(page.getByTestId('request-trace')).toContainText('StarVessel ran');
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
 
     await page.getByTestId('porthole-tab-rules').click();
+    await expect(page.getByTestId('rule-loop')).toContainText('Ran in turn 1, exit code 0');
+    await page.getByTestId('add-rule-before_prompt').click();
+    expect(await page.locator('body').innerText()).not.toMatch(CJK);
+
+    await page.keyboard.press('Control+Shift+f');
+    await expect(page.getByTestId('branch-graph')).toContainText('Forked from 03');
     expect(await page.locator('body').innerText()).not.toMatch(CJK);
   });
 

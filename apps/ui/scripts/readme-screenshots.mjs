@@ -80,6 +80,18 @@ async function clipAround(page, { top, bottom = top, left = top, pad = 24, padTo
   };
 }
 
+/** Resize the window so one of the drawer's lists shows whole, with no empty space under it. */
+async function fitWindow(page, list) {
+  const { width, height } = page.viewportSize();
+  const missing = await list.evaluate((el) => {
+    el.scrollTop = 0;
+    const end = el.lastElementChild.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el).paddingBottom);
+    return Math.ceil(end - el.getBoundingClientRect().bottom);
+  });
+  await page.setViewportSize({ width, height: height + missing });
+  await page.mouse.move(0, 0);
+}
+
 async function openDesk(context, width, height) {
   const page = await context.newPage();
   await page.setViewportSize({ width, height });
@@ -171,26 +183,28 @@ for (const scheme of ['light', 'dark']) {
 
   const panelShot = await panel.screenshot();
 
-  // Reveal the context breakdown and its exact file paths.
-  await panel.getByTestId('toggle-context').click();
+  // What one request held, with its exact file paths.
+  await page.setViewportSize({ width: 1120, height: 1000 });
   await page.getByTestId('ctx-bucket-files_and_tools').click();
-  const contextSec = panel.getByTestId('request-context');
-  await save('context', scheme, await contextSec.screenshot());
+  await page.mouse.move(0, 0);
+  await save('context', scheme, await panel.getByTestId('request-context').screenshot());
 
-  // A completed turn, with the command, its output and the final reply together.
+  // A completed turn: two requests, and the test result that went from one into the next.
   await panel.getByTestId('porthole-prev-turn').click();
-  await panel.getByTestId('inspect-execution').click();
-  await save('loop', scheme, await panel.getByTestId('loop-kinetic-stage').screenshot());
+  await panel.getByTestId('inspect-execution').filter({ hasText: 'cargo test' }).click();
+  const stage = panel.getByTestId('loop-kinetic-stage');
+  await fitWindow(page, stage);
+  await save('loop', scheme, await stage.screenshot());
   await panel.getByTestId('porthole-next-turn').click();
 
-  // Rules tab (5 plain-language checkpoints)
+  // Rules tab (5 plain-language checkpoints on the loop)
   await page.getByTestId('porthole-tab-rules').click();
-  await page.getByTestId('rule-slot-before_prompt').waitFor();
+  await fitWindow(page, page.getByTestId('rule-loop'));
   await save('rules', scheme, await panel.screenshot());
 
   // Fork to reveal the on-demand Branches tab
   await page.keyboard.press('Control+Shift+f');
-  await page.getByTestId('porthole-fork-btn').waitFor();
+  await fitWindow(page, page.getByTestId('branch-graph'));
   await save('branches', scheme, await panel.screenshot());
   await page.close();
 

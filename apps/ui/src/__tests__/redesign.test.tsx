@@ -1,13 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { diffContentLines, extractContextFilePath, splitContextWindow } from '../components/context-ruler';
 import { handleTabListKeyDown } from '../components/tablist-keys';
-import { LoopKineticStage, deriveKineticLoopModel } from '../components/LoopKineticStage';
+import { branchGraph } from '../components/BranchGraph';
 import { PortholeDrawer } from '../components/PortholeDrawer';
 import { TurnStream } from '../components/TurnStream';
 import { createFixtureClient } from '../core/fixture-client';
-import { formatSessionTime, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
-import type { ContextSnapshot, LoopBeat, SessionEntry, SessionSummary } from '../core/client';
+import { formatSessionTime, indexTurns, isNearBottom, shouldUnpinAutoFollow } from '../core/stream-reducer';
+import type { ContextSnapshot, LoopBeat, Rule, SessionEntry, SessionSummary } from '../core/client';
 
 const BASE_SESSION: SessionSummary = {
   id: 'sess_test',
@@ -106,205 +106,160 @@ describe('Scroll pin & session timestamp helpers', () => {
   });
 });
 
-describe('Porthole drawer, loop stage, and single context bar', () => {
-  it('keeps direct replies clean and shows older file changes without inventing a tool', () => {
-    const pureChatModel = deriveKineticLoopModel({
-      beat: BASE_BEAT,
-      context: { ...WORKSPACE_CONTEXT, totalTokens: 722, cacheHitRatio: 0 },
-      entries: [
-        { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: '缓存是什么' },
-        { id: 'a1', parent: 'u1', ts: 2, type: 'assistant', turn_index: 1, text: '缓存就是…' },
+describe('Porthole drawer', () => {
+  const drawer = {
+    session: BASE_SESSION,
+    beat: BASE_BEAT,
+    context: WORKSPACE_CONTEXT,
+    selectedTurnIndex: 1,
+    onChangeTab: vi.fn(),
+    onClose: vi.fn(),
+    onRevealJsonl: vi.fn(),
+    onForkCurrent: vi.fn(),
+    onJumpToEntry: vi.fn(),
+    onSaveRule: vi.fn(),
+  };
+  const linearEntries: SessionEntry[] = [
+    { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: '重构 auth.rs' },
+    {
+      id: 'a1',
+      parent: 'u1',
+      ts: 2,
+      type: 'assistant',
+      turn_index: 1,
+      text: '已完成重构',
+      changes: [{ path: 'src/auth.rs', added: 42, removed: 18, source: 'starvessel' }],
+      hook_applied: [
+        { ruleId: 'r2', ruleName: '收尾检查', slot: 'before_stop', kind: 'run', summary: 'cargo check --quiet', exitCode: 0 },
       ],
-      selectedTurnIndex: 1,
-      isRunning: false,
-      pendingConfirm: null,
-    });
-    expect(pureChatModel.actions).toHaveLength(0);
-    expect(pureChatModel.reply?.text).toBe('缓存就是…');
+      context: { buckets: [800, 700, 5400, 17700], cached_tokens: 0, limit_tokens: 128000 },
+      usage: { in: 24600, out: 10, cached_read: 19188 },
+    },
+    { id: 'n2', parent: 'a1', ts: 3, type: 'notes', items: ['保留类型签名'] },
+  ];
+  const rules: Rule[] = [
+    { id: 'r1', name: '改配置前先问我', slot: 'before_tool', scope: 'global', enabled: true, actionKind: 'ask', description: '停下来问我' },
+    { id: 'r2', name: '收尾检查', slot: 'before_stop', scope: 'project', enabled: true, actionKind: 'run', description: '',
+      argv: ['cargo', 'check', '--quiet'] },
+  ];
 
-    const toolEntries: SessionEntry[] = [
-      { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: '重构 auth.rs' },
-      {
-        id: 'a1',
-        parent: 'u1',
-        ts: 2,
-        type: 'assistant',
-        turn_index: 1,
-        thought: { summary: '改用 singleflight 锁' },
-        text: '已完成重构',
-        changes: [{ path: 'src/auth.rs', added: 42, removed: 18, source: 'starvessel' }],
-        hook_applied: [
-          {
-            ruleId: 'r1',
-            ruleName: 'cargo check',
-            slot: 'before_stop',
-            kind: 'run',
-            summary: 'cargo check --quiet',
-            exitCode: 0,
-          },
-        ],
-      },
-    ];
-    const toolModel = deriveKineticLoopModel({
-      beat: BASE_BEAT,
-      context: WORKSPACE_CONTEXT,
-      entries: toolEntries,
-      selectedTurnIndex: 1,
-      isRunning: false,
-      pendingConfirm: null,
-    });
-    expect(toolModel.actions).toMatchObject([
-      { kind: 'change', change: { path: 'src/auth.rs' } },
-      { kind: 'rule', hook: { summary: 'cargo check --quiet', exitCode: 0 } },
-    ]);
-    expect(toolModel.reply?.text).toBe('已完成重构');
-    expect(toolModel.snapshot?.cacheHitRatio).toBe(0.78);
-  });
-
-  it('opens only the requested details and keeps the user turn visible while inspecting the model', () => {
-    const entries: SessionEntry[] = [
-      { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 2, text: '重构 auth.rs' },
-      {
-        id: 'a1',
-        parent: 'u1',
-        ts: 2,
-        type: 'assistant',
-        turn_index: 2,
-        thought: { summary: '改用 singleflight 锁' },
-        text: '已完成重构',
-        changes: [{ path: 'src/auth.rs', added: 42, removed: 18, source: 'starvessel' }],
-      },
-    ];
-
-    render(
-      <LoopKineticStage
-        entries={entries}
-        beat={BASE_BEAT}
-        context={WORKSPACE_CONTEXT}
-        selectedTurnIndex={1}
-        isRunning={false}
-        pendingConfirm={null}
-      />,
-    );
-
-    expect(screen.queryByTestId('kinetic-play-btn')).toBeNull();
-    expect(screen.queryByTestId('execution-detail')).toBeNull();
-    expect(screen.getByTestId('porthole-turn-label')).toHaveTextContent('第 1 轮');
-    expect(screen.getByTestId('turn-steps')).toHaveTextContent('src/auth.rs');
-    expect(screen.getByTestId('turn-steps')).toHaveTextContent('修改文件');
-    expect(screen.getByTestId('turn-steps')).not.toHaveTextContent('写入文件');
-    expect(screen.queryByTestId('porthole-request-label')).toBeNull();
-    const file = screen.getByTestId('inspect-execution');
-    fireEvent.click(file);
-    expect(file).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('execution-detail')).toHaveTextContent('src/auth.rs');
-    fireEvent.click(file);
-    expect(screen.queryByTestId('execution-detail')).toBeNull();
-    fireEvent.click(screen.getByTestId('toggle-requests'));
-    expect(screen.getByTestId('porthole-request-label')).toHaveTextContent('请求 1 / 1');
-    expect(screen.getByTestId('turn-reply')).toHaveTextContent('已完成重构');
-    expect(screen.getByTestId('model-request')).toHaveTextContent('改用 singleflight 锁');
-    expect(screen.queryByText('跳过')).toBeNull();
-  });
-
-  it('shows two tabs (Inspect | Rules) by default, reveals Branches only when forked, and keeps rules in plain language', () => {
+  it('shows an older file change without inventing a tool, and reveals files from the live request', () => {
     const onRevealPath = vi.fn();
-    const onSaveRule = vi.fn();
-    const linearEntries: SessionEntry[] = [
-      { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: 't1' },
-      { id: 'a1', parent: 'u1', ts: 2, type: 'assistant', turn_index: 1, text: 'ok' },
-      { id: 'n2', parent: 'a1', ts: 3, type: 'notes', items: ['保留类型签名'] },
-    ];
-
     const { rerender } = render(
-      <PortholeDrawer
-        session={BASE_SESSION}
-        entries={linearEntries}
-        beat={BASE_BEAT}
-        context={WORKSPACE_CONTEXT}
-        rules={[
-          {
-            id: 'r1',
-            name: '改配置前先问我',
-            slot: 'before_tool',
-            scope: 'global',
-            enabled: true,
-            actionKind: 'ask',
-            description: '停下来问我',
-          },
-        ]}
-        selectedTurnIndex={1}
-        activeTab="inspect"
-        onChangeTab={vi.fn()}
-        onClose={vi.fn()}
-        onRevealJsonl={vi.fn()}
-        onRevealPath={onRevealPath}
-        onForkCurrent={vi.fn()}
-        onJumpToEntry={vi.fn()}
-        onSaveRule={onSaveRule}
-      />,
+      <PortholeDrawer {...drawer} entries={linearEntries} rules={rules} activeTab="inspect" onRevealPath={onRevealPath} />,
     );
+    expect(screen.getByTestId('porthole-turn-label')).toHaveTextContent('01');
+    expect(screen.getByTestId('turn-steps')).toHaveTextContent('星舟修改 src/auth.rs +42 −18');
+    expect(screen.getByTestId('turn-steps')).toHaveTextContent('规则交付前检查 cargo check --quiet');
+    expect(screen.getByTestId('turn-steps')).not.toHaveTextContent('写入');
 
-    // Default two tabs only: Branches hidden when no fork exists
-    expect(screen.getByTestId('porthole-tab-inspect')).toBeInTheDocument();
-    expect(screen.getByTestId('porthole-tab-rules')).toBeInTheDocument();
-    expect(screen.queryByTestId('porthole-tab-branches')).toBeNull();
-
-    // Single unified tape carries zero text inside
+    // The gauge carries zero text inside
     expect(screen.getByTestId('cache-tape-strip').textContent).toBe('');
-    expect(screen.getByTestId('porthole-cache-chip')).toHaveTextContent('输入复用 78%');
+    expect(screen.getByTestId('context-legend')).toHaveTextContent('复用 19.2k新算约 5.4k窗口已用 19%');
     expect(screen.getByTestId('tape-cached-seg')).toBeInTheDocument();
     expect(screen.getByTestId('tape-new-seg')).toBeInTheDocument();
 
-    expect(screen.queryByTestId('swiss-context-ledger')).toBeNull();
-    fireEvent.click(screen.getByTestId('toggle-context'));
+    const next: SessionEntry = { id: 'u2', parent: 'n2', ts: 4, type: 'user', text: '再读一遍' };
+    rerender(
+      <PortholeDrawer {...drawer} entries={[...linearEntries, next]} rules={rules} activeTab="inspect" selectedTurnIndex={2}
+        isRunning beat={{ ...BASE_BEAT, state: 'reasoning' }} onRevealPath={onRevealPath} />,
+    );
     // Mid-session note explanation appears quietly inside the expanded Rules & notes bucket
     fireEvent.click(screen.getByTestId('ctx-bucket-rules_and_notes'));
     expect(screen.getByTestId('ctx-bucket-detail-rules_and_notes')).toHaveTextContent('追加在末尾，保留已有前缀');
-
     // Files & tools bucket drill-down supports one-click file reveal
     fireEvent.click(screen.getByTestId('ctx-bucket-files_and_tools'));
     fireEvent.click(screen.getByRole('button', { name: '在文件管理器定位 src/auth.rs' }));
     expect(onRevealPath).toHaveBeenCalledWith('src/auth.rs');
+  });
 
-    // Switching to Rules tab shows plain-language labels with zero internal snake_case enum leaks
-    rerender(
-      <PortholeDrawer
-        session={BASE_SESSION}
-        entries={[
-          ...linearEntries,
-          { id: 'u2', parent: 'u1', ts: 4, type: 'user', turn_index: 2, text: '换个思路', branch_label: '分支 B' },
-        ]}
-        beat={BASE_BEAT}
-        context={WORKSPACE_CONTEXT}
-        rules={[
-          {
-            id: 'r1',
-            name: '改配置前先问我',
-            slot: 'before_tool',
-            scope: 'global',
-            enabled: true,
-            actionKind: 'ask',
-            description: '停下来问我',
-          },
-        ]}
-        selectedTurnIndex={1}
-        activeTab="rules"
-        onChangeTab={vi.fn()}
-        onClose={vi.fn()}
-        onRevealJsonl={vi.fn()}
-        onForkCurrent={vi.fn()}
-        onJumpToEntry={vi.fn()}
-        onSaveRule={onSaveRule}
-      />,
+  it('draws rules at their moments in plain language and links to the last run', () => {
+    const onSaveRule = vi.fn();
+    const onSelectTurn = vi.fn();
+    const onChangeTab = vi.fn();
+    render(
+      <PortholeDrawer {...drawer} entries={linearEntries} rules={rules} activeTab="rules"
+        onSaveRule={onSaveRule} onSelectTurn={onSelectTurn} onChangeTab={onChangeTab} />,
     );
-
-    // Branches tab now appears on demand because a fork exists
-    expect(screen.getByTestId('porthole-tab-branches')).toHaveTextContent('分支 · 2');
+    // Branches stays hidden while nothing has been forked
+    expect(screen.getByTestId('porthole-tab-inspect')).toBeInTheDocument();
+    expect(screen.queryByTestId('porthole-tab-branches')).toBeNull();
     const panel = screen.getByTestId('porthole-panel');
-    expect(panel).toHaveTextContent('先问我');
-    expect(panel).not.toHaveTextContent('before_tool');
-    expect(panel).not.toHaveTextContent('add_context');
+    expect(within(panel).getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      '发给模型前', '调工具前', '调工具后', '反复卡住时', '交付收尾前',
+    ]);
+    expect(screen.getByTestId('rule-slot-before_tool')).toHaveTextContent('改配置前先问我全局先问我');
+    expect(panel.textContent).not.toMatch(/before_|after_|on_stuck|add_context/);
+
+    fireEvent.click(screen.getByRole('switch', { name: '改配置前先问我' }));
+    expect(onSaveRule).toHaveBeenCalledWith({ ...rules[0], enabled: false });
+    fireEvent.click(screen.getByTestId('rule-record'));
+    expect(screen.getByTestId('rule-record')).toHaveTextContent('第 1 轮运行过，退出码 0');
+    expect(onSelectTurn).toHaveBeenCalledWith(1, { entryId: 'a1', ruleId: 'r2' });
+    expect(onChangeTab).toHaveBeenCalledWith('inspect');
+  });
+
+  it('adds a rule where it acts: a reminder before the model, a check before delivery', () => {
+    const onSaveRule = vi.fn();
+    render(<PortholeDrawer {...drawer} entries={linearEntries} rules={[]} activeTab="rules" onSaveRule={onSaveRule} />);
+    expect(screen.queryByTestId('add-rule-before_tool')).toBeNull();
+    const fill = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
+
+    fireEvent.click(screen.getByTestId('add-rule-before_prompt'));
+    fill('rule-name-input', '注释写中文');
+    fireEvent.click(screen.getByTestId('save-rule-submit'));
+    expect(onSaveRule).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: '注释写中文', slot: 'before_prompt', scope: 'global', actionKind: 'add_context', description: '注释写中文',
+    }));
+    expect(onSaveRule.mock.lastCall![0]).not.toHaveProperty('argv');
+
+    fireEvent.click(screen.getByTestId('add-rule-before_stop'));
+    fill('rule-name-input', '收尾检查');
+    fireEvent.click(screen.getByTestId('save-rule-submit'));
+    expect(screen.getByRole('alert')).toHaveTextContent('请填写要自动运行的检查命令');
+    fill('rule-content-input', 'cargo check && rm -rf /');
+    fireEvent.click(screen.getByTestId('save-rule-submit'));
+    expect(screen.getByRole('alert')).toHaveTextContent('禁止 Shell 拼接符');
+    expect(onSaveRule).toHaveBeenCalledTimes(1);
+    fill('rule-content-input', 'cargo  check --quiet');
+    fireEvent.click(screen.getByTestId('save-rule-submit'));
+    expect(onSaveRule).toHaveBeenLastCalledWith(expect.objectContaining({
+      slot: 'before_stop', actionKind: 'run', argv: ['cargo', 'check', '--quiet'], timeoutSecs: 30, maxTriggersPerRun: 2,
+    }));
+    expect(screen.queryByTestId('create-rule-form')).toBeNull();
+  });
+
+  it('draws one lane per fork, marks the conversation the model sees, and names unnamed forks', () => {
+    const onJumpToEntry = vi.fn();
+    const forked: SessionEntry[] = [
+      ...linearEntries,
+      { id: 'u2', parent: 'n2', ts: 4, type: 'user', text: '补测试' },
+      { id: 'a2', parent: 'u2', ts: 5, type: 'assistant', text: 'ok', context: { buckets: [800, 700, 6000, 18500], cached_tokens: 0, limit_tokens: 128000 } },
+      { id: 'f', parent: 'a1', ts: 6, type: 'notes', items: [], branch_label: '对话已分叉，磁盘文件保持原样' },
+    ];
+    const graph = (entries: SessionEntry[]) => branchGraph(entries, indexTurns(entries));
+    expect(graph(forked).rows.map((r) => [r.entry.id, r.lane, r.sent])).toEqual([['u1', 0, true], ['u2', 0, true], ['f', 1, false]]);
+    // The original lane counts as seen up to the turn that was forked, not beyond it.
+    expect([...graph(forked).lineage]).toEqual([[1, 2], [0, 0]]);
+
+    const { rerender } = render(
+      <PortholeDrawer {...drawer} entries={forked} rules={rules} activeTab="branches" onJumpToEntry={onJumpToEntry} />,
+    );
+    expect(screen.getByTestId('porthole-tab-branches')).toHaveTextContent('分支 · 2');
+    expect(screen.getAllByTestId('branch-turn').map((r) => r.textContent)).toEqual([
+      '01重构 auth.rs模型请求 1 次24.6k', '02补测试模型请求 1 次26k', '还没有新的一轮从 01 分出当前',
+    ]);
+    expect(within(screen.getByTestId('branch-graph')).getAllByRole('listitem').slice(0, 2).map((r) => r.textContent)).toEqual(['原对话', '分支 B']);
+    expect(screen.getByTestId('porthole-fork-btn')).toHaveTextContent('从 01 分叉');
+    fireEvent.click(screen.getAllByTestId('branch-turn')[1]);
+    expect(onJumpToEntry).toHaveBeenCalledWith(forked[3]);
+
+    // Its first turn takes the row over, and a real name wins over the letter.
+    const sent: SessionEntry[] = [...forked.slice(0, -1), { ...forked[5], branch_label: '原子版本号' },
+      { id: 'u3', parent: 'f', ts: 7, type: 'user', text: '换个思路' }];
+    expect(graph(sent).rows.map((r) => r.entry.id)).toEqual(['u1', 'u2', 'u3']);
+    rerender(<PortholeDrawer {...drawer} entries={sent} rules={rules} activeTab="branches" />);
+    expect(screen.getByTestId('branch-graph')).toHaveTextContent('原子版本号');
   });
 
   it('splits context window honestly and extracts file paths / diff body lines', () => {

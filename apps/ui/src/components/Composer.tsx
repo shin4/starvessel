@@ -216,7 +216,7 @@ export function Composer({
         {/* Full confirmation when NOT composing: one line says what is about to happen */}
         {pendingConfirm && !isComposing && (
           <section data-testid="confirm-card-full" aria-label={t.confirmAria}>
-            <div className="sv-zone-strip">
+            <div className="sv-zone-strip" data-kind="confirm">
               <span className="sv-wait">
                 <span className="sv-mark" data-kind="wait" aria-hidden="true" />
                 {pendingConfirm.isConfigWrite ? t.configGuard : t.waiting}

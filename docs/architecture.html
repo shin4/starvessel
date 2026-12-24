@@ -522,31 +522,34 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '12,015 LOC TS/CSS · 65 单测 · 48 E2E',
+          loc: '12,775 LOC TS/CSS · 77 单测 · 50 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
           highlights: [
-            { title: '从一轮对话看懂执行过程', desc: '点对话轮次查看问题、操作和答复。连续成功的查阅可折叠，点步骤查看命令、参数、耗时和结果，再从详情回到原文。按需切换模型请求，只更新请求和上下文信息，保留整轮步骤与待确认事项。' },
+            { title: '从一轮对话看懂执行过程', desc: '每次模型请求画成一段，写明模型、你、星舟和规则各做了什么，右侧的线把结果带进下一次请求。整轮条形共用一把刻度。点开一行查看命令、参数、耗时和结果，再从详情回到原文。下半部固定显示所选请求的上下文。' },
             { title: '会话事件与服务商列表', desc: '桌面和演示客户端共用事件处理逻辑，按条目 ID 合并流式回复和持久记录。回合与撤回沿父链定位用户消息，分支页签只在出现分叉标记后展示。设置、空白工作台和模型选择器共用 listModelOptions。' },
             { title: '步骤行主界面与诚实改动分层', desc: 'Harness 的每一步排成一行一事的发丝线步骤行，确认与输入合在底部同一个决策区；诚实分离「StarVessel .undo 撤回」与「外部改动 · 不可撤回」；「让 AI 记住」配原理说明 Popover。' },
             { title: 'WebView 安全、WAI-ARIA 键盘与中文 IME 护栏', desc: '严格 CSP 禁静默外链图、Markdown 禁原始 HTML；原生 <textarea> + 400/600 字重 + 禁裸 monospace + 深色零投影；Tablist 完整支持 ←/→/Home/End 漫游；组字期确认条降级为 40px 轻条。' },
             { title: '零壳层耦合（CI 静态门禁）', desc: 'CI 强制禁止 apps/ui/src/ 除 tauri-bridge.ts 外引入 @tauri-apps/*，全量经 CoreClient 与 bindings.ts 通信。' }
           ],
-          snippetTitle: '第二轮对话与展开的运行命令（380px 舷窗）',
+          snippetTitle: '第二轮的两次往返（380px 舷窗）',
           snippet:
-`‹ 第 2 轮 ›                 回到当前轮
+`‹ 02 ›           模型请求 2 次  回到当前轮
 补齐并发单测并验证错误码兼容。
-01 准备上下文              16.6k tokens ›
-02 运行命令                       成功 ⌄
-   星舟执行 · 850ms
-   cargo test --lib auth::concurrent
-   test result: ok. 1 passed
-   结果已带入下一次模型请求。
-03 模型答复                           ↖
-   并发测试通过。16 个请求只触发一次刷新…
-模型请求                          2 次 ›
-上下文组成                20.9k / 128k ›`,
+
+请求 1  16.6k  +4.5k
+模型  要求运行命令
+星舟  运行 cargo test --lib auth::concurrent
+      850ms
+      test result: ok. 1 passed
+      已带入请求 2
+
+请求 2  20.9k  +4.3k
+模型  并发测试通过。16 个请求只触发一次刷新…
+
+请求 2 的上下文              20.9k / 128k
+复用 15.4k  新算约 5.5k     窗口已用 16%`,
           rationale: '请求的四桶用量、有效规则预览和精简切点随 assistant 保存。舷窗沿该分支还原输入，按相邻请求计算增量。缓存只取本次 usage.cached_read，服务商没有报告时单独标明。'
         },
 
@@ -943,7 +946,7 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
           summary: 'EffectExecutor 通过 LlmPort 调用 sv-llm，先核验传输方式、主机和端口，再注入凭据，驱动 4 套薄 SSE 协议。',
           outbound: [
             'KV-Cache 锁定前缀 + 尾部 SystemDelta + 同 wire 才回传的 ThoughtBlock',
-            '输入区发送按钮旁可切换当前会话模型，舷窗同步显示。仅私有 stdio 可用 list_model_options 和 set_session_model。会话选择保存于 sessions/会话ID.model.json，运行中锁定，每次请求复核服务商地址与密钥绑定。模型请求在 user 条目记录 provider 和 model。上次服务商不同或未记录时，桌面端先确认再发送历史。',
+            '输入区发送按钮旁可切换当前会话模型，舷窗在换用模型的那一轮标明。仅私有 stdio 可用 list_model_options 和 set_session_model。会话选择保存于 sessions/会话ID.model.json，运行中锁定，每次请求复核服务商地址与密钥绑定。模型请求在 user 条目记录 provider 和 model。上次服务商不同或未记录时，桌面端先确认再发送历史。',
             '模型请求默认使用 HTTPS。localhost 与回环 IP 可用 HTTP，私有 IP 需为该服务商显式启用 allow_insecure_lan_http，密钥与内容将明文传输。',
             'Claude cache_mode/cache_ttl、extra_body/extra_headers 与 providers.toml 28+ 开关'
           ],
@@ -1693,32 +1696,32 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
             <div class="space-y-1.5 text-xs">
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">1. Assemble</span> <span class="text-[var(--muted-foreground)]">→ 准备上下文</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">1. Assemble</span> <span class="text-[var(--muted-foreground)]">→ 请求条形与提醒</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">before_prompt</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：add_context</div>
               </div>
               <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)]">
-                <span><span class="font-mono font-semibold text-[var(--primary)]">2. Reason</span> <span class="text-[var(--muted-foreground)]">→ 模型请求</span></span>
+                <span><span class="font-mono font-semibold text-[var(--primary)]">2. Reason</span> <span class="text-[var(--muted-foreground)]">→ 「模型」行</span></span>
                 <span class="text-[var(--muted-foreground)] shrink-0">干净推理（ThoughtBlock）</span>
               </div>
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">3. Check</span> <span class="text-[var(--muted-foreground)]">→ 规则与确认</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">3. Check</span> <span class="text-[var(--muted-foreground)]">→ 「你」与「规则」行</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">before_tool</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：allow(全局) / ask / skip / edit_args</div>
               </div>
               <div class="flex flex-col gap-0.5 pb-1.5 border-b border-[var(--card-border)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ 实际调用与结果</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">4. Act</span> <span class="text-[var(--muted-foreground)]">→ 「星舟」行</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">after_tool</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：add_hint / run (静态 argv)</div>
               </div>
               <div class="flex flex-col gap-0.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span><span class="font-mono font-semibold text-[var(--primary)]">5. Next</span> <span class="text-[var(--muted-foreground)]">→ 后续请求、答复或停止</span></span>
+                  <span><span class="font-mono font-semibold text-[var(--primary)]">5. Next</span> <span class="text-[var(--muted-foreground)]">→ 回线、下一次请求或停止</span></span>
                   <span class="sv-pill-muted font-mono px-1.5 py-0.5 rounded shrink-0">on_stuck · before_stop</span>
                 </div>
                 <div class="text-[var(--muted-foreground)] font-mono">动作：on_stuck (hint/pause) · before_stop (hint/run/pause)</div>
