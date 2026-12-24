@@ -127,29 +127,26 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(page.getByTestId('porthole-tab-branches')).toBeVisible();
     await expect(panel).toContainText('分支 B · 原子版本号');
 
-    // 5. Plain-language Rules tab + shell-injection rejection + valid static command save
+    // 5. Plain-language Rules tab + shell-injection rejection + valid static command save.
+    // Where a rule is added decides what it does.
     await page.getByTestId('porthole-tab-rules').click();
     await expect(panel).not.toContainText('before_tool');
     await expect(panel).not.toContainText('add_context');
-    await page.getByTestId('add-rule-toggle-btn').click();
-    const choices = page.getByTestId('rule-action-select');
-    await expect(choices.locator('option')).toHaveCount(2);
-    await expect(choices).toHaveValue('run');
+    await expect(panel.getByRole('button', { name: /新增规则/ })).toHaveCount(2);
+    await page.getByTestId('add-rule-before_stop').click();
+    await expect(page.getByTestId('rule-name-input')).toBeFocused();
     await page.getByTestId('rule-name-input').fill('交付前运行 clippy');
-    await page.getByTestId('rule-argv-input').fill('cargo clippy && rm -rf /');
+    await page.getByTestId('rule-content-input').fill('cargo clippy && rm -rf /');
     await page.getByTestId('save-rule-submit').click();
     await expect(page.getByRole('alert')).toContainText('禁止 Shell 拼接符');
 
-    await page.getByTestId('rule-argv-input').fill('cargo clippy --workspace');
+    await page.getByTestId('rule-content-input').fill('cargo clippy --workspace');
     await page.getByTestId('save-rule-submit').click();
-    await expect(panel).toContainText('交付前运行 clippy');
-    await expect(panel).toContainText('cargo clippy --workspace');
     await expect(page.getByTestId('rule-slot-before_stop')).toContainText('交付前运行 clippy');
-    await page.getByTestId('add-rule-toggle-btn').click();
-    await choices.selectOption('add_context');
-    await expect(page.getByTestId('rule-argv-input')).toHaveCount(0);
+    await expect(page.getByTestId('rule-slot-before_stop')).toContainText('cargo clippy --workspace');
+    await page.getByTestId('add-rule-before_prompt').click();
     await page.getByTestId('rule-name-input').fill('提醒先读文档');
-    await page.locator('#sv-rule-desc').fill('先看项目说明');
+    await page.getByTestId('rule-content-input').fill('先看项目说明');
     await page.getByTestId('save-rule-submit').click();
     await expect(page.getByTestId('rule-slot-before_prompt')).toContainText('先看项目说明');
   });
@@ -176,7 +173,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
 
     await expect(page.getByTestId('m0-spike-panel')).toHaveCount(0);
 
-    // 2. One turn at a glance, with the request pager and context breakdown folded.
+    // 2. One turn at a glance: every request, and what the newest one held.
     await portholePill.click();
     await expect(portholePill).toHaveAttribute('aria-expanded', 'true');
     const panel = page.getByTestId('porthole-panel');
@@ -185,14 +182,14 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     const stage = page.getByTestId('loop-kinetic-stage');
     await expect(stage.getByTestId('turn-steps')).toContainText('tests/auth_test.rs');
     await expect(stage.getByTestId('turn-steps')).toContainText('cargo test --lib auth');
-    await expect(page.getByTestId('porthole-request-label')).toHaveCount(0);
+    await expect(stage.getByTestId('model-request')).toHaveCount(2);
 
     // Turn stepper inside Porthole header
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('第 3 轮');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('03');
     await page.getByTestId('porthole-prev-turn').click();
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('第 2 轮');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('02');
     await page.getByTestId('porthole-next-turn').click();
-    await expect(page.getByTestId('porthole-turn-label')).toHaveText('第 3 轮');
+    await expect(page.getByTestId('porthole-turn-label')).toHaveText('03');
 
     await expect(page.getByTestId('kinetic-play-btn')).toHaveCount(0);
     await page.keyboard.press('Control+k');
@@ -202,9 +199,8 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     // Single graphic tape (zero text inside) + hairline bucket drill-down
     await expect(page.getByTestId('cache-tape-strip')).toHaveText('');
     await expect(page.getByTestId('tape-cached-seg')).toBeVisible();
-    await expect(page.getByTestId('porthole-cache-chip')).toContainText('输入复用 78%');
-    await expect(page.getByTestId('swiss-context-ledger')).toHaveCount(0);
-    await page.getByTestId('toggle-context').click();
+    await expect(page.getByTestId('context-legend')).toContainText('复用 19.2k');
+    await expect(page.getByTestId('context-legend')).toContainText('窗口已用 19%');
     await expect(page.getByTestId('ctx-bucket-files_and_tools')).toContainText('文件与工具');
     await expect(page.getByTestId('ctx-bucket-detail-conversation')).toHaveCount(0);
     await page.getByTestId('ctx-bucket-conversation').click();

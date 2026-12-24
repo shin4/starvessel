@@ -49,6 +49,33 @@ export function splitContextWindow(context: ContextSnapshot): WindowShares {
   };
 }
 
+/** Default `compact_threshold_ratio` in crates/sv-core/src/context.rs: the kernel compacts at this share of the window.
+ * The UI only labels it on the ruler. */
+export const COMPACT_AT = 0.85;
+
+export interface RulerScale {
+  max: number;
+  major: number;
+  minor: number;
+  /** The scale is the whole window, so its right end closes. */
+  whole: boolean;
+}
+
+/**
+ * Scale shared by every request of one turn: a round number with room above the largest one,
+ * so growth stays visible in a 128k window. Once that would pass the compaction mark the whole
+ * window is drawn instead.
+ */
+export function rulerScale(largest: number, limit: number): RulerScale {
+  const target = Math.max(1, largest) * 1.15;
+  const unit = 5 * 10 ** (Math.floor(Math.log10(target)) - 1);
+  const max = Math.max(5, Math.ceil(target / unit) * unit);
+  if (limit > 0 && max >= limit * COMPACT_AT) return { max: limit, major: limit / 4, minor: limit / 32, whole: true };
+  const power = 10 ** Math.floor(Math.log10(max / 5));
+  const major = [1, 2, 5, 10].map((n) => n * power).find((step) => max / step <= 5)!;
+  return { max, major, minor: major / 10, whole: false };
+}
+
 /**
  * Extracts a workspace-relative file path from a `files_and_tools.preview` summary line,
  * stripping optional leading tool verbs (`read`/`edit`/`write`) and supporting both `/` and `\`.

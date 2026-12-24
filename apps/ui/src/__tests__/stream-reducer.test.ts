@@ -152,8 +152,8 @@ describe('sv-daemon live stream reducer & error classification (M3)', () => {
   });
 
   it('formats negative compaction token deltas, resolves session .blobs paths, and detects abnormal done beats', () => {
-    expect(formatTokenDelta(-4500)).toBe('-4.5k');
-    expect(formatTokenDelta(-250)).toBe('-250');
+    expect(formatTokenDelta(-4500)).toBe('−4.5k');
+    expect(formatTokenDelta(-250)).toBe('−250');
     expect(formatTokenDelta(1900)).toBe('+1.9k');
     expect(formatTokenDelta(100)).toBe('+100');
 
@@ -220,7 +220,7 @@ describe('session events and branch ownership', () => {
       { id: 'nested', parent: 'fork', ts: 7, type: 'notes', branch_label: 'C' },
     ];
     const { current, nodes, branches } = indexTurns(entries);
-    expect(current).toMatchObject({ number: 1, depth: 2, notes: [], user: { id: 'one' } });
+    expect(current).toMatchObject({ number: 1, lane: 2, notes: [], user: { id: 'one' } });
     expect(nodes.get('second')?.user?.id).toBe('two');
     expect(branches.map(({ entry }) => entry.id)).toEqual(['one', 'two', 'fork', 'nested']);
     const state = sessionReducer({ ...emptySession, id: 's', entries }, {

@@ -83,10 +83,12 @@ export function classifyClientError(err: unknown, fallbackMessage?: string): Des
 // including a fork made while the old branch is still visible.
 export function indexTurns(entries: SessionEntry[]) {
   let total = 0;
-  type Node = { user?: SessionEntry; assistant?: SessionEntry; number: number; depth: number; notes: string[] };
+  let lanes = 0;
+  /** `lane` 0 is the original conversation. Every fork opens the next one. */
+  type Node = { user?: SessionEntry; assistant?: SessionEntry; number: number; lane: number; notes: string[] };
   const nodes = new Map<string, Node>();
   const branches = [];
-  let current: Node = { number: 0, depth: 0, notes: [] };
+  let current: Node = { number: 0, lane: 0, notes: [] };
   for (const entry of entries) {
     const parent = (entry.parent && nodes.get(entry.parent)) || current;
     const isUser = entry.type === 'user';
@@ -95,7 +97,7 @@ export function indexTurns(entries: SessionEntry[]) {
       user: isUser ? entry : parent.user,
       assistant: isUser ? undefined : entry.type === 'assistant' && !entry.synthetic && !entry.peer_track ? entry : parent.assistant,
       number: isUser ? total : parent.number,
-      depth: parent.depth + Number(Boolean(entry.branch_label)),
+      lane: entry.branch_label ? (lanes += 1) : parent.lane,
       notes: entry.type === 'notes' && entry.items ? entry.items : parent.notes,
     };
     nodes.set(entry.id, node);
@@ -118,10 +120,10 @@ export function isAbnormalDoneBeat(beat: LoopBeat): boolean {
 }
 
 /**
- * Formats positive or negative token deltas cleanly (e.g. `+1.9k`, `-4.5k`, `-250`).
+ * Formats positive or negative token deltas cleanly (e.g. `+1.9k`, `−4.5k`, `−250`).
  */
 export function formatTokenDelta(tokensDelta: number): string {
-  const sign = tokensDelta < 0 ? '-' : '+';
+  const sign = tokensDelta < 0 ? '−' : '+';
   const abs = Math.abs(tokensDelta);
   const formatted = abs >= 1000 ? `${(abs / 1000).toFixed(1)}k` : `${abs}`;
   return `${sign}${formatted}`;

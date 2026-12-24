@@ -39,27 +39,27 @@ Open the Porthole to follow your question through the files StarVessel read, the
 
 **How do you truly understand your Agent and take control of it? Start by seeing how a single turn runs.**
 
-One message starts a turn. Ask StarVessel to check concurrent refreshes and the Porthole shows your question, the test run, and the model’s reply together. Expand **Run command** to see the exact `cargo test` command, how long it ran, and what it returned.
+One message starts a turn. The Porthole draws one block for every model request in it. The bar is everything sent to the model, and the rows below say what the model, you, StarVessel, and your rules each did. Here the model asks for a test run, StarVessel runs `cargo test`, and the line on the right carries the result into request 2, where the model answers. Open any row to check the exact command, how long it ran, and what it returned.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/loop-dark.png">
-  <img src="docs/assets/en/loop-light.png" width="420" alt="Turn 2 from question to reply, with Run command expanded to show cargo test, the 850 ms duration and test output.">
+  <img src="docs/assets/en/loop-light.png" width="420" alt="Turn 2 with its two model requests. In request 1 the model asks to run a command and StarVessel runs cargo test in 850 ms, with the output expanded. A line on the right carries the result into request 2, where the model replies.">
 </picture>
 </p>
 
 ### What went into the context?
 
-Open **Context breakdown** to see **System**, **Rules & notes**, **Files & tools**, and **Conversation**. The request shown here follows a read of `tests/auth_test.rs`. Files and tools grew by about 1.9k tokens and conversation by 100, for a total increase of about 2.0k.
+The lower half of the Porthole always shows what the selected request held, split into **System**, **Rules & notes**, **Files & tools**, and **Conversation**. The request shown here follows a read of `tests/auth_test.rs`. Files and tools grew by about 1.9k tokens and conversation by 100, for a total increase of about 2.0k.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/context-dark.png">
-  <img src="docs/assets/en/context-light.png" width="420" alt="The single context bar and four-bucket ledger: 24.6k / 128k, 78% cache reuse, expandable inline with file reveal links">
+  <img src="docs/assets/en/context-light.png" width="420" alt="The context of request 2: 24.6k / 128k, with 19.2k reused and about 5.4k fresh. Files &amp; tools is expanded and links to the file.">
 </picture>
 </p>
 
-The same request used an estimated 24.6k tokens. The provider reported 19.2k cache reads, leaving about 5.4k fresh tokens. Hatching shows reuse, solid ink marks fresh input, and blank space shows headroom. The bar follows the selected request and flags missing cache data. After the first turn, the system prefix stays fixed and new **Have AI remember** notes go at the end of the message history.
+The same request used an estimated 24.6k tokens. The provider reported 19.2k cache reads, leaving about 5.4k fresh tokens. Hatching shows reuse, solid ink marks fresh input, and blank space shows headroom. Select another request above and this half switches to it. The groups you opened stay open, so you can compare the two. Missing cache data is flagged. After the first turn, the system prefix stays fixed and new **Have AI remember** notes go at the end of the message history.
 
 <details>
 <summary><b>Three guarantees about context</b> (frozen prefix · tail anchoring · tool pairs never split)</summary>
@@ -76,7 +76,7 @@ The same request used an estimated 24.6k tokens. The provider reported 19.2k cac
 
 ### Why can one turn take several model requests?
 
-The model can answer directly or ask StarVessel to read files and run tests first. Expand **Model requests** to review the model, any recorded reasoning summary, and input changes for each request. The turn’s steps and any pending approval stay in place as you switch requests.
+The model can answer directly or ask StarVessel to read files and run tests first. Every batch of results takes another request. All bars in a turn share one ruler, so you can see at a glance which request grew and by how much. Open a **Model** row to see which model answered, how much it wrote, and any recorded reasoning summary. In a turn with more than six requests, settled routine ones fold to a line each, while failures and pending approvals stay in full view.
 
 <p align="center">
 <picture>
@@ -89,7 +89,7 @@ The model can answer directly or ask StarVessel to read files and run tests firs
 
 StarVessel checks the proposed action against your rules. When it needs your decision, the command appears next to the composer. You can run it, edit the arguments, or skip it. Vermilion means **waiting on you**.
 
-Select ↗ beside a chat step to jump to that call, or expand **Read file** or **Run command** in the Porthole to see arguments, duration, and output. Compare edited calls with the original proposal. Skips, interruptions, and uncertain results have distinct labels. Older sessions show only recorded details. **Show in chat** reveals the original step. Undo still applies to the whole turn.
+Select ↗ beside a chat step to jump to that call, or open any **StarVessel** or **Rule** row in the Porthole to see arguments, duration, and output. Compare edited calls with the original proposal. Skips, interruptions, and uncertain results have distinct labels. Older sessions show only recorded details. **Show in chat** reveals the original step. Undo still applies to the whole turn.
 
 <p align="center">
 <picture>
@@ -105,12 +105,12 @@ Select ↗ beside a chat step to jump to that call, or expand **Read file** or *
 
 ### Which rules took effect?
 
-Reminders and checks appear alongside the steps in the turn. **Rules** groups these records by request. You can add global reminders and static checks such as `cargo check`, or save a steering message as a reminder. Edit `.toml` to set project, file, or command conditions.
+Reminders and checks appear in the request where they acted. **Rules** draws every rule on the loop itself: before each prompt, around each tool call, when the agent is stuck, and before it stops, along with the last turn it took effect. Use the + beside a moment to add a global reminder or a static check such as `cargo check`. You can also save a steering message as a reminder. Edit `.toml` to set project, file, or command conditions.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/rules-dark.png">
-  <img src="docs/assets/en/rules-light.png" width="420" alt="The Porthole rules tab: 5 plain-language checkpoints separating global rules from hash-confirmed project rules, with reminders and static commands kept distinct">
+  <img src="docs/assets/en/rules-light.png" width="420" alt="The Porthole rules tab: the loop drawn as one line, with global and hash-confirmed project rules at 5 moments and the last result of the check that runs before the agent stops">
 </picture>
 </p>
 
@@ -145,7 +145,7 @@ The main workbench uses a quiet two-column 「刻度」 layout: no cards, no sha
   <img src="docs/assets/en/desk-light.png" width="832" alt="StarVessel two-column workbench: folded routine step line, honest file change cards, bottom decision zone, and top-bar Porthole pill">
 </picture>
 
-Press `⌘.` or click **Porthole** in the top bar to open the **380px drawer**. Select a turn number in chat to inspect that turn directly. Three or more consecutive successful lookups fold into one expandable row. Select **Model reply** to read the full answer in chat.
+Press `⌘.` or click **Porthole** in the top bar to open the **380px drawer**. Select a turn number in chat to inspect that turn directly. Three or more consecutive successful lookups fold into one expandable row. Open a row and select **Show in chat** to jump to the original.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-states-dark.png">
@@ -169,12 +169,12 @@ Press `⌘.` or click **Porthole** in the top bar to open the **380px drawer**. 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/lens-dark.png">
-  <img src="docs/assets/en/lens-light.png" width="832" alt="The Porthole shows the question, the file read, the command awaiting approval, model request count, and context usage.">
+  <img src="docs/assets/en/lens-light.png" width="832" alt="The Porthole draws the turn’s two model requests: the file that was read goes into request 2, the command awaiting approval is marked in vermilion, and the context of request 2 sits below.">
 </picture>
 
 | | |
 | :-- | :-- |
-| **Inspect each request** | Select `01 Context · 02 Model · 03 Tools & rules · 04 Next` to explore a step. Expand **StarVessel ran** to check the arguments, duration and output. |
+| **Every round trip, drawn** | Each model request is a block that says what the model, you, StarVessel, and your rules did. The line on the right shows results going into the next request. |
 | **Context and changes** | The bar and all four groups follow the selected request. Expand **Files & tools** to reveal a file in your file manager. |
 | **Clear split between notes and rules** | **Have AI remember** stays scoped to this session; long-term habits live in the plain-language **Rules** tab across 5 checkpoints; **Branches** appears only once you fork |
 
@@ -185,12 +185,12 @@ Press `⌘.` or click **Porthole** in the top bar to open the **380px drawer**. 
 
 <br>
 
-Want to probe a different direction from any turn? **Fork** a new line of thought in place in `O(1)`; files on disk stay as they are and the original mainline is left untouched. Once a session has a fork, the **Branches** tab appears on demand in the Porthole.
+Want to probe a different direction from any turn? **Fork** a new line of thought in place in `O(1)`; files on disk stay as they are and the original mainline is left untouched. Once a session has a fork, the **Branches** tab appears on demand in the Porthole, with one line per branch and the turn it came from.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/branches-dark.png">
-  <img src="docs/assets/en/branches-light.png" width="420" alt="On-demand Branches tab in the Porthole: O(1) causal fork tree for trying a new idea in place">
+  <img src="docs/assets/en/branches-light.png" width="420" alt="On-demand Branches tab in the Porthole: one line per branch, with the new one starting at turn 03">
 </picture>
 </p>
 
@@ -202,7 +202,7 @@ Most Agent tools hide context, cache, and the tool loop inside a black box. That
 
 StarVessel puts the whole machine out in the open:
 
-- **See what happened in each turn.** Press `⌘.` to open the Porthole and follow StarVessel’s actions. Expand a tool, rule, or model request to check results, input changes, and cache reuse.
+- **See what happened in each turn.** Press `⌘.` to open the Porthole and follow every round trip between the model and StarVessel. Expand a tool, rule, or model request to check results, input changes, and cache reuse.
 - **Take the wheel at any time**: press `Enter` to steer right after the current step. While a CJK IME is composing, the confirmation card drops to a 40px light strip and never steals focus or swallows characters.
 - **It fits better the longer you use it — habits become a few lines of plain text**: save an offhand correction as `~/.starvessel/rules/*.toml` in one click (remind the model, or run a static `cargo check` automatically); delete the file and it is gone, with no black-box plugin tax.
 - **Local storage** keeps sessions in plain-text `.jsonl` files and API keys in the system keychain. Deleting a session also removes its attachments, undo backups and recovered tail fragments. Workspace files stay intact.
@@ -256,7 +256,7 @@ active_provider = "deepseek"
 active_model = "deepseek-flash"
 ```
 
-The composer and Porthole show the destination of the next request. Explicit choices are preserved.
+The composer shows the destination of the next request. When you switch models mid-session, the Porthole marks the turn where it happened. Explicit choices are preserved.
 
 <details>
 <summary><b>Inspect and control a running desktop session from the terminal</b></summary>
@@ -333,7 +333,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,471 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
 | [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,131 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, scoped file reveal, strict CSP | 1,064 LOC | A 5-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,015 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 65/65 + Playwright 48/48 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 12,775 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 77/77 + Playwright 50/50 |
 
 </details>
 

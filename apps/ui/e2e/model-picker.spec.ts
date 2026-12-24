@@ -19,9 +19,6 @@ test('model selection is session-local, preserves drafts and gates history on se
   await expect(dialog).toContainText('gpt-6.3-astra');
   await dialog.getByText('取消').click();
   await expect(draft).toHaveValue('再检查一次刷新令牌的过期逻辑。');
-  await page.getByTestId('toggle-porthole').click();
-  await expect(page.getByTestId('porthole-panel')).toContainText('openai / gpt-6.3-astra');
-  await page.getByTestId('toggle-porthole').click();
   const rail = page.getByRole('navigation');
   await rail.getByText('排查 WebView2 中文输入法候选窗').click();
   await expect(trigger).toHaveText('deepseek / deepseek-flash');
