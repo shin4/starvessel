@@ -107,7 +107,7 @@ describe('Scroll pin & session timestamp helpers', () => {
 });
 
 describe('Porthole drawer, loop stage, and single context bar', () => {
-  it('derives direct bypass for pure chat vs loopback for workspace tool turns', () => {
+  it('keeps direct replies clean and shows older file changes without inventing a tool', () => {
     const pureChatModel = deriveKineticLoopModel({
       beat: BASE_BEAT,
       context: { ...WORKSPACE_CONTEXT, totalTokens: 722, cacheHitRatio: 0 },
@@ -119,10 +119,8 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
       isRunning: false,
       pendingConfirm: null,
     });
-    expect(pureChatModel.hasTools).toBe(false);
-    expect(pureChatModel.nodes[2].dimmed).toBe(true);
-    expect(pureChatModel.nodes[2].telemetry).toBe('纯对话直通');
-    expect(pureChatModel.nodes[2].metric).toBe('跳过');
+    expect(pureChatModel.actions).toHaveLength(0);
+    expect(pureChatModel.reply?.text).toBe('缓存就是…');
 
     const toolEntries: SessionEntry[] = [
       { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 1, text: '重构 auth.rs' },
@@ -155,13 +153,15 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
       isRunning: false,
       pendingConfirm: null,
     });
-    expect(toolModel.hasTools).toBe(true);
-    expect(toolModel.nodes[2].metric).toBe('2 步');
-    expect(toolModel.nodes[2].telemetry).toBe('edit auth.rs → cargo check ✓');
-    expect(toolModel.shares.cachePct).toBe(78);
+    expect(toolModel.actions).toMatchObject([
+      { kind: 'change', change: { path: 'src/auth.rs' } },
+      { kind: 'rule', hook: { summary: 'cargo check --quiet', exitCode: 0 } },
+    ]);
+    expect(toolModel.reply?.text).toBe('已完成重构');
+    expect(toolModel.snapshot?.cacheHitRatio).toBe(0.78);
   });
 
-  it('inspects each beat on request and clears the selection on a second click', () => {
+  it('opens only the requested details and keeps the user turn visible while inspecting the model', () => {
     const entries: SessionEntry[] = [
       { id: 'u1', parent: null, ts: 1, type: 'user', turn_index: 2, text: '重构 auth.rs' },
       {
@@ -170,6 +170,7 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
         ts: 2,
         type: 'assistant',
         turn_index: 2,
+        thought: { summary: '改用 singleflight 锁' },
         text: '已完成重构',
         changes: [{ path: 'src/auth.rs', added: 42, removed: 18, source: 'starvessel' }],
       },
@@ -187,23 +188,23 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
     );
 
     expect(screen.queryByTestId('kinetic-play-btn')).toBeNull();
-    expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
-    const buttons = screen.getByTestId('compact-pips').querySelectorAll('button');
-    expect(buttons).toHaveLength(4);
-    for (const beat of [1, 2, 3, 4]) {
-      fireEvent.click(buttons[beat - 1]);
-      expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', String(beat));
-      if (beat === 1) expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('78% 缓存复用');
-    }
-    fireEvent.click(buttons[3]);
-    expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', 'settled');
-    expect(screen.queryByTestId('kinetic-telemetry')).toBeNull();
-
-    // Clicking pip 03 freezes inspection and highlights 03 文件与工具
-    fireEvent.click(buttons[2]);
-    expect(screen.getByTestId('loop-kinetic-stage')).toHaveAttribute('data-active-beat', '3');
-    expect(screen.getByTestId('ctx-bucket-files_and_tools')).toHaveAttribute('data-focused', 'true');
-    expect(screen.getByTestId('kinetic-telemetry')).toHaveTextContent('edit auth.rs');
+    expect(screen.queryByTestId('execution-detail')).toBeNull();
+    expect(screen.getByTestId('porthole-turn-label')).toHaveTextContent('第 1 轮');
+    expect(screen.getByTestId('turn-steps')).toHaveTextContent('src/auth.rs');
+    expect(screen.getByTestId('turn-steps')).toHaveTextContent('修改文件');
+    expect(screen.getByTestId('turn-steps')).not.toHaveTextContent('写入文件');
+    expect(screen.queryByTestId('porthole-request-label')).toBeNull();
+    const file = screen.getByTestId('inspect-execution');
+    fireEvent.click(file);
+    expect(file).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('execution-detail')).toHaveTextContent('src/auth.rs');
+    fireEvent.click(file);
+    expect(screen.queryByTestId('execution-detail')).toBeNull();
+    fireEvent.click(screen.getByTestId('toggle-requests'));
+    expect(screen.getByTestId('porthole-request-label')).toHaveTextContent('请求 1 / 1');
+    expect(screen.getByTestId('turn-reply')).toHaveTextContent('已完成重构');
+    expect(screen.getByTestId('model-request')).toHaveTextContent('改用 singleflight 锁');
+    expect(screen.queryByText('跳过')).toBeNull();
   });
 
   it('shows two tabs (Inspect | Rules) by default, reveals Branches only when forked, and keeps rules in plain language', () => {
@@ -251,13 +252,15 @@ describe('Porthole drawer, loop stage, and single context bar', () => {
 
     // Single unified tape carries zero text inside
     expect(screen.getByTestId('cache-tape-strip').textContent).toBe('');
-    expect(screen.getByTestId('porthole-cache-chip')).toHaveTextContent('78% 缓存');
+    expect(screen.getByTestId('porthole-cache-chip')).toHaveTextContent('输入复用 78%');
     expect(screen.getByTestId('tape-cached-seg')).toBeInTheDocument();
     expect(screen.getByTestId('tape-new-seg')).toBeInTheDocument();
 
+    expect(screen.queryByTestId('swiss-context-ledger')).toBeNull();
+    fireEvent.click(screen.getByTestId('toggle-context'));
     // Mid-session note explanation appears quietly inside the expanded Rules & notes bucket
     fireEvent.click(screen.getByTestId('ctx-bucket-rules_and_notes'));
-    expect(screen.getByTestId('ctx-bucket-detail-rules_and_notes')).toHaveTextContent('追加在末尾，不重算前文缓存');
+    expect(screen.getByTestId('ctx-bucket-detail-rules_and_notes')).toHaveTextContent('追加在末尾，保留已有前缀');
 
     // Files & tools bucket drill-down supports one-click file reveal
     fireEvent.click(screen.getByTestId('ctx-bucket-files_and_tools'));

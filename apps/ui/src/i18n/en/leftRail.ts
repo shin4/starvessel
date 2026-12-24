@@ -3,7 +3,7 @@ import type { Messages } from '../types';
 export const leftRail: Messages['leftRail'] = {
   trustModes: {
     ask: { label: 'Ask every time', short: 'Ask first', desc: 'Reads are allowed; asks before file writes and commands' },
-    workspace: { label: 'Allow in this folder', short: 'This folder', desc: 'File writes in the folder are allowed; asks for exec and config writes' },
+    workspace: { label: 'Allow in this folder', short: 'This folder', desc: 'Allows routine commands and file writes here. Config writes and high-impact commands still need approval.' },
     trust: { label: 'Trust mode', short: 'Full', desc: 'Routine tools are allowed; asks for config writes and high-impact commands' },
   },
   toLightTheme: 'Switch to Paper Light',

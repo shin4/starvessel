@@ -262,6 +262,7 @@ fn hook(r: &Rule, run: Option<(i32, u64)>) -> LoopEvent {
         slot: r.slot,
         kind: run.map_or(HookKind::Hint, |_| HookKind::Run),
         summary: rule_text(r).into(),
+        argv: r.argv.clone(),
         exit_code: run.map(|x| x.0),
         duration_ms: run.map(|x| x.1),
     })
@@ -324,11 +325,8 @@ impl StepOutput {
             } if idle => {
                 (s.lineage, s.notes, s.rules) = (lineage, notes, rules);
                 (s.project_hash, s.trusted_project) = (project_hash, trusted_project);
-                s.turn_index = 1 + s
-                    .lineage
-                    .iter()
-                    .filter(|e| e.entry_type == Entry::User)
-                    .count() as u32;
+                let users = s.lineage.iter().filter(|e| e.entry_type == Entry::User);
+                s.turn_index = 1 + users.count() as u32;
                 s.round = 1;
                 s.append(Entry::User, Some(text));
                 self.assemble();
@@ -486,10 +484,10 @@ impl StepOutput {
         if calls.iter().any(|c| c.id.is_empty() || !ids.insert(&c.id)) {
             return self.finish(StopReason::Error("工具调用编号无效".into()));
         }
-        let context = take(&mut s.pending.context);
+        let mut context = take(&mut s.pending.context);
+        context.cached_tokens = m.usage.as_ref().and_then(|u| u.cached_read).unwrap_or(0);
         let entry = s.append(Entry::Assistant, Some(m.text));
-        entry.context = Some(context);
-        (entry.thought, entry.usage) = (m.thought, m.usage);
+        (entry.context, entry.usage, entry.thought) = (Some(context), m.usage, m.thought);
         if calls.is_empty() {
             return self.settle();
         }
@@ -497,7 +495,7 @@ impl StepOutput {
         s.pending.had_tools = true;
         let mut requests = Vec::new();
         for call in m.tool_calls {
-            let tool = with_defaults! { ApprovedToolCall { call, } default { path_facts } };
+            let tool = with_defaults! { ApprovedToolCall { call, } default { path_facts, edited } };
             requests.extend(tool.request());
             s.pending.checking.push_back(tool);
         }
@@ -545,25 +543,26 @@ impl StepOutput {
                 RequireWorkspace => req.reason = "请先选择工作区".into(),
                 _ => req.reason = "目标无效或超出工作区".into(),
             }
+            req.call_id = Some(t.call.id.clone());
             req.args_json = t.call.args.to_string();
             req.command_or_path = t.target().into();
             return self.pause(req);
         }
         self.advance();
     }
-    fn confirm(&mut self, req: ConfirmRequest, choice: ConfirmDecision, facts: Option<PathFacts>) {
+    fn confirm(&mut self, mut req: ConfirmRequest, act: ConfirmDecision, facts: Option<PathFacts>) {
         use serde_json::{from_str, Value::Object};
         use ConfirmDecision::{Approve, EditAndApprove};
-        let mut req = req;
         let s = &mut self.state;
         let t = &mut s.pending.checking[0];
-        match choice {
+        match act {
             EditAndApprove { edited_args_json } => {
                 let Ok(args @ Object(_)) = from_str(&edited_args_json) else {
                     req.reason = "参数必须是有效的 JSON 对象".into();
                     return self.pause(req);
                 };
                 t.call.args = args;
+                t.edited = true;
             }
             Approve { .. } if facts.is_some() && facts != t.path_facts => {}
             Approve { upgrade_trust_mode } => {
@@ -623,12 +622,11 @@ impl StepOutput {
             r.tool_name = t.call.name.clone();
             if r.ok {
                 (s.consecutive_failures, s.last_failure_sig) = (0, None);
-                if r.modified_paths.is_empty()
-                    && tools::access(&r.tool_name) == Some(tools::Access::Write)
-                {
+                let write = tools::access(&r.tool_name) == Some(tools::Access::Write);
+                if write && r.modified_paths.is_empty() {
                     let facts = t.path_facts.as_ref();
-                    r.modified_paths
-                        .extend(facts.and_then(|f| f.relative_to_workspace.clone()));
+                    let path = facts.and_then(|f| f.relative_to_workspace.clone());
+                    r.modified_paths.extend(path);
                 }
             } else {
                 let sig = format!("{}:{}:{}", t.call.name, t.call.args, r.output);
@@ -643,8 +641,8 @@ impl StepOutput {
                     s.modified_paths.push(path.clone());
                 }
             }
-            s.record(r);
             s.pending.hooks.extend(s.hook_rules(AfterTool, Some(&t)));
+            s.record(r, t.edited.then_some(t.call));
         }
         self.advance();
     }
@@ -769,28 +767,25 @@ impl LoopState {
                 tool_name: name.into(), title: format!("确认 {name}"), args_json: "{}".into(),
                 trust_mode: self.config.trust_mode, reason,
             }
-            default { command_or_path, is_high_impact, is_config_write, can_upgrade_to_workspace }
+            default { command_or_path, call_id, is_high_impact, is_config_write, can_upgrade_to_workspace }
         }
     }
     fn skip(&mut self, reason: String) {
-        let t = self.pending.checking.pop_front().unwrap();
-        let skipped = ToolExecutionResult {
-            call_id: t.call.id,
-            tool_name: t.call.name,
-            output: format!("已跳过：{reason}"),
-            ..Default::default()
-        };
-        self.record(skipped);
+        let call = self.pending.checking.pop_front().unwrap().call;
+        let e = self.append(Entry::ToolResult, None);
+        (e.call_id, e.tool_name) = (Some(call.id), Some(call.name));
+        (e.skipped, e.ok, e.duration_ms) = (Some(true), Some(false), Some(0));
+        e.output = Some(format!("已跳过：{reason}"));
     }
-    fn record(&mut self, r: ToolExecutionResult) {
+    fn record(&mut self, r: ToolExecutionResult, edited: Option<ToolCallItem>) {
         let entry = self.append(Entry::ToolResult, None);
         (entry.call_id, entry.tool_name) = (Some(r.call_id), Some(r.tool_name));
         (entry.ok, entry.duration_ms) = (Some(r.ok), Some(r.duration_ms));
         if let Some(identity) = r.identity {
             (entry.id, entry.ts) = identity;
         }
-        entry.changes = r.changes;
-        entry.summary = r.summary;
+        (entry.changes, entry.summary) = (r.changes, r.summary);
         (entry.output, entry.blob) = (Some(r.output), r.blob);
+        (entry.skipped, entry.executed_call) = (Some(false), edited);
     }
 }

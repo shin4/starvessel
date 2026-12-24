@@ -241,12 +241,26 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
         }
         let cancelled: HashSet<_> = report.meta_entries.iter().filter_map(|m| m.input_id.clone()).collect();
         let branch: HashSet<_> = entries.iter().map(|e| e.id.clone()).collect();
+        let mut hooks = HashMap::new();
         for mut m in report.meta_entries {
-            if m.queued_kind.is_some() && !seen.contains(&m.id) && m.parent.as_ref().is_some_and(|p| branch.contains(p))
-            {
+            let Some(parent) = m.parent.as_ref().filter(|p| branch.contains(*p)) else { continue };
+            if m.hook_applied.is_some() {
+                hooks.insert(parent.clone(), m);
+            } else if m.queued_kind.is_some() && !seen.contains(&m.id) {
                 m.interrupted = Some(!cancelled.contains(&m.id));
                 entries.push(m);
             }
+        }
+        // Terminal checks live outside the causal chain. Restore them next to
+        // their recorded parent for the desktop without replaying them to the model.
+        if !hooks.is_empty() {
+            entries = entries
+                .into_iter()
+                .flat_map(|e| {
+                    let check = hooks.remove(&e.id);
+                    std::iter::once(e).chain(check)
+                })
+                .collect();
         }
         Ok((report.tree, entries))
     }

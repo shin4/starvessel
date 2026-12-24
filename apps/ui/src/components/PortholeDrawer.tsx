@@ -1,18 +1,21 @@
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { GitBranch, Plus, X } from 'lucide-react';
 import type {
   ConfirmRequest,
   ContextSnapshot,
+  HookApplied,
   LoopBeat,
   Rule,
   RuleSlot,
   SessionEntry,
   SessionSummary,
 } from '../core/client';
-import { indexTurns, type TurnIndex } from '../core/stream-reducer';
+import { indexTurns, type Inspection, type TurnIndex } from '../core/stream-reducer';
 import { modelLabel } from '../core/client';
 import { useT } from '../i18n';
 import { LoopKineticStage } from './LoopKineticStage';
+import { requestsForTurn } from './request-history';
+import { RuleTrace } from './RequestTrace';
 import { handleTabListKeyDown } from './tablist-keys';
 
 export type PortholeTab = 'inspect' | 'branches' | 'rules';
@@ -25,16 +28,18 @@ export interface PortholeDrawerProps {
   context: ContextSnapshot;
   rules: Rule[];
   selectedTurnIndex: number;
+  inspection?: Inspection;
+  pendingHooks?: HookApplied[];
   isRunning?: boolean;
   pendingConfirm?: ConfirmRequest | null;
   activeTab: PortholeTab;
   onChangeTab: (tab: PortholeTab) => void;
-  onSelectTurn?: (turnIndex: number) => void;
+  onSelectTurn?: (turnIndex: number, inspection?: Inspection) => void;
   onClose: () => void;
   onRevealJsonl: () => void;
   onRevealPath?: (path: string) => void;
   onForkCurrent: () => void;
-  onJumpToEntry: (entry: SessionEntry) => void;
+  onJumpToEntry: (entry: SessionEntry, hookId?: string) => void;
   onSaveRule: (rule: Rule) => void;
 }
 
@@ -52,6 +57,8 @@ export function PortholeDrawer({
   context,
   rules,
   selectedTurnIndex,
+  inspection,
+  pendingHooks,
   isRunning = false,
   pendingConfirm = null,
   activeTab,
@@ -64,7 +71,11 @@ export function PortholeDrawer({
   onJumpToEntry,
   onSaveRule,
 }: PortholeDrawerProps) {
-  const t = useT().porthole;
+  const { porthole: t, loopStage: stage } = useT();
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current && !(inspection && activeTab === 'inspect')) scroller.current.scrollTop = 0;
+  }, [session.id, selectedTurnIndex, inspection, activeTab]);
   const [creatingRule, setCreatingRule] = useState(false);
   const [ruleName, setRuleName] = useState('');
   const [ruleAction, setRuleAction] = useState<'run' | 'add_context'>('run');
@@ -129,6 +140,9 @@ export function PortholeDrawer({
   ];
 
   const effectiveTab: PortholeTab = tabs.some((item) => item.id === activeTab) ? activeTab : 'inspect';
+  const steps = effectiveTab === 'rules'
+    ? requestsForTurn(entries, turns, selectedTurnIndex, viewingCurrent && beat.state === 'reasoning', pendingHooks) : [];
+  const ruleCount = steps.reduce((n, step) => n + step.hooks.length, 0);
 
   return (
     <aside
@@ -178,7 +192,7 @@ export function PortholeDrawer({
         </button>
       </div>
 
-      <div className="sv-scroll flex-1 min-h-0">
+      <div ref={scroller} className="sv-scroll flex-1 min-h-0">
         {effectiveTab === 'inspect' && (
           <LoopKineticStage
             key={`${session.id}:${selectedTurnIndex}`}
@@ -187,10 +201,13 @@ export function PortholeDrawer({
             beat={beat}
             context={context}
             selectedTurnIndex={selectedTurnIndex}
+            inspection={inspection}
+            pendingHooks={pendingHooks}
             isRunning={viewingCurrent && isRunning}
             pendingConfirm={viewingCurrent ? pendingConfirm : null}
             onSelectTurn={onSelectTurn}
             onRevealPath={onRevealPath}
+            onJumpToEntry={onJumpToEntry}
           />
         )}
 
@@ -226,7 +243,7 @@ export function PortholeDrawer({
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="sv-num" style={{ color: 'var(--sv-ink)', fontWeight: isSelected ? 600 : 400 }}>
                           {entry.branch_label ? '⑂ ' : ''}
-                          {entry.type === 'user' && turnNumber > 0 ? `T${String(turnNumber).padStart(2, '0')}` : t.fork}
+                          {entry.type === 'user' && turnNumber > 0 ? stage.turn(turnNumber) : t.fork}
                           <span style={{ color: 'var(--sv-ink-subtle)', fontWeight: 400 }}> · {entry.id}</span>
                         </span>
                         {entry.type === 'user' && entry.branch_label && (
@@ -251,6 +268,22 @@ export function PortholeDrawer({
 
         {effectiveTab === 'rules' && (
           <div className="sv-lens-sec">
+            {ruleCount > 0 && (
+              <details className="sv-rule-events" key={selectedTurnIndex} data-testid="rule-events">
+                <summary>{stage.ruleEvents(stage.turn(selectedTurnIndex), ruleCount)}</summary>
+                {steps.map(({ hooks, assistant }, i) => hooks.length > 0 && (
+                  <div key={assistant?.id} className="mt-2">
+                    <button type="button" className="sv-link text-xs" title={stage.inspect} onClick={() => {
+                      const { owner, hook } = hooks[0];
+                      onSelectTurn?.(selectedTurnIndex, owner && { entryId: owner.id, ruleId: hook.ruleId });
+                      onChangeTab('inspect');
+                    }}>{stage.request(i + 1, steps.length)} ↗</button>
+                    {hooks.map(({ hook, owner }, j) =>
+                      <RuleTrace key={j} hook={hook} owner={owner} onJump={onJumpToEntry} />)}
+                  </div>
+                ))}
+              </details>
+            )}
             <div className="flex items-center justify-between gap-2 pb-2.5">
               <span className="sv-label">{t.rulesCount(rules.length)}</span>
               <button
@@ -397,7 +430,7 @@ export function PortholeDrawer({
         )}
       </div>
 
-      <div
+      {turns.total > 0 && <div
         className="h-11 shrink-0 px-5 border-t flex items-center justify-between gap-2 text-[11.5px] sv-mono"
         style={{ borderColor: 'var(--sv-border)', color: 'var(--sv-ink-subtle)' }}
       >
@@ -407,7 +440,7 @@ export function PortholeDrawer({
         <button type="button" className="sv-link shrink-0" data-strong="true" onClick={onRevealJsonl}>
           {t.openJsonl}
         </button>
-      </div>
+      </div>}
     </aside>
   );
 }

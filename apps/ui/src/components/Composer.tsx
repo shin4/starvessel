@@ -1,7 +1,7 @@
 import { useEffect, useState, type CompositionEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { CornerDownLeft, Pin, X } from 'lucide-react';
 import type { ConfirmDecision, ConfirmRequest, TrustMode } from '../core/client';
-import type { DeskError } from '../core/stream-reducer';
+import { isAskModeCommand, type DeskError } from '../core/stream-reducer';
 import { useT } from '../i18n';
 
 export interface ComposerProps {
@@ -121,7 +121,8 @@ export function Composer({
       : t.placeholderNew;
 
   const submitDisabled = disabled || !draft.trim();
-  const confirmFootnote = pendingConfirm ? pendingConfirm.reason || pendingConfirm.title : '';
+  const confirmFootnote = pendingConfirm && isAskModeCommand(pendingConfirm)
+    ? t.commandPermissions : pendingConfirm?.reason || pendingConfirm?.title;
 
   return (
     <div className="shrink-0 px-7 pb-[18px]">

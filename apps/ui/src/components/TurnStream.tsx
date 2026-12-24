@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ChevronDown, ChevronRight, FileText, GitBranch, Pin, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { ArrowDown, ArrowUpRight, ChevronDown, ChevronRight, FileText, GitBranch, Pin, Plus, X } from 'lucide-react';
 import type {
   CoreClient,
   FileChangeItem,
@@ -11,14 +11,37 @@ import type {
 import {
   SCROLL_PIN_THRESHOLD_PX,
   indexTurns,
+  type Inspection,
   type TurnIndex,
   resolveBlobPath,
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
 import { getT, useT } from '../i18n';
 import { MarkdownBlocks } from './MarkdownBlocks';
+import { describeToolArgs, formatDurationMs, ruleCommand } from './request-history';
+
+export interface TurnStreamHandle {
+  reveal: (entryId: string, hookId?: string) => void;
+}
+
+type InspectEntry = (target: Inspection) => void;
+
+function InspectLink({ id, hook, callId, inspect, label }: {
+  id: string; hook?: HookApplied; callId?: string; inspect?: InspectEntry; label: string;
+}) {
+  const t = useT().loopStage;
+  return inspect ? (
+    <button type="button" className="sv-step-kind sv-inspect-link" data-testid="inspect-chat-step"
+      aria-label={t.inspect + ' · ' + label} title={t.inspect} onClick={e => {
+        e.stopPropagation();
+        inspect({ entryId: id, callId, ruleId: hook?.ruleId });
+      }}>{label}</button>
+  ) : <span className="sv-step-kind">{label}</span>;
+}
 
 export interface TurnStreamProps {
+  ref?: Ref<TurnStreamHandle>;
+  onInspectEntry?: InspectEntry;
   sessionId: string;
   entries: SessionEntry[];
   turns?: TurnIndex;
@@ -48,11 +71,6 @@ function formatElapsed(secs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function formatDurationMs(ms: number): string {
-  if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${ms}ms`;
-}
-
 function formatPeerUsage(usage: PeerTrackUpdate['usage']): string {
   const t = getT().turnStream;
   switch (usage.kind) {
@@ -63,15 +81,6 @@ function formatPeerUsage(usage: PeerTrackUpdate['usage']): string {
     case 'unknown':
       return t.usageUnknown;
   }
-}
-
-function describeToolArgs(args: Record<string, unknown>): string {
-  for (const key of ['command', 'path', 'pattern', 'query']) {
-    const v = args[key];
-    if (typeof v === 'string' && v) return v;
-  }
-  const keys = Object.keys(args);
-  return keys.length > 0 ? JSON.stringify(args) : '';
 }
 
 function isFailedHook(hook: HookApplied): boolean {
@@ -94,23 +103,19 @@ function shortCmd(summary: string): string {
   return summary.trim().split(/\s+/).slice(0, 2).join(' ');
 }
 
-function HookRows({ entryId, hooks }: { entryId: string; hooks: HookApplied[] }) {
+function HookRows({ entryId, hooks, inspect }: { entryId: string; hooks: HookApplied[]; inspect?: InspectEntry }) {
   const messages = useT();
   const t = messages.turnStream;
   const slotLabels = messages.porthole.slotShort;
 
   return (
     <>
-      {hooks.map((hook) => {
-        const extraSummary =
-          hook.summary && hook.summary !== hook.ruleName
-            ? hook.summary.startsWith(hook.ruleName)
-              ? hook.summary.slice(hook.ruleName.length).trim()
-              : hook.summary
-            : '';
+      {hooks.map((hook, i) => {
+        const summary = ruleCommand(hook);
+        const extraSummary = summary.startsWith(hook.ruleName) ? summary.slice(hook.ruleName.length).trim() : summary;
         return (
-          <div key={`${entryId}-${hook.ruleId}`} className="sv-step" data-testid="hook-applied-row">
-            <span className="sv-step-kind">{hook.kind === 'run' ? t.kindRule : t.kindHint}</span>
+          <div key={i} className="sv-step" data-testid="hook-applied-row" data-trace-id={entryId + '/' + hook.ruleId}>
+            <InspectLink id={entryId} hook={hook} inspect={inspect} label={hook.kind === 'run' ? t.kindRule : t.kindHint} />
             <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
               {hook.ruleName}
               {extraSummary && (
@@ -242,6 +247,8 @@ type RenderBlock =
   | { kind: 'routine_group'; id: string; entries: SessionEntry[] };
 
 export function TurnStream({
+  ref,
+  onInspectEntry,
   sessionId,
   entries,
   turns = indexTurns(entries),
@@ -264,7 +271,7 @@ export function TurnStream({
   onNotify,
   onError,
 }: TurnStreamProps) {
-  const t = useT().turnStream;
+  const { turnStream: t, loopStage: stage } = useT();
   const [addingNote, setAddingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [editingNoteIdx, setEditingNoteIdx] = useState<number | null>(null);
@@ -280,15 +287,18 @@ export function TurnStream({
   const lastScrollTopRef = useRef(0);
 
   const { nodes, current: { notes } } = turns;
-  const renderBlocks = useMemo<RenderBlock[]>(() => {
+  const { renderBlocks, foldedCalls } = useMemo(() => {
     const visible = entries.filter((e) => {
       if (e.type === 'session_meta' || e.type === 'notes') return false;
       if (e.type === 'meta') return Boolean(e.queued_kind || e.hook_applied?.length);
       return true;
     });
     const blocks: RenderBlock[] = [];
+    const foldedCalls = new Set<string>();
     for (const entry of visible) {
       if (isRoutineStreamEntry(entry)) {
+        const owner = nodes.get(entry.id)?.assistant;
+        if (owner && entry.call_id) foldedCalls.add(owner.id + '/' + entry.call_id);
         const last = blocks[blocks.length - 1];
         const entryTurn = nodes.get(entry.id)?.number;
         if (last && last.kind === 'routine_group') {
@@ -303,8 +313,26 @@ export function TurnStream({
         blocks.push({ kind: 'entry', entry });
       }
     }
-    return blocks;
+    return { renderBlocks: blocks, foldedCalls };
   }, [entries, nodes]);
+
+  useImperativeHandle(ref, () => ({
+    reveal(entryId, hookId) {
+      const group = renderBlocks.find(b => b.kind === 'routine_group' && b.entries.some(e => e.id === entryId));
+      const key = group?.kind === 'routine_group' ? group.id : hookId ? entryId : null;
+      pinnedToBottomRef.current = false;
+      if (key) setExpandedProcesses(prev => ({ ...prev, [key]: true }));
+      window.requestAnimationFrame(() => {
+        const root = scrollerRef.current;
+        const id = hookId ? entryId + '/' + hookId : entryId;
+        const el = root?.querySelector<HTMLElement>(`[data-trace-id="${CSS.escape(id)}"]`)
+          ?? root?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
+        if (!el) return;
+        el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        el.querySelector<HTMLElement>('.sv-inspect-link')?.focus({ preventScroll: true });
+      });
+    },
+  }), [renderBlocks]);
 
   const scrollToBottomInstant = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -452,12 +480,12 @@ export function TurnStream({
   const renderToolResultStep = (entry: SessionEntry) => {
     const failed = entry.ok === false || entry.interrupted || entry.uncertain;
     return (
-      <div key={entry.id} className="sv-step" data-testid="tool-result-row">
-        <span className="sv-step-kind sv-mono">{entry.tool_name ?? t.toolFallback}</span>
+      <div key={entry.id} className="sv-step" data-testid="tool-result-row" data-trace-id={entry.id}>
+        <InspectLink id={entry.id} inspect={onInspectEntry} label={entry.tool_name ?? t.toolFallback} />
         <span className="sv-step-body" style={{ color: 'var(--sv-ink-muted)' }}>
           {failed && (
             <span style={{ color: 'var(--sv-ink)', fontWeight: 600 }}>
-              {entry.interrupted ? t.interrupted : entry.uncertain ? t.uncertain : t.failed}
+              {entry.uncertain ? t.uncertain : entry.interrupted ? t.interrupted : entry.skipped ? stage.skipped : t.failed}
               {'　'}
             </span>
           )}
@@ -669,7 +697,7 @@ export function TurnStream({
                   parts.push(t.processTools(toolEntries.length));
                 }
                 if (runHooks.length > 0) {
-                  parts.push(t.processRuleRun(shortCmd(runHooks[0].summary || runHooks[0].ruleName)));
+                  parts.push(t.processRuleRun(shortCmd(ruleCommand(runHooks[0]) || runHooks[0].ruleName)));
                 }
                 if (hintHooks.length > 0) {
                   parts.push(t.processRuleHints(hintHooks.length));
@@ -684,27 +712,36 @@ export function TurnStream({
                   >
                     <span aria-hidden="true" />
                     <div className="min-w-0">
-                      <button
-                        type="button"
-                        data-testid="process-summary-toggle"
-                        aria-expanded={open}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedProcesses((prev) => ({ ...prev, [block.id]: !open }));
-                        }}
-                        className="sv-process-summary"
-                      >
-                        {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-                        <span className="truncate">{parts.join(' · ')}</span>
-                        {totalMs > 0 && <span className="sv-num shrink-0">({formatDurationMs(totalMs)})</span>}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="process-summary-toggle"
+                          aria-expanded={open}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedProcesses((prev) => ({ ...prev, [block.id]: !open }));
+                          }}
+                          className="sv-process-summary"
+                        >
+                          {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+                          <span className="truncate">{parts.join(' · ')}</span>
+                          {totalMs > 0 && <span className="sv-num shrink-0">({formatDurationMs(totalMs)})</span>}
+                        </button>
+                        {onInspectEntry && (
+                          <button type="button" className="sv-link sv-step-jump" data-testid="inspect-chat-step"
+                            title={stage.inspect} aria-label={stage.inspect + ' · ' + parts.join(' · ')}
+                            onClick={e => { e.stopPropagation(); onInspectEntry({ entryId: first.id }); }}>
+                            <ArrowUpRight size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                       {open && (
                         <div className="sv-steps mt-1.5">
                           {block.entries.map((item) =>
                             item.type === 'tool_result' ? (
                               renderToolResultStep(item)
                             ) : item.hook_applied ? (
-                              <HookRows key={item.id} entryId={item.id} hooks={item.hook_applied} />
+                              <HookRows inspect={onInspectEntry} key={item.id} entryId={item.id} hooks={item.hook_applied} />
                             ) : null,
                           )}
                         </div>
@@ -734,6 +771,11 @@ export function TurnStream({
                       className="sv-turn-no"
                       data-selected={isSelected ? 'true' : 'false'}
                       aria-label={t.selectTurn(turnNum)}
+                      title={t.selectTurn(turnNum)}
+                      onClick={onInspectEntry && (e => {
+                        e.stopPropagation();
+                        onInspectEntry({ entryId: entry.id });
+                      })}
                     >
                       {turnNum}
                     </button>
@@ -822,7 +864,7 @@ export function TurnStream({
                   <li key={entry.id} data-entry-id={entry.id} className="sv-turn-row mt-3">
                     <span aria-hidden="true" />
                     <div className="sv-steps">
-                      <HookRows entryId={entry.id} hooks={entry.hook_applied} />
+                      <HookRows inspect={onInspectEntry} entryId={entry.id} hooks={entry.hook_applied} />
                     </div>
                   </li>
                 );
@@ -843,12 +885,15 @@ export function TurnStream({
               const runHooks = routineHooks.filter((h) => h.kind === 'run');
               const hintHooks = routineHooks.filter((h) => h.kind !== 'run');
               if (runHooks.length > 0) {
-                summaryParts.push(t.processRuleRun(shortCmd(runHooks[0].summary || runHooks[0].ruleName)));
+                summaryParts.push(t.processRuleRun(shortCmd(ruleCommand(runHooks[0]) || runHooks[0].ruleName)));
               }
               if (hintHooks.length > 0) {
                 summaryParts.push(t.processRuleHints(hintHooks.length));
               }
               const hookMs = runHooks.reduce((sum, h) => sum + (h.durationMs ?? 0), 0);
+              const calls = entry.tool_calls?.filter(c => !foldedCalls.has(entry.id + '/' + c.id));
+              if (calls?.length === 0 && !entry.text && !hasThought && !allHooks.length
+                && !entry.changes?.length && !entry.peer_track && !isStreamingThis) return null;
 
               return (
                 <li
@@ -894,7 +939,7 @@ export function TurnStream({
                                 <div className="sv-step-detail">{entry.thought.summary}</div>
                               </div>
                             )}
-                            {routineHooks.length > 0 && <HookRows entryId={entry.id} hooks={routineHooks} />}
+                            {routineHooks.length > 0 && <HookRows inspect={onInspectEntry} entryId={entry.id} hooks={routineHooks} />}
                           </div>
                         )}
                       </div>
@@ -903,7 +948,7 @@ export function TurnStream({
                     {/* Failed hooks are never hidden behind a disclosure */}
                     {failedHooks.length > 0 && (
                       <div className="sv-steps mb-3">
-                        <HookRows entryId={entry.id} hooks={failedHooks} />
+                        <HookRows inspect={onInspectEntry} entryId={entry.id} hooks={failedHooks} />
                       </div>
                     )}
 
@@ -918,11 +963,11 @@ export function TurnStream({
                     )}
 
                     {/* Proposed tool calls */}
-                    {entry.tool_calls && entry.tool_calls.length > 0 && (
+                    {calls && calls.length > 0 && (
                       <div className="sv-steps mt-3">
-                        {entry.tool_calls.map((tc) => (
+                        {calls.map((tc) => (
                           <div key={tc.id} className="sv-step">
-                            <span className="sv-step-kind sv-mono">{tc.name}</span>
+                            <InspectLink id={entry.id} callId={tc.id} inspect={onInspectEntry} label={tc.name} />
                             <span className="sv-step-body sv-mono">{describeToolArgs(tc.args ?? {})}</span>
                             <span className="sv-step-side" />
                           </div>

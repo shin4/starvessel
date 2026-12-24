@@ -1,5 +1,5 @@
 import { getT } from '../i18n';
-import type { ConfirmRequest, ContextSnapshot, LoopBeat, ServerEvent, SessionEntry, StreamDelta, UndoReport } from './bindings';
+import type { ConfirmRequest, ContextSnapshot, HookApplied, LoopBeat, ServerEvent, SessionEntry, StreamDelta, UndoReport } from './bindings';
 
 export type ClientErrorKind = 'host_mismatch' | 'keychain' | 'offline' | 'busy' | 'invalid' | 'generic';
 
@@ -11,6 +11,12 @@ export interface DeskError {
 
 export function offlineError(): DeskError {
   return { kind: 'offline', message: getT().errors.offline };
+}
+
+// Only the generic Ask-mode reason in sv-core/src/rules.rs is a trust-mode prompt.
+// Preserve specific rule, config and high-impact warnings verbatim.
+export function isAskModeCommand(req: ConfirmRequest) {
+  return req.trustMode === 'ask' && req.toolName === 'exec' && req.reason === '需要确认本次操作';
 }
 
 /**
@@ -77,7 +83,7 @@ export function classifyClientError(err: unknown, fallbackMessage?: string): Des
 // including a fork made while the old branch is still visible.
 export function indexTurns(entries: SessionEntry[]) {
   let total = 0;
-  type Node = { user?: SessionEntry; number: number; depth: number; notes: string[] };
+  type Node = { user?: SessionEntry; assistant?: SessionEntry; number: number; depth: number; notes: string[] };
   const nodes = new Map<string, Node>();
   const branches = [];
   let current: Node = { number: 0, depth: 0, notes: [] };
@@ -87,6 +93,7 @@ export function indexTurns(entries: SessionEntry[]) {
     if (isUser) total += 1;
     const node: Node = {
       user: isUser ? entry : parent.user,
+      assistant: isUser ? undefined : entry.type === 'assistant' && !entry.synthetic && !entry.peer_track ? entry : parent.assistant,
       number: isUser ? total : parent.number,
       depth: parent.depth + Number(Boolean(entry.branch_label)),
       notes: entry.type === 'notes' && entry.items ? entry.items : parent.notes,
@@ -163,12 +170,20 @@ export function applyStreamDelta(
   return { entries, activeStreamId: id };
 }
 
+export interface Inspection {
+  entryId: string;
+  callId?: string;
+  ruleId?: string;
+}
+
 interface SessionState {
   id: string;
   entries: SessionEntry[];
   beat?: LoopBeat;
   context?: ContextSnapshot;
   selection?: number;
+  inspection?: Inspection;
+  pendingHooks?: HookApplied[];
   pendingConfirm: ConfirmRequest | null;
   confirmError: string | null;
   streamingEntryId: string | null;
@@ -182,7 +197,7 @@ export const emptySession: SessionState = {
 type SessionAction = ServerEvent
   | { kind: 'open'; sessionId: string; entries: SessionEntry[] }
   | { kind: 'offline' | 'dismiss_undo' }
-  | { kind: 'select'; selection: number }
+  | { kind: 'select'; selection: number; inspection?: Inspection }
   | { kind: 'decision'; id: string; error?: string }
   | { kind: 'undo'; sessionId: string; userId: string; report: UndoReport };
 
@@ -193,7 +208,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     case 'offline':
       return { ...emptySession, entries: state.entries, context: state.context };
     case 'select':
-      return { ...state, selection: action.selection };
+      return { ...state, selection: action.selection, inspection: action.inspection };
     case 'decision':
       if (state.pendingConfirm?.id !== action.id) return state;
       return action.error ? { ...state, confirmError: action.error }
@@ -203,13 +218,15 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     case 'loop_beat': {
       const done = action.beat.state === 'done' || action.beat.state === 'idle';
       return { ...state, beat: action.beat,
+        pendingHooks: done ? undefined : state.pendingHooks,
         streamingEntryId: done || action.beat.state === 'paused' ? null : state.streamingEntryId,
         pendingConfirm: done ? null : state.pendingConfirm, confirmError: done ? null : state.confirmError };
     }
     case 'context_snapshot':
       return { ...state, context: action.snapshot };
     case 'hook_applied':
-      return state;
+      // A rule may pause the loop before the assistant or terminal meta is committed.
+      return { ...state, pendingHooks: [...(state.pendingHooks ?? []), action.hook] };
     case 'delta': {
       const d = action.delta;
       const { entries, activeStreamId } = applyStreamDelta(state.entries, d);
@@ -219,7 +236,9 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       const end = activeStreamId === null && id === state.streamingEntryId;
       const streamingEntryId = end ? null : activeStreamId ?? state.streamingEntryId;
       if (entries === state.entries && streamingEntryId === state.streamingEntryId) return state;
-      return { ...state, entries, selection: follow ? undefined : state.selection, streamingEntryId };
+      return { ...state, entries, streamingEntryId,
+        ...(d.kind === 'entry_added' && d.entry.hook_applied && { pendingHooks: undefined }),
+        ...(follow && { selection: undefined, inspection: undefined, context: undefined }) };
     }
     case 'dismiss_undo':
       return { ...state, lastUndoReport: null };

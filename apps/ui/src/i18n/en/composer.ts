@@ -1,6 +1,7 @@
 import type { Messages } from '../types';
 
 export const composer: Messages['composer'] = {
+  commandPermissions: 'Commands run with your user privileges, without an OS sandbox.',
   model: {
     title: 'Switch model',
     scope: 'This session only',

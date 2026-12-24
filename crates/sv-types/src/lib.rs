@@ -160,11 +160,20 @@ pub struct TokenUsage {
     pub cached_write: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-pub struct EntryContext {
-    pub buckets: [u64; 4],
-    pub cached_tokens: u64,
+sparse_record! {
+    /// Keep the small, request-specific part of the ledger. Messages and tool
+    /// outputs are already on the parent chain, up to the compaction boundary.
+    #[derive(Default)]
+    pub struct EntryContext {
+        pub buckets: [u64; 4],
+        pub cached_tokens: u64,
+    }
+    optional {
+        pub limit_tokens: Option<u64>,
+        pub compacted_up_to_id: Option<String>,
+        pub system_preview: Option<String>,
+        pub rules_preview: Option<Vec<String>>,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +259,7 @@ sparse_record! {
         pub summary: String,
     }
     optional {
+        pub argv: Option<Vec<String>>,
         pub exit_code: Option<i32>,
         pub duration_ms: Option<u64>,
     }
@@ -283,6 +293,7 @@ sparse_record! {
         pub reason: String,
     }
     optional {
+        pub call_id: Option<String>,
         pub is_high_impact: Option<bool>,
         pub is_config_write: Option<bool>,
         pub can_upgrade_to_workspace: Option<bool>,
@@ -427,6 +438,8 @@ sparse_record! {
         pub tool_calls: Option<Vec<ToolCallItem>>,
         pub call_id: Option<String>,
         pub tool_name: Option<String>,
+        pub executed_call: Option<ToolCallItem>,
+        pub skipped: Option<bool>,
         pub ok: Option<bool>,
         pub summary: Option<String>,
         pub output: Option<String>,
