@@ -22,7 +22,7 @@ Open the Porthole to follow your question through the files StarVessel read, the
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.0k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
 ![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
 
-**[Follow one turn](#follow-one-turn)** &nbsp;·&nbsp; **[The whole desk](#the-whole-desk)** &nbsp;·&nbsp; **[Quick start](#quick-start)** &nbsp;·&nbsp; **[Architecture](#architecture)** &nbsp;·&nbsp; **[Security and privacy](#security-and-privacy)** &nbsp;·&nbsp; **[Blueprint](docs/blueprint.md)** &nbsp;·&nbsp; **[Interactive architecture map](docs/architecture.html)**
+**[Follow one turn](#follow-one-turn)** &nbsp;·&nbsp; **[The whole desk](#the-whole-desk)** &nbsp;·&nbsp; **[Download & quick start](#quick-start)** &nbsp;·&nbsp; **[Architecture](#architecture)** &nbsp;·&nbsp; **[Security and privacy](#security-and-privacy)** &nbsp;·&nbsp; **[Blueprint](docs/blueprint.md)** &nbsp;·&nbsp; **[Interactive architecture map](docs/architecture.html)**
 
 <br>
 
@@ -213,7 +213,20 @@ Supports **macOS 14+ (`arm64`)** and **Windows 11 (`x64`)** (Windows `arm64` is 
 
 ## Quick start
 
-**1 · Check your environment and run the basic tests.** You need Rust `stable`, Node.js `>= 22.13`, and `pnpm` (`11.21.0`):
+**1 · Download and install [StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0)**
+
+| System | Installer | Installation |
+| --- | --- | --- |
+| macOS 14+ · Apple silicon | [DMG · 8.9 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-macos-arm64.dmg) | Open the DMG and drag StarVessel to Applications. |
+| Windows 11 x64 | [Standard · 7.1 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-setup.exe) | Recommended. If WebView2 is missing, the installer downloads it. |
+| Windows 11 x64 | [Offline · 290.5 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-offline-webview2-setup.exe) | Includes the full WebView2 runtime for installation without internet access. |
+
+Both Windows installers are unsigned. SmartScreen may display a warning on first launch. You can verify your download against [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.0.0/SHA256SUMS.txt).
+
+<details>
+<summary><b>Build from source (optional)</b></summary>
+
+**Check your environment and run the basic tests.** You need Rust `stable`, Node.js `>= 22.13`, and `pnpm` (`11.21.0`).
 
 On macOS, install Xcode Command Line Tools. On Windows, install MSVC C++ Build Tools, the Windows SDK, WebView2, PowerShell 7 and Git Bash for shell scripts. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
@@ -223,7 +236,7 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · Build the desktop app locally.** Run the command for your platform. Local macOS builds use ad hoc signing and require no Developer ID certificate.
+**Build the desktop app locally.** Run the command for your platform. Local macOS builds use ad hoc signing and require no Developer ID certificate.
 
 ```sh
 # macOS arm64 (local use only, writes the .dmg to dist/macos/)
@@ -233,12 +246,11 @@ bash scripts/package-macos.sh --ad-hoc
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>On Windows the script builds a lightweight standard installer and an offline installer that bundles the Evergreen Standalone WebView2. You can also run the **Package Windows** workflow by hand in GitHub Actions to get them. Both are unsigned for now (SmartScreen warns on first run) and have not yet been verified on real Windows 11 hardware.</sub>
+You can also run the **Package Windows** workflow manually in GitHub Actions to build both Windows installers.
 
-> [!NOTE]
-> **Which Windows installer should I download?** Usually `StarVessel-<version>-win-x64-setup.exe` (about 7 MB): Windows 11 ships with WebView2, and if it is missing the installer fetches it over the network. You only need `StarVessel-<version>-win-x64-offline-webview2-setup.exe` (about 290 MB) when the machine **has no WebView2 and cannot reach Microsoft's download servers during installation** (an offline machine, a corporate intranet, or a trimmed Windows image with WebView2 removed or disabled). It bundles the full WebView2 runtime and installs without any network access.
+</details>
 
-**3 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
+**2 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 
 The default is `deepseek / deepseek-flash`. Click **the model next to Send**. Pick a provider on the left and select or enter a model ID on the right. Suggestions come from local presets, configuration and session history. The app does not query your account for availability. Use “Manage keys” to add a missing key and return to the picker. Saving a key does not switch models.
 
@@ -361,10 +373,9 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the restricted CLI (`inspect` / `steer` / `cancel`), the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
-- [x] **Dual-OS CI and Git history secret scanning**: [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) on `main` passed Rust / Clippy / Tauri / UI unit tests / Playwright Chromium & WebKit in full on `macos-latest` and `windows-latest` (see the badge at the top for the latest status), including real Windows Named Pipe SDDL denial and Job Object tests.
-- [x] **macOS `arm64` signing and notarization results recorded in [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)**: Developer ID–signed `StarVessel.app` (21 MB) and `.dmg` (9.8 MB), notarized by Apple and stapled, so Gatekeeper reports Notarized Developer ID; the Keychain ACL smoke test passes.
-- [x] **Local macOS `arm64` test build.** The ad-hoc app is about 24 MiB and its DMG about 8.9 MiB. The app signature, bundled daemon handshake and DMG checksum were verified. The notarization above applies only to the linked revision.
-- [ ] **v2.0 release wrap-up.** Sign and notarize the release build and verify the offline WebView2 installer and CJK IME on Windows 11 hardware.
+- [x] **[StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0) is available.** All six [CI checks for the release tag](https://github.com/shin4/starvessel/actions/runs/51946034921) passed.
+- [x] **macOS `arm64`** builds of the app and DMG are signed with Developer ID. Apple notarized the DMG, and the ticket is stapled to it. Gatekeeper and Keychain access checks passed.
+- [x] **StarVessel passed acceptance tests on Windows 11 `x64` hardware.** The tests covered offline WebView2 installation, Chinese IME input, and `sv.exe` process management.
 
 ## License and contributing
 

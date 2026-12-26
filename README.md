@@ -22,7 +22,7 @@
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.0k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
 ![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
 
-**[跟着一轮走一遍](#跟着一轮走一遍)** &nbsp;·&nbsp; **[整张工作台](#整张工作台)** &nbsp;·&nbsp; **[快速开始](#快速开始)** &nbsp;·&nbsp; **[整体结构](#整体结构)** &nbsp;·&nbsp; **[安全与隐私](#安全与隐私)** &nbsp;·&nbsp; **[总蓝图](docs/blueprint.md)** &nbsp;·&nbsp; **[交互式架构图](docs/architecture.html)**
+**[跟着一轮走一遍](#跟着一轮走一遍)** &nbsp;·&nbsp; **[整张工作台](#整张工作台)** &nbsp;·&nbsp; **[下载与快速开始](#快速开始)** &nbsp;·&nbsp; **[整体结构](#整体结构)** &nbsp;·&nbsp; **[安全与隐私](#安全与隐私)** &nbsp;·&nbsp; **[总蓝图](docs/blueprint.md)** &nbsp;·&nbsp; **[交互式架构图](docs/architecture.html)**
 
 <br>
 
@@ -210,7 +210,20 @@ StarVessel 把整套运转搬到明面上：
 
 ## 快速开始
 
-**1 · 校验环境并运行基础测试**。需要 Rust `stable`、Node.js `>= 22.13` 与 `pnpm`（`11.21.0`）：
+**1 · 下载安装 [StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0)**
+
+| 系统 | 安装包 | 安装说明 |
+| --- | --- | --- |
+| macOS 14+ · Apple 芯片 | [DMG · 8.9 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-macos-arm64.dmg) | 打开 DMG，将 StarVessel 拖入「应用程序」。 |
+| Windows 11 x64 | [标准版 · 7.1 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-setup.exe) | 推荐。若系统缺少 WebView2，安装时会联网补装。 |
+| Windows 11 x64 | [离线版 · 290.5 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-offline-webview2-setup.exe) | 内置完整的 WebView2 运行时，可断网安装。 |
+
+两个 Windows 安装包均未签名，首次运行时可能出现 SmartScreen 提示。可对照 [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.0.0/SHA256SUMS.txt) 校验下载的文件。
+
+<details>
+<summary><b>从源码构建（可选）</b></summary>
+
+**校验环境并运行基础测试**。需要 Rust `stable`、Node.js `>= 22.13` 与 `pnpm`（`11.21.0`）。
 
 macOS 需要 Xcode Command Line Tools。Windows 需要 MSVC C++ 生成工具、Windows SDK、WebView2、PowerShell 7 和 Git Bash（用于运行 Bash 脚本）。参见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)。
 
@@ -220,7 +233,7 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · 在本机编译桌面应用**。按你的平台选择一条命令。macOS 本地构建使用临时签名，无需 Developer ID 证书。
+**在本机编译桌面应用**。按你的平台选择一条命令。macOS 本地构建使用临时签名，无需 Developer ID 证书。
 
 ```sh
 # macOS arm64（仅供本机使用，生成的 .dmg 位于 dist/macos/）
@@ -230,12 +243,11 @@ bash scripts/package-macos.sh --ad-hoc
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>Windows 脚本会生成轻量标准包与内置 Evergreen Standalone WebView2 的离线安装包，也可以在 GitHub Actions 手动运行 **Package Windows** 工作流拿到安装包；两者目前都未签名（首次运行会出现 SmartScreen 提示），尚未经过 Windows 11 真机验收。</sub>
+也可以在 GitHub Actions 中手动运行 **Package Windows** 工作流，生成两种 Windows 安装包。
 
-> [!NOTE]
-> **Windows 下载哪个安装包？** 一般下载 `StarVessel-<版本>-win-x64-setup.exe`（约 7 MB）即可：Windows 11 自带 WebView2，缺失时安装程序会联网自动补装。只有电脑**既没有 WebView2、安装时又连不上微软下载服务器**（断网电脑、政企内网、精简或禁用了 WebView2 的系统镜像）时，才需要 `StarVessel-<版本>-win-x64-offline-webview2-setup.exe`（约 290 MB），它内置完整的 WebView2 运行时，安装全程不联网。
+</details>
 
-**3 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
+**2 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
 
 默认使用 `deepseek / deepseek-flash`。点击**发送旁的模型名**。左栏选服务商，右栏选模型或输入完整模型 ID。列表来自本地预设、配置与会话记录，不会联网查询账号权限。缺少密钥时点「管理密钥」，保存后返回选择器。保存密钥本身不会切换模型。
 
@@ -356,10 +368,9 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 当前进度
 
 - [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、受限 CLI（`inspect` / `steer` / `cancel`）、Tauri v2 薄壳、固定系统前缀与尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
-- [x] **双端 CI 与 Git 历史密钥扫描**：`main` 上的 [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) 在 `macos-latest` 与 `windows-latest` 全量通过 Rust / Clippy / Tauri / UI 单测 / Playwright Chromium & WebKit（最新状态见页首徽章），含 Windows 原生 Named Pipe SDDL 拒止与 Job Object 实测。
-- [x] **macOS `arm64` 签名与公证实测（记录于 [e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2)）**：Developer ID 签名 `StarVessel.app`（21 MB）与 `.dmg`（9.8 MB）通过 Apple 公证并已 staple，Gatekeeper 识别为 Notarized Developer ID；Keychain ACL 冒烟通过。
-- [x] **本地 macOS `arm64` 测试包**。本次 ad-hoc 应用约 24 MiB，DMG 约 8.9 MiB，已校验应用签名、包内守护进程握手和 DMG 校验和。上面的公证记录仅适用于对应历史版本。
-- [ ] **v2.0 发布收尾**。对正式构建重新签名、公证，并在 Windows 11 真机验证离线 WebView2 安装包与中文 IME。
+- [x] **[v2.0.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.0.0)已发布**。[标签 CI](https://github.com/shin4/starvessel/actions/runs/51946034921) 的 6 项检查全部通过。
+- [x] **macOS `arm64`** 应用和 DMG 均已使用 Developer ID 签名。DMG 已通过 Apple 公证并附加公证票据，Gatekeeper 和钥匙串访问测试均通过。
+- [x] **Windows 11 `x64` 真机验收通过**，覆盖 WebView2 离线安装、中文输入法和 `sv.exe` 进程管理。
 
 ## 许可证与贡献
 

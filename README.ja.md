@@ -22,7 +22,7 @@
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.0k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
 ![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
 
-**[ターンをひとつ追ってみる](#ターンをひとつ追ってみる)** &nbsp;·&nbsp; **[デスク全景](#デスク全景)** &nbsp;·&nbsp; **[クイックスタート](#クイックスタート)** &nbsp;·&nbsp; **[全体構成](#全体構成)** &nbsp;·&nbsp; **[セキュリティとプライバシー](#セキュリティとプライバシー)** &nbsp;·&nbsp; **[ブループリント](docs/blueprint.md)** &nbsp;·&nbsp; **[インタラクティブ構成図](docs/architecture.html)**
+**[ターンをひとつ追ってみる](#ターンをひとつ追ってみる)** &nbsp;·&nbsp; **[デスク全景](#デスク全景)** &nbsp;·&nbsp; **[ダウンロードとクイックスタート](#クイックスタート)** &nbsp;·&nbsp; **[全体構成](#全体構成)** &nbsp;·&nbsp; **[セキュリティとプライバシー](#セキュリティとプライバシー)** &nbsp;·&nbsp; **[ブループリント](docs/blueprint.md)** &nbsp;·&nbsp; **[インタラクティブ構成図](docs/architecture.html)**
 
 <br>
 
@@ -213,7 +213,20 @@ StarVessel は、その仕組み全体を見える場所に出します。
 
 ## クイックスタート
 
-**1 · 環境を確認し、基本テストを実行する。** Rust `stable`、Node.js `>= 22.13`、`pnpm`（`11.21.0`）が必要です。
+**1 · [StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0) をダウンロードしてインストールする**
+
+| 対応環境 | インストーラー | インストール方法 |
+| --- | --- | --- |
+| macOS 14 以降 · Apple シリコン | [DMG · 8.9 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-macos-arm64.dmg) | DMG を開き、StarVessel を「アプリケーション」にドラッグします。 |
+| Windows 11 x64 | [標準版 · 7.1 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-setup.exe) | 通常はこちらを選んでください。WebView2 がない場合は、インストール時に自動でダウンロードします。 |
+| Windows 11 x64 | [オフライン版 · 290.5 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-offline-webview2-setup.exe) | WebView2 ランタイムを同梱しているため、インターネットに接続せずにインストールできます。 |
+
+Windows 版のインストーラーはどちらも未署名です。初回起動時に SmartScreen の警告が表示されることがあります。ダウンロードしたファイルは [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.0.0/SHA256SUMS.txt) で検証できます。
+
+<details>
+<summary><b>ソースからビルドする（任意）</b></summary>
+
+**環境を確認し、基本テストを実行する。** Rust `stable`、Node.js `>= 22.13`、`pnpm`（`11.21.0`）が必要です。
 
 macOS では Xcode Command Line Tools が必要です。Windows では MSVC C++ Build Tools、Windows SDK、WebView2、PowerShell 7、シェルスクリプト用の Git Bash をインストールしてください。[Tauri の前提条件](https://v2.tauri.app/start/prerequisites/)も参照してください。
 
@@ -223,7 +236,7 @@ pnpm install && pnpm run typecheck:ui && pnpm run test:ui && pnpm run build:ui
 bash scripts/check-invariants.sh
 ```
 
-**2 · デスクトップアプリをローカルでビルドする。** お使いの環境に合うコマンドを実行してください。macOS のローカルビルドにはアドホック署名を使うため、Developer ID 証明書は不要です。
+**デスクトップアプリをローカルでビルドする。** お使いの環境に合うコマンドを実行してください。macOS のローカルビルドにはアドホック署名を使うため、Developer ID 証明書は不要です。
 
 ```sh
 # macOS arm64（この Mac での使用に限定。dist/macos/ に .dmg を生成）
@@ -233,12 +246,11 @@ bash scripts/package-macos.sh --ad-hoc
 pwsh -File scripts/package-windows.ps1
 ```
 
-<sub>Windows ではスクリプトが軽量な標準インストーラーと、Evergreen Standalone WebView2 を同梱したオフラインインストーラーを生成します。GitHub Actions で **Package Windows** ワークフローを手動実行して入手することもできます。どちらも現時点では未署名（初回起動時に SmartScreen の警告が出ます）で、Windows 11 実機での検証はまだです。</sub>
+GitHub Actions で **Package Windows** ワークフローを手動で実行して、Windows 用の両インストーラーを作成することもできます。
 
-> [!NOTE]
-> **Windows ではどのインストーラーを選べばよいですか？** 通常は `StarVessel-<バージョン>-win-x64-setup.exe`（約 7 MB）で十分です。Windows 11 には WebView2 が標準搭載されており、見つからない場合はインストーラーがネットワーク経由で自動的に追加します。`StarVessel-<バージョン>-win-x64-offline-webview2-setup.exe`（約 290 MB）が必要なのは、そのマシンに **WebView2 がなく、インストール時に Microsoft のダウンロードサーバーにも接続できない** 場合だけです（オフラインのマシン、企業の閉域ネットワーク、WebView2 を削除・無効化した Windows イメージなど）。完全な WebView2 ランタイムを同梱しており、ネットワークに一切接続せずにインストールできます。
+</details>
 
-**3 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
+**2 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
 初期設定は `deepseek / deepseek-flash` です。**送信ボタンの隣のモデル名**をクリックします。左側でプロバイダーを選び、右側でモデル ID を選択または入力します。候補にはローカルのプリセット、設定、会話履歴を使用し、利用権限の問い合わせは行いません。キーがない場合は「Manage keys」で登録してから選択画面に戻ります。キーを保存してもモデルは切り替わりません。
 
@@ -361,10 +373,9 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 現在の進捗
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、制限付き CLI（`inspect` / `steer` / `cancel`）、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
-- [x] **両 OS の CI と Git 履歴のシークレット検査**：`main` の [e9724c9](https://github.com/shin4/starvessel/commit/e9724c9) は、`macos-latest` と `windows-latest` で Rust / Clippy / Tauri / UI 単体テスト / Playwright Chromium & WebKit がすべて通過（最新の状態はページ上部のバッジを参照）。Windows ネイティブの Named Pipe SDDL 拒否と Job Object の実測を含みます。
-- [x] **macOS `arm64` の署名と公証の検証結果（[e38fdb2](https://github.com/shin4/starvessel/commit/e38fdb2) に記録）**：Developer ID 署名済みの `StarVessel.app`（21 MB）と `.dmg`（9.8 MB）が Apple の公証に合格し staple 済み。Gatekeeper では Notarized Developer ID と表示されます。Keychain ACL のスモークテストにも合格。
-- [x] **macOS `arm64` ローカルテスト版**。ad-hoc 署名のアプリは約 24 MiB、DMG は約 8.9 MiB です。アプリの署名、同梱デーモンのハンドシェイク、DMG のチェックサムを検証しました。上記の公証はリンク先のバージョンにのみ適用されます。
-- [ ] **v2.0 リリースの仕上げ**。製品版の署名と公証、Windows 11 実機でのオフライン WebView2 インストーラーと CJK IME の検証。
+- [x] **[v2.0.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.0.0) を公開しました。** [リリースタグの CI](https://github.com/shin4/starvessel/actions/runs/51946034921) は全 6 項目に合格しました。
+- [x] **macOS `arm64`** 版のアプリと DMG は Developer ID で署名済みです。DMG は Apple の公証を受け、公証チケットを添付済みです。Gatekeeper の検証とキーチェーンへのアクセステストにも合格しました。
+- [x] **Windows 11 `x64` の実機検証に合格しました。** WebView2 のオフラインインストール、中国語 IME での入力、`sv.exe` のプロセス管理を確認しました。
 
 ## ライセンスとコントリビューション
 
