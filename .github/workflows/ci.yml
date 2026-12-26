@@ -51,7 +51,7 @@ jobs:
           # Check both sides of renames, including code moved into docs.
           if git diff --quiet --no-renames "$range" -- . \
             ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude)docs/architecture.html' \
-            ':(exclude,glob)docs/assets/**/*.png' ':(exclude,glob)docs/assets/**/*.svg'; then
+            ':(exclude,glob)docs/assets/**/*.png' ':(exclude,glob)docs/assets/**/*.svg' ':(exclude)site'; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet --no-renames "$range" -- \
             .github/workflows .cargo scripts packaging apps/desktop-tauri \
