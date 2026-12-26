@@ -1,7 +1,35 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { isDisallowedUriScheme, MarkdownBlocks } from '../components/MarkdownBlocks';
+import { isDisallowedUriScheme, MarkdownBlocks, parseMarkdownBlocks } from '../components/MarkdownBlocks';
 import { createFixtureClient } from '../core/fixture-client';
+
+describe('streaming Markdown boundaries', () => {
+  it('keeps an incomplete marker literal until content arrives', () => {
+    for (const prefix of ['# ', '####\t', '- ', '  *  ', '+ \t', '1. ', '  12.\t']) {
+      expect(parseMarkdownBlocks(prefix)).toEqual([{ kind: 'paragraph', text: prefix }]);
+      expect(parseMarkdownBlocks('前文\r\n' + prefix)).toEqual([{ kind: 'paragraph', text: '前文\n' + prefix }]);
+      const block = prefix.startsWith('#')
+        ? { kind: 'heading', level: prefix.trim().length, text: '正文' }
+        : { kind: 'list', ordered: /\d/.test(prefix), items: ['正文'] };
+      expect(parseMarkdownBlocks('前文\r\n' + prefix + '正文')).toEqual([
+        { kind: 'paragraph', text: '前文' }, block,
+      ]);
+    }
+  });
+
+  it('consumes every prefix and restores list, heading and code boundaries', () => {
+    const mixed = '- 一\n- 二\n1. 三\n2. 四\n### 结束\n```md\n+ \n```';
+    for (let i = 1; i <= mixed.length; i++) {
+      expect(parseMarkdownBlocks(mixed.slice(0, i))).not.toContainEqual({ kind: 'paragraph', text: '' });
+    }
+    expect(parseMarkdownBlocks(mixed)).toEqual([
+      { kind: 'list', ordered: false, items: ['一', '二'] },
+      { kind: 'list', ordered: true, items: ['三', '四'] },
+      { kind: 'heading', level: 3, text: '结束' },
+      { kind: 'code', lang: 'md', code: '+ ' },
+    ]);
+  });
+});
 
 describe('MarkdownBlocks WebView security baseline (#7)', () => {
   it('escapes raw HTML tags with zero script execution or raw DOM injection', () => {

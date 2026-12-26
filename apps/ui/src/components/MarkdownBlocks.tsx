@@ -26,6 +26,9 @@ type BlockNode =
 export function parseMarkdownBlocks(source: string): BlockNode[] {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
   const blocks: BlockNode[] = [];
+  const heading = /^(#{1,4})\s+(\S.*)$/s;
+  const unordered = /^\s*[-*+]\s+(\S.*)$/s;
+  const ordered = /^\s*\d+\.\s+(\S.*)$/s;
   let i = 0;
 
   while (i < lines.length) {
@@ -51,7 +54,7 @@ export function parseMarkdownBlocks(source: string): BlockNode[] {
     }
 
     // Headings (# to ####)
-    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(line);
+    const headingMatch = heading.exec(line);
     if (headingMatch) {
       const level = Math.min(4, headingMatch[1].length) as 1 | 2 | 3 | 4;
       blocks.push({ kind: 'heading', level, text: headingMatch[2].trim() });
@@ -95,32 +98,31 @@ export function parseMarkdownBlocks(source: string): BlockNode[] {
     }
 
     // Unordered or ordered list
-    const ulMatch = /^\s*[-*+]\s+(.+)$/.exec(line);
-    const olMatch = /^\s*\d+\.\s+(.+)$/.exec(line);
-    if (ulMatch || olMatch) {
-      const ordered = Boolean(olMatch);
+    const matcher = ordered.test(line) ? ordered : unordered;
+    if (matcher.test(line)) {
       const items: string[] = [];
-      const matcher = ordered ? /^\s*\d+\.\s+(.+)$/ : /^\s*[-*+]\s+(.+)$/;
       while (i < lines.length) {
         const m = matcher.exec(lines[i]);
         if (!m) break;
         items.push(m[1]);
         i += 1;
       }
-      blocks.push({ kind: 'list', ordered, items });
+      blocks.push({ kind: 'list', ordered: matcher === ordered, items });
       continue;
     }
 
-    // Paragraph: collect until blank line or structural opener
-    const paraLines: string[] = [];
+    // Always consume the unmatched line. A stream can stop at a marker
+    // plus whitespace before the heading or list item has any text.
+    const paraLines = [line];
+    i += 1;
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
       !lines[i].trimStart().startsWith('```') &&
-      !/^#{1,4}\s+/.test(lines[i]) &&
+      !heading.test(lines[i]) &&
       !lines[i].trimStart().startsWith('>') &&
-      !/^\s*[-*+]\s+/.test(lines[i]) &&
-      !/^\s*\d+\.\s+/.test(lines[i])
+      !unordered.test(lines[i]) &&
+      !ordered.test(lines[i])
     ) {
       paraLines.push(lines[i]);
       i += 1;

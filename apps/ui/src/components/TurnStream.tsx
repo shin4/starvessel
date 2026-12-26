@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { ArrowDown, ArrowUpRight, ChevronDown, ChevronRight, FileText, GitBranch, Pin, Plus, X } from 'lucide-react';
 import type {
   CoreClient,
@@ -11,12 +11,15 @@ import type {
 import {
   SCROLL_PIN_THRESHOLD_PX,
   indexTurns,
+  isNearBottom,
   type Inspection,
   type TurnIndex,
   resolveBlobPath,
   shouldUnpinAutoFollow,
 } from '../core/stream-reducer';
 import { getT, useT } from '../i18n';
+import { useTurnWindow } from './useTurnWindow';
+import { TurnList } from './TurnList';
 import { MarkdownBlocks } from './MarkdownBlocks';
 import { describeToolArgs, formatDurationMs, ruleCommand } from './request-history';
 
@@ -137,14 +140,39 @@ function HookRows({ entryId, hooks, inspect }: { entryId: string; hooks: HookApp
   );
 }
 
+// Keep only user interaction state, never offscreen DOM or a second copy of output.
+type OutputPositions = Map<string, { top: number; left: number }>;
+
+function ToolOutput({ id, text, positions }: { id: string; text: string; positions?: OutputPositions }) {
+  const restore = useCallback((pre: HTMLPreElement | null) => {
+    if (!pre || !positions) return;
+    const pos = positions.get(id);
+    if (pos) {
+      pre.scrollTop = pos.top;
+      pre.scrollLeft = pos.left;
+    }
+    return () => {
+      const { scrollTop: top, scrollLeft: left } = pre;
+      if (top || left) positions.set(id, { top, left });
+      else positions.delete(id);
+    };
+  }, [id, positions]);
+  return <pre ref={restore} className="sv-step-detail m-0 text-[11.5px] overflow-x-auto max-h-36">{text}</pre>;
+}
+
+type Disclosure = { open: boolean; setOpen: (open: boolean) => void };
+
 // JSONL v1 can contain old external-agent snapshots, including incomplete approvals.
 // They are inert history. Render log fragments as plain text, never as new controls.
-function ArchivedTrack({ track }: { track: PeerTrackUpdate }) {
+function ArchivedTrack({ track, open, setOpen }: { track: PeerTrackUpdate } & Disclosure) {
   const t = useT().turnStream;
   const status = track.status === 'done' ? t.peerDone : track.status === 'cancelled' ? t.peerStopped : t.uncertain;
   return (
-    <details className="sv-legacy-track mt-3 text-[13px]">
-      <summary>{t.archivedTrack(track.peerName)} · {status} · {formatElapsed(track.elapsedSecs)}</summary>
+    <details className="sv-legacy-track mt-3 text-[13px]" open={open}>
+      {/* A native toggle event can arrive after the row has already unmounted. */}
+      <summary onClick={e => { e.preventDefault(); setOpen(!open); }}>
+        {t.archivedTrack(track.peerName)} · {status} · {formatElapsed(track.elapsedSecs)}
+      </summary>
       <div className="sv-step-detail">
         <div>{track.handoffSummary} · {track.handoffDir}</div>
         <div>{track.progressText}</div>
@@ -159,10 +187,12 @@ function ArchivedTrack({ track }: { track: PeerTrackUpdate }) {
 function ChangeCards({
   changes,
   entryId,
+  open: showExternalList,
+  setOpen,
   onOpenDiff,
   onUndoTurn,
   onNotify,
-}: {
+}: Disclosure & {
   changes: FileChangeItem[];
   entryId: string;
   onOpenDiff: (change: FileChangeItem) => void;
@@ -172,7 +202,6 @@ function ChangeCards({
   const t = useT().turnStream;
   const svChanges = changes.filter((c) => c.source === 'starvessel');
   const externalChanges = changes.filter((c) => c.source !== 'starvessel');
-  const [showExternalList, setShowExternalList] = useState(false);
   const fromExec = externalChanges.some((c) => c.source === 'external_exec');
   const fromPeer = externalChanges.some((c) => c.source === 'external_peer');
   const externalOrigin = fromExec && fromPeer ? t.originExecAndPeer : fromPeer ? t.originPeer : 'exec';
@@ -215,7 +244,7 @@ function ChangeCards({
               type="button"
               className="sv-link"
               aria-expanded={showExternalList}
-              onClick={() => setShowExternalList((v) => !v)}
+              onClick={() => setOpen(!showExternalList)}
             >
               {showExternalList ? t.collapse : t.list}
             </button>
@@ -243,7 +272,7 @@ function ChangeCards({
 }
 
 type RenderBlock =
-  | { kind: 'entry'; entry: SessionEntry }
+  | { kind: 'entry'; id: string; entry: SessionEntry }
   | { kind: 'routine_group'; id: string; entries: SessionEntry[] };
 
 export function TurnStream({
@@ -277,6 +306,11 @@ export function TurnStream({
   const [editingNoteIdx, setEditingNoteIdx] = useState<number | null>(null);
   const [editingNoteText, setEditingNoteText] = useState('');
   const [expandedProcesses, setExpandedProcesses] = useState<Record<string, boolean>>({});
+  const outputPositions = useMemo<OutputPositions>(() => new Map(), [sessionId]);
+  const disclosure = (key: string): Disclosure => ({
+    open: Boolean(expandedProcesses[key]),
+    setOpen: open => setExpandedProcesses(prev => ({ ...prev, [key]: open })),
+  });
   const [showScrollPill, setShowScrollPill] = useState(false);
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -288,14 +322,11 @@ export function TurnStream({
 
   const { nodes, current: { notes } } = turns;
   const { renderBlocks, foldedCalls } = useMemo(() => {
-    const visible = entries.filter((e) => {
-      if (e.type === 'session_meta' || e.type === 'notes') return false;
-      if (e.type === 'meta') return Boolean(e.queued_kind || e.hook_applied?.length);
-      return true;
-    });
     const blocks: RenderBlock[] = [];
     const foldedCalls = new Set<string>();
-    for (const entry of visible) {
+    for (const entry of entries) {
+      if (entry.type === 'session_meta' || entry.type === 'notes') continue;
+      if (entry.type === 'meta' && !entry.queued_kind && !entry.hook_applied?.length) continue;
       if (isRoutineStreamEntry(entry)) {
         const owner = nodes.get(entry.id)?.assistant;
         if (owner && entry.call_id) foldedCalls.add(owner.id + '/' + entry.call_id);
@@ -308,31 +339,62 @@ export function TurnStream({
             continue;
           }
         }
-        blocks.push({ kind: 'routine_group', id: `group-${entry.id}`, entries: [entry] });
+        blocks.push({ kind: 'routine_group', id: entry.id, entries: [entry] });
       } else {
-        blocks.push({ kind: 'entry', entry });
+        blocks.push({ kind: 'entry', id: entry.id, entry });
       }
     }
-    return { renderBlocks: blocks, foldedCalls };
-  }, [entries, nodes]);
+    // Never allocate an estimated row for an assistant reduced to folded reads.
+    const renderBlocks = blocks.filter(block => {
+      if (block.kind !== 'entry' || block.entry.type !== 'assistant') return true;
+      const e = block.entry;
+      return !e.tool_calls || e.tool_calls.some(c => !foldedCalls.has(e.id + '/' + c.id))
+        || e.text || e.thought?.summary || e.hook_applied?.length || e.changes?.length
+        || e.peer_track || e.id === streamingEntryId;
+    });
+    return { renderBlocks, foldedCalls };
+  }, [entries, nodes, streamingEntryId]);
+
+  const { list, indices, enabled, update, reveal, tail } = useTurnWindow(
+    renderBlocks, sessionId, scrollerRef, pinnedToBottomRef, lastScrollTopRef,
+  );
 
   useImperativeHandle(ref, () => ({
-    reveal(entryId, hookId) {
-      const group = renderBlocks.find(b => b.kind === 'routine_group' && b.entries.some(e => e.id === entryId));
-      const key = group?.kind === 'routine_group' ? group.id : hookId ? entryId : null;
+    reveal(requestedId, hookId) {
+      let entryId = requestedId;
+      const index = renderBlocks.findIndex(block => {
+        if (block.kind === 'entry') return block.id === requestedId;
+        // A request consisting only of folded calls has no standalone row.
+        const target = block.entries.find(e => e.id === requestedId
+          || (e.type === 'tool_result' && nodes.get(e.id)?.assistant?.id === requestedId));
+        if (target) entryId = target.id;
+        return Boolean(target);
+      });
+      if (index < 0) return;
+      const block = renderBlocks[index];
+      const key = block.kind === 'routine_group' ? block.id : hookId ? entryId : null;
       pinnedToBottomRef.current = false;
+      programmaticScrollRef.current = false;
       if (key) setExpandedProcesses(prev => ({ ...prev, [key]: true }));
-      window.requestAnimationFrame(() => {
+      reveal(index, () => {
         const root = scrollerRef.current;
+        if (!root) return;
         const id = hookId ? entryId + '/' + hookId : entryId;
-        const el = root?.querySelector<HTMLElement>(`[data-trace-id="${CSS.escape(id)}"]`)
-          ?? root?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
+        const el = root.querySelector<HTMLElement>(`[data-trace-id="${CSS.escape(id)}"]`)
+          ?? root.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`);
         if (!el) return;
-        el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        // Position after expansion, before the resize observer can re-pin the
+        // old bottom during a smooth scroll (also happens on short lists).
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        lastScrollTopRef.current = root.scrollTop;
+        // An already visible target may never emit a scroll event.
+        const atTail = isNearBottom(root.scrollTop, root.clientHeight, root.scrollHeight);
+        pinnedToBottomRef.current = atTail;
+        setShowScrollPill(!atTail);
         el.querySelector<HTMLElement>('.sv-inspect-link')?.focus({ preventScroll: true });
       });
     },
-  }), [renderBlocks]);
+  }), [renderBlocks, nodes, reveal]);
 
   const scrollToBottomInstant = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -341,25 +403,28 @@ export function TurnStream({
     lastScrollTopRef.current = scroller.scrollTop;
   }, []);
 
+  useLayoutEffect(() => {
+    setExpandedProcesses(prev => Object.keys(prev).length ? {} : prev);
+  }, [sessionId]);
+
   // Re-pin to bottom on session switch or explicit send signal
-  useEffect(() => {
+  useLayoutEffect(() => {
     pinnedToBottomRef.current = true;
     programmaticScrollRef.current = false;
     setShowScrollPill(false);
-    const raf = window.requestAnimationFrame(() => {
-      scrollToBottomInstant();
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [sessionId, scrollToBottomSignal, scrollToBottomInstant]);
+    tail();
+    scrollToBottomInstant();
+  }, [sessionId, scrollToBottomSignal, scrollToBottomInstant, tail]);
 
   // Open inline notes editor when triggered from Composer `让 AI 记住` button
   useEffect(() => {
     if (openNotesSignal <= 0) return;
     setAddingNote(true);
+    pinnedToBottomRef.current = false;
     const scroller = scrollerRef.current;
     if (scroller) {
       programmaticScrollRef.current = false;
-      scroller.scrollTo({ top: 0, behavior: 'smooth' });
+      scroller.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   }, [openNotesSignal]);
 
@@ -370,7 +435,7 @@ export function TurnStream({
     const ro = new ResizeObserver(() => {
       const scroller = scrollerRef.current;
       if (!scroller) return;
-      if (pinnedToBottomRef.current) {
+      if (pinnedToBottomRef.current && !enabled) {
         scroller.scrollTop = scroller.scrollHeight;
         lastScrollTopRef.current = scroller.scrollTop;
         setShowScrollPill(false);
@@ -381,7 +446,7 @@ export function TurnStream({
     });
     ro.observe(content);
     return () => ro.disconnect();
-  }, []);
+  }, [enabled]);
 
   // Secondary bottom sentinel observer to clear floating pill reliably across Chromium & WKWebView
   useEffect(() => {
@@ -392,7 +457,7 @@ export function TurnStream({
       (ioEntries) => {
         const first = ioEntries[0];
         if (!first) return;
-        if (first.isIntersecting) {
+        if (first.isIntersecting && isNearBottom(scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight, 1)) {
           programmaticScrollRef.current = false;
           pinnedToBottomRef.current = true;
           setShowScrollPill(false);
@@ -417,6 +482,9 @@ export function TurnStream({
       clientHeight: scroller.clientHeight,
       scrollHeight: scroller.scrollHeight,
       isProgrammaticScroll: programmaticScrollRef.current,
+      // Pause on the first upward step even if the next chunk adds a line
+      // before the wheel has travelled the normal re-attach distance.
+      threshold: curTop < prevTop && !programmaticScrollRef.current ? 1 : SCROLL_PIN_THRESHOLD_PX,
     });
     if (action === 'pin') {
       programmaticScrollRef.current = false;
@@ -426,7 +494,8 @@ export function TurnStream({
       pinnedToBottomRef.current = false;
       setShowScrollPill(true);
     }
-  }, []);
+    update();
+  }, [update]);
 
   const handleUserScrollInterrupt = useCallback(() => {
     programmaticScrollRef.current = false;
@@ -438,6 +507,11 @@ export function TurnStream({
     programmaticScrollRef.current = true;
     setShowScrollPill(false);
     if (!scroller) return;
+    if (enabled) {
+      tail();
+      scrollToBottomInstant();
+      return;
+    }
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -445,7 +519,7 @@ export function TurnStream({
       top: scroller.scrollHeight,
       behavior: prefersReduced ? 'auto' : 'smooth',
     });
-  }, []);
+  }, [enabled, tail, scrollToBottomInstant]);
 
   const handleAddNote = () => {
     const trimmed = noteDraft.trim();
@@ -477,7 +551,7 @@ export function TurnStream({
     }
   };
 
-  const renderToolResultStep = (entry: SessionEntry) => {
+  const renderToolResultStep = (entry: SessionEntry, copying: boolean) => {
     const failed = entry.ok === false || entry.interrupted || entry.uncertain;
     return (
       <div key={entry.id} className="sv-step" data-testid="tool-result-row" data-trace-id={entry.id}>
@@ -516,7 +590,7 @@ export function TurnStream({
           )}
         </span>
         {entry.output && entry.output !== entry.summary && (
-          <pre className="sv-step-detail m-0 text-[11.5px] overflow-x-auto max-h-36">{entry.output}</pre>
+          <ToolOutput id={entry.id} text={entry.output} positions={copying ? undefined : outputPositions} />
         )}
       </div>
     );
@@ -530,6 +604,7 @@ export function TurnStream({
         ref={scrollerRef}
         data-testid="turn-stream-scroller"
         className="sv-scroll sv-turn-scroller flex-1 min-h-0 px-7 pt-5 pb-10"
+        style={enabled ? { overflowAnchor: 'none' } : undefined}
         onScroll={handleScroll}
         onWheel={handleUserScrollInterrupt}
         onTouchStart={handleUserScrollInterrupt}
@@ -675,8 +750,14 @@ export function TurnStream({
           )}
 
           {/* Editorial turn stream: 48px mono turn rail, questions in 600, routine process collapsed to 1 quiet line */}
-          <ol className="m-0 p-0 list-none flex flex-col">
-            {renderBlocks.map((block, blockIdx) => {
+          <TurnList ref={list} indices={indices}>
+            {(blockIdx, copying) => {
+              const block = renderBlocks[blockIdx];
+              const item = {
+                'data-entry-id': block.id,
+                'aria-posinset': blockIdx + 1,
+                'aria-setsize': renderBlocks.length,
+              };
               if (block.kind === 'routine_group') {
                 const first = block.entries[0];
                 const resolvedTurn = nodes.get(first.id)?.number;
@@ -706,7 +787,7 @@ export function TurnStream({
                 return (
                   <li
                     key={block.id}
-                    data-entry-id={first.id}
+                    {...item}
                     className="sv-turn-row mt-2.5"
                     onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                   >
@@ -739,7 +820,7 @@ export function TurnStream({
                         <div className="sv-steps mt-1.5">
                           {block.entries.map((item) =>
                             item.type === 'tool_result' ? (
-                              renderToolResultStep(item)
+                              renderToolResultStep(item, copying)
                             ) : item.hook_applied ? (
                               <HookRows inspect={onInspectEntry} key={item.id} entryId={item.id} hooks={item.hook_applied} />
                             ) : null,
@@ -758,10 +839,11 @@ export function TurnStream({
               const undoTargetTurnId = nodes.get(entry.id)?.user?.id ?? entry.id;
 
               if (entry.type === 'user') {
+                if (copying && !entry.branch_label) return [turnNum, entry.text, t.fork].join('\n');
                 return (
                   <li
                     key={entry.id}
-                    data-entry-id={entry.id}
+                    {...item}
                     className="sv-turn-row group"
                     style={{ marginBlockStart: blockIdx === 0 ? 0 : 28 }}
                     onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
@@ -807,7 +889,7 @@ export function TurnStream({
               const feedback = entry.type === 'feedback';
               if (unsent || feedback || entry.type === 'steer' || entry.type === 'follow_up') {
                 return (
-                  <li key={entry.id} className="sv-turn-row mt-3">
+                  <li key={entry.id} {...item} className="sv-turn-row mt-3">
                     <span aria-hidden="true" />
                     <div className="sv-steps">
                       <div className="sv-step">
@@ -838,15 +920,16 @@ export function TurnStream({
                 return (
                   <li
                     key={entry.id}
-                    data-entry-id={entry.id}
+                    {...item}
                     className="sv-turn-row mt-3"
                     onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                   >
                     <span aria-hidden="true" />
                     <div className="min-w-0">
-                      <div className="sv-steps">{renderToolResultStep(entry)}</div>
+                      <div className="sv-steps">{renderToolResultStep(entry, copying)}</div>
                       {entry.changes && entry.changes.length > 0 && (
                         <ChangeCards
+                          {...disclosure('changes/' + entry.id)}
                           changes={entry.changes}
                           entryId={undoTargetTurnId}
                           onOpenDiff={onOpenDiff}
@@ -861,7 +944,7 @@ export function TurnStream({
 
               if (entry.type === 'meta' && entry.hook_applied && entry.hook_applied.length > 0) {
                 return (
-                  <li key={entry.id} data-entry-id={entry.id} className="sv-turn-row mt-3">
+                  <li key={entry.id} {...item} className="sv-turn-row mt-3">
                     <span aria-hidden="true" />
                     <div className="sv-steps">
                       <HookRows inspect={onInspectEntry} entryId={entry.id} hooks={entry.hook_applied} />
@@ -892,13 +975,17 @@ export function TurnStream({
               }
               const hookMs = runHooks.reduce((sum, h) => sum + (h.durationMs ?? 0), 0);
               const calls = entry.tool_calls?.filter(c => !foldedCalls.has(entry.id + '/' + c.id));
-              if (calls?.length === 0 && !entry.text && !hasThought && !allHooks.length
-                && !entry.changes?.length && !entry.peer_track && !isStreamingThis) return null;
+
+              // Avoid a temporary React tree for plain replies on large copies.
+              // Formatted text, links and disclosures still use the visible UI.
+              if (copying && !isStreamingThis && !allHooks.length && !hasThought && !calls?.length
+                && !entry.changes?.length && !entry.peer_track && entry.text
+                && !/[\r\n`*#>]|\]\(|^\s*(?:[-+]|\d+\.)\s/.test(entry.text)) return entry.text;
 
               return (
                 <li
                   key={entry.id}
-                  data-entry-id={entry.id}
+                  {...item}
                   className="sv-turn-row mt-2.5"
                   onClick={() => resolvedTurn && onSelectTurn(resolvedTurn)}
                 >
@@ -978,6 +1065,7 @@ export function TurnStream({
                     {/* Honest file change rows — ALWAYS directly visible */}
                     {entry.changes && entry.changes.length > 0 && (
                       <ChangeCards
+                        {...disclosure('changes/' + entry.id)}
                         changes={entry.changes}
                         entryId={undoTargetTurnId}
                         onOpenDiff={onOpenDiff}
@@ -987,7 +1075,7 @@ export function TurnStream({
                     )}
 
                     {/* External collaborator sub-track — ALWAYS directly visible */}
-                    {entry.peer_track && <ArchivedTrack track={entry.peer_track} />}
+                    {entry.peer_track && <ArchivedTrack track={entry.peer_track} {...disclosure('track/' + entry.id)} />}
 
                     {isStreamingThis && (
                       <div className="flex items-center gap-2 pt-3 text-[13px]" style={{ color: 'var(--sv-ink-subtle)' }}>
@@ -1002,8 +1090,8 @@ export function TurnStream({
                   </div>
                 </li>
               );
-            })}
-          </ol>
+            }}
+          </TurnList>
 
           {/* Bottom sentinel for IntersectionObserver auto-follow */}
           <div ref={bottomSentinelRef} className="h-px w-full shrink-0" aria-hidden="true" />

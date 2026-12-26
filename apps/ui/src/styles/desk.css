@@ -639,6 +639,10 @@ kbd,
   contain-intrinsic-size: auto none auto 96px;
 }
 
+/* innerText must include every paragraph in a clipboard batch, even offscreen. */
+.sv-copy-rows { position: fixed; inset: 0; opacity: 0; overflow: clip; }
+.sv-copy-rows .sv-deferred-block { content-visibility: visible; }
+
 /* Auto-sizing native <textarea> with progressive enhancement + CSS Grid fallback */
 .sv-composer-field {
   display: grid;

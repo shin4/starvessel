@@ -333,7 +333,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索 | 2,471 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
 | [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,131 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、許可範囲内のファイル表示、厳格な CSP | 1,064 LOC | 5 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 12,775 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 77/77 + Playwright 50/50 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,494 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 91/91 + Playwright 62/62 |
 
 </details>
 

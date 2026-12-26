@@ -330,7 +330,7 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索 | 2,471 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
 | [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,131 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、限域定位文件、严格 CSP | 1,064 LOC | 5 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 12,775 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 77/77 + Playwright 50/50 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 13,494 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 91/91 + Playwright 62/62 |
 
 </details>
 
