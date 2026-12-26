@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="a2phid-dark" x1="20" y1="12" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#191C22"/>
+      <stop offset="100%" stop-color="#0B0C0E"/>
+    </linearGradient>
+    <linearGradient id="a2phid-wing" x1="43.377743" y1="140" x2="192.120000" y2="65" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7F6F3"/>
+      <stop offset="100%" stop-color="#DCDAD2"/>
+    </linearGradient>
+    <linearGradient id="a2phid-keel" x1="116.688239" y1="142.521820" x2="140.000000" y2="186.000000" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A8F9B"/>
+      <stop offset="100%" stop-color="#555A66"/>
+    </linearGradient>
+    <linearGradient id="a2phid-v" x1="78" y1="145.494" x2="134" y2="188.565" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6D42"/>
+      <stop offset="100%" stop-color="#EA4B1E"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#a2phid-dark)"/>
+  <rect x="13" y="13" width="230" height="230" rx="53" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+  <path d="M 67.205354 165.996654 A 71.691943 71.691943 0 0 0 193.477674 157.196042" stroke="rgba(244,243,239,0.18)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M 100.616115 55.992086 C 101.794812 69.743559 104.938006 72.886753 118.689479 74.065450 C 104.938006 75.244148 101.794812 78.387342 100.616115 92.138815 C 99.437417 78.387342 96.294223 75.244148 82.542750 74.065450 C 96.294223 72.886753 99.437417 69.743559 100.616115 55.992086 Z" fill="#FF5B2E"/>
+  <path d="M 43.377743228706 140.000000000000 L 192.120000000000 65.000000000000 L 112.000000000000 138.000000000000 Z" fill="url(#a2phid-wing)"/>
+  <path d="M 78.000000000000 145.493692220358 L 110.400000000000 144.549392177648 L 134.000000000000 188.565160723819 Z" fill="url(#a2phid-v)"/>
+  <path d="M 116.688239464832 142.521819655944 L 196.497743228706 69.804723116218 L 140.000000000000 186.000000000000 Z" fill="url(#a2phid-keel)"/>
+</svg>
