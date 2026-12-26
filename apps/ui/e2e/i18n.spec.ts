@@ -10,7 +10,7 @@ test.describe('StarVessel v2 English interface', () => {
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page).toHaveTitle('StarVessel');
-    await expect(page.getByTestId('empty-desk-state')).toContainText('The easiest Agent Harness to understand');
+    await expect(page.getByTestId('empty-desk-state')).toContainText('An Agent Harness you can understand');
     await expect(page.getByTestId('toggle-porthole')).toContainText('Porthole');
     await expect(page.getByTestId('open-command-palette')).toHaveCount(0);
 
@@ -76,7 +76,7 @@ test.describe('StarVessel v2 English interface', () => {
     // The pin survives a reload even though the system language is English
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
-    await expect(page.getByTestId('empty-desk-state')).toContainText('最容易理解的 Agent Harness');
+    await expect(page.getByTestId('empty-desk-state')).toContainText('看得懂的 Agent Harness');
 
     // Back to following the system
     await page.getByTestId('empty-configure-key-btn').click();

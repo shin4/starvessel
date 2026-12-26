@@ -11,7 +11,7 @@
 
 ### AI 和 Harness 是这么干活的。
 
-**最容易理解的 Agent Harness。**<br>
+**看得懂的 Agent Harness。**<br>
 推开舷窗，顺着你的问题看星舟读了哪些文件、执行了什么命令、最后得到了什么结果。
 
 <picture>

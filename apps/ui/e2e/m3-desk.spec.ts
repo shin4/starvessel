@@ -271,7 +271,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     const emptyState = page.getByTestId('empty-desk-state');
     await expect(emptyState).toBeVisible();
     await expect(emptyState).toContainText('星舟');
-    await expect(emptyState).toContainText('最容易理解的 Agent Harness');
+    await expect(emptyState).toContainText('看得懂的 Agent Harness');
     await expect(emptyState).not.toContainText('明窗');
 
     // Open BYOK Settings directly from empty onboarding

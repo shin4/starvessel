@@ -11,7 +11,7 @@
 
 ### AI と Harness は、こうやって仕事をしている。
 
-**いちばん理解しやすい Agent Harness。**<br>
+**仕組みがわかる Agent Harness。**<br>
 舷窓（Porthole）を開くと、送った質問から、星舟が読んだファイル、実行したコマンド、その結果まで順にたどれます。
 
 <picture>

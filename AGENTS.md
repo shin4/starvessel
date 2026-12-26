@@ -2,7 +2,7 @@
 
 ## Product Positioning & North Star
 
-StarVessel v2 is a **100% local-first BYOK desktop Agent Harness** for **developers and technical power users** (macOS 14+ `arm64` & Windows 11 `x64`; Windows `arm64` experimental until v2.1). Public tagline: **「最容易理解的 Agent Harness」— AI 和 Harness 是这么干活的。**
+StarVessel v2 is a **100% local-first BYOK desktop Agent Harness** for **developers and technical power users** (macOS 14+ `arm64` & Windows 11 `x64`; Windows `arm64` experimental until v2.1). Public tagline: **「看得懂的 Agent Harness」— AI 和 Harness 是这么干活的。**
 
 - **Core Positioning**: We are **not** trying to build the strongest black-box harness, **not** trying to build the most comprehensive all-in-one platform, and **not** blindly following Pi's minimalist dogma. Our north star is twofold: **(1) make the Agent's data, context, rule, and tool flow inside the Harness transparent and easy to understand**, and **(2) help users grow together with their Harness and AI** (from smooth Day-1 use → understanding how context/loop/cache work → shaping rules and workflows into their own desk).
 - **Keywords**: Transparent flow, restrained & purposeful (cut baggage, keep clarity and helpful guardrails), high-performance, user-growth-oriented (built for users to see through and shape their Agent via the 「舷窗」 Porthole, **not** for compliance auditors), cleanly pluggable (anti-DSH), and high-craft Chinese-first UI/UX.

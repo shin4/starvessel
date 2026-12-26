@@ -1,8 +1,8 @@
 # 参与贡献 · Contributing
 
-感谢你愿意花时间。StarVessel 的目标是「最容易理解的 Agent Harness」，所以我们宁可少做，也要保持小而清楚。动手之前请先读这两份：
+感谢你愿意花时间。StarVessel 的目标是「看得懂的 Agent Harness」，所以我们宁可少做，也要保持小而清楚。动手之前请先读这两份：
 
-Thanks for taking the time. StarVessel aims to be the easiest Agent Harness to understand, so it would rather do less and stay small and clear. Please read these two first:
+Thanks for taking the time. StarVessel aims to be an Agent Harness you can understand, so it would rather do less and stay small and clear. Please read these two first:
 
 - [AGENTS.md](AGENTS.md)：产品定位、Crate 边界与不可妥协的安全不变量。<br>Product positioning, crate boundaries, and the non-negotiable safety invariants.
 - [docs/blueprint.md](docs/blueprint.md)：完整设计（中文）。<br>The full design, written in Chinese.

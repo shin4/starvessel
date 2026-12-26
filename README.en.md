@@ -11,7 +11,7 @@
 
 ### This is how AI and a Harness get work done.
 
-**The easiest Agent Harness to understand.**<br>
+**An Agent Harness you can understand.**<br>
 Open the Porthole to follow your question through the files StarVessel read, the commands it ran, and the result.
 
 <picture>

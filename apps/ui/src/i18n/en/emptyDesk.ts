@@ -9,7 +9,7 @@ export const emptyDesk: Messages['emptyDesk'] = {
   chatDesc: 'No folder access',
   configureKey: 'Set API key',
   configureKeyDesc: 'Kept in the system keychain',
-  headline: 'The easiest Agent Harness to understand',
+  headline: 'An Agent Harness you can understand',
   tagline: 'This is how AI and a Harness get work done. Open the Porthole to see what StarVessel read and did.',
   pledge:
     'No telemetry · no cloud account · no cloud sync. Model requests go to your configured provider. Authorized commands and rules can also access the network.',
