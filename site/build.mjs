@@ -8,7 +8,9 @@
  * the sv-core source (kernel figure and line count), the sample rule in the README,
  * and the demo session strings in the UI fixture.
  */
+import { createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
+import { pipeline } from 'node:stream';
 import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, extname, join, normalize } from 'node:path';
@@ -87,6 +89,10 @@ export async function build() {
     cp(join(here, 'site.js'), join(dist, 'site.js')),
     cp(join(here, 'assets'), join(dist, 'assets'), { recursive: true, filter: (path) => !path.endsWith('han.txt') }),
   ]);
+  // Use the same covers as the README when the browser requires a second click.
+  for (const name of ['porthole-demo-zh.webp', 'en/porthole-demo-en.webp']) {
+    await cp(join(repo, 'docs/assets', name), join(dist, 'assets/img', name.split('/').pop()));
+  }
   return lines;
 }
 
@@ -108,6 +114,25 @@ async function refresh() {
   await building;
 }
 
+// Preview the same single-range requests used by native players for seeking on Pages.
+async function serveMovie(req, res, file) {
+  const { size } = await stat(file);
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  const headers = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  let start = 0, end = size - 1;
+  if (range) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+    if (start > end) return res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  res.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': end - start + 1 });
+  if (req.method === 'HEAD') return res.end();
+  pipeline(createReadStream(file, { start, end }), res, (error) => {
+    if (error && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(error);
+  });
+}
+
 function serve(port) {
   createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
@@ -117,6 +142,7 @@ function serve(port) {
     if (file === '.' || file.endsWith('/')) file = join(file, 'index.html');
     try {
       if (file.endsWith('.html')) await refresh();
+      if (file.endsWith('.mp4')) return await serveMovie(req, res, join(dist, file));
       const body = await readFile(join(dist, file));
       res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
     } catch (error) {

@@ -26,7 +26,9 @@
 
 <br>
 
-<img src="docs/assets/hero-concept.png" width="832" alt="StarVessel 核心概念：中心折纸星梭代表 AI 模型思考，外环由 01 装填上下文、02 规则与确认、03 工具回流构成的 Harness 透明工作台——AI 负责思考，Harness 负责把每一步摊在明面上">
+<a href="https://shin4.github.io/starvessel/#demo">
+  <img src="docs/assets/porthole-demo-zh.webp" width="832" alt="观看 30 秒舷窗演示，一条消息，两次请求。跟着测试结果看它如何进入下一次请求。">
+</a>
 
 </div>
 

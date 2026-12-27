@@ -644,6 +644,77 @@ function bindKernel() {
   lineRange.addEventListener('keydown', (event) => { if (event.key === 'Enter') $('#codeLink').click(); });
 }
 
+/* ---- The 30-second film -------------------------------------------------------------------- */
+
+const player = $('#player');
+
+function bindPlayer() {
+  // Keep native controls inert too. WebKit prepares them even in a closed dialog.
+  const frame = $('.player__frame', player);
+  const video = $('video', $('template', frame).content);
+  const cover = $('button', frame);
+  const poster = $('img', cover);
+  const fallback = $('a', frame);
+  const play = async () => {
+    try {
+      await video.play();
+      cover.hidden = true;
+      video.inert = false;
+      video.focus({ preventScroll: true });
+    } catch (error) {
+      if (!player.open || error.name === 'AbortError') return;
+      // A README navigation doesn't always carry permission to play with sound.
+      if (error.name === 'NotAllowedError') {
+        poster.src = poster.dataset.src;
+        video.inert = true;
+        cover.hidden = false;
+        cover.focus({ preventScroll: true });
+      } else {
+        fallback.hidden = false;
+      }
+    }
+  };
+  const open = () => {
+    if (player.open) return;
+    if (drawer.open) drawer.close();
+    frame.prepend(video);
+    player.showModal();
+    video.src = fallback.href;
+    play();
+  };
+  for (const link of $$('.watch')) {
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open();
+    });
+  }
+  cover.addEventListener('click', play);
+  video.addEventListener('error', () => {
+    if (player.open) fallback.hidden = false;
+  });
+  $('.player__head button', player).addEventListener('click', () => player.close());
+  player.addEventListener('click', (event) => {
+    if (event.target === player) player.close();
+  });
+  player.addEventListener('close', () => {
+    if (player.open) return;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.remove();
+    video.inert = false;
+    cover.hidden = fallback.hidden = true;
+    if (location.hash === '#demo') history.replaceState(history.state, '', location.pathname + location.search);
+  });
+  const sync = () => {
+    if (location.hash === '#demo') open();
+    else if (player.open) player.close();
+  };
+  addEventListener('hashchange', sync);
+  sync();
+}
+
 /* ---- The page's own Porthole ---------------------------------------------------------------- */
 
 const drawer = $('#drawer');
@@ -661,6 +732,7 @@ function bindDrawer() {
     if (event.target === drawer || event.target.closest('.drawer__toc a')) drawer.close();
   });
   addEventListener('keydown', (event) => {
+    if (player.open) return;
     if ((event.metaKey || event.ctrlKey) && event.key === '.') { event.preventDefault(); toggle(); }
   });
 }
@@ -670,13 +742,26 @@ function fillLedger() {
   const seen = new Map();
   for (const entry of [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]) {
     const url = new URL(entry.name, location.href);
-    seen.set(url.origin + url.pathname, { url, size: entry.encodedBodySize || 0 });
+    const key = url.origin + url.pathname;
+    // An interrupted video range can report zero bytes even after playback started.
+    const movie = url.pathname.endsWith('.mp4');
+    const previous = movie && seen.get(key);
+    seen.set(key, {
+      url, size: (previous?.size || 0) + (entry.encodedBodySize || 0),
+      partial: movie && (previous?.partial || !entry.encodedBodySize),
+    });
   }
   const files = [...seen.values()].sort((a, b) => b.size - a.size);
-  const size = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
-  $('#ledgerSum').textContent = `${files.length} ${text.files} ${size(files.reduce((sum, file) => sum + file.size, 0))}`;
+  const size = (bytes, partial) => {
+    if (partial && !bytes) return text.unknown;
+    return `${partial ? '≥ ' : ''}${(bytes / 1024).toFixed(1)} KB`;
+  };
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  $('#ledgerSum').textContent = `${files.length} ${text.files} ${size(total, files.some((file) => file.partial))}`;
   $('#ledgerThird').textContent = files.filter((file) => file.url.origin !== location.origin).length;
-  $('#ledger').replaceChildren(...files.map((file) => el('li', {}, el('span', { textContent: file.url.pathname.split('/').pop() || 'index.html' }), el('span', { textContent: size(file.size) }))));
+  $('#ledger').replaceChildren(...files.map((file) => el('li', {},
+    el('span', { textContent: file.url.pathname.split('/').pop() || 'index.html' }),
+    el('span', { textContent: size(file.size, file.partial) }))));
 }
 
 function markToc() {
@@ -837,6 +922,7 @@ bindTurn();
 bindRules();
 bindKernel();
 bindDrawer();
+bindPlayer();
 loadKernel();
 if (live) bindHole();
 measure();
@@ -844,5 +930,5 @@ addEventListener('scroll', invalidate, { passive: true });
 addEventListener('resize', measure);
 document.fonts.ready.then(measure);
 shot.addEventListener('load', measure);
-// Same test as the inline script in the head. Never reload under someone who is typing.
-matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 520px)').addEventListener('change', () => { if (document.activeElement?.tagName !== 'INPUT') location.reload(); });
+// Same test as the inline script in the head. Don't interrupt typing or video playback.
+matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 520px)').addEventListener('change', () => { if (!player.open && document.activeElement?.tagName !== 'INPUT') location.reload(); });

@@ -5,6 +5,13 @@ const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
 export function page({ t, code, root, links, origin, lines: loc, rule, gate, gateHash }) {
   const url = code === 'zh' ? origin : `${origin}en/`;
   const otherHref = code === 'zh' ? 'en/' : '../';
+  const movie = `${root}assets/video/porthole-v3.1-${code}.mp4`;
+  // Both links also play the right file when scripts are disabled.
+  const watch = (cls, detail = '') => `<a class="${cls} watch" href="${movie}" aria-haspopup="dialog" aria-controls="player">
+    <svg width="14" height="16" viewBox="0 0 14 16" fill="none" aria-hidden="true"><path d="M1.5 1.5 12.5 8l-11 6.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    ${detail ? `<span class="watch__detail">${detail}</span>` : ''}<span class="watch__label">${t.demo.watch}</span>
+    <span class="mono">00:30</span>
+  </a>`;
   // Chinese has no spaces to break at, so let lines break between clauses first.
   const clauses = (body) => (code === 'zh' ? body.replace(/[^，。]+[，。]/g, '<span class="clause">$&</span>') : body);
   const scenes = ['hero', 'turn', 'app', 'rules', 'kernel', 'limits', 'download'];
@@ -13,7 +20,7 @@ export function page({ t, code, root, links, origin, lines: loc, rule, gate, gat
     thinking: t.hero.thinking, vessel: t.turn.who.vessel, model: t.turn.who.model, you: t.turn.who.you, read: t.turn.read,
     askRead: t.turn.askRead, running: t.turn.running, exit: t.turn.exit, editedExit: t.turn.editedExit,
     skipped: t.turn.skipped, skipReason: t.turn.skipReason, proposed: t.turn.proposed, actual: t.turn.actual,
-    replyRun: t.turn.replyRun, replySkip: t.turn.replySkip, files: t.drawer.files,
+    replyRun: t.turn.replyRun, replySkip: t.turn.replySkip, files: t.drawer.files, unknown: t.drawer.unknown,
   };
   const structured = {
     '@context': 'https://schema.org',
@@ -38,7 +45,7 @@ export function page({ t, code, root, links, origin, lines: loc, rule, gate, gat
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Nothing on this page may load from another origin. The browser enforces it. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' '${gateHash}'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' '${gateHash}'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>${t.title}</title>
   <meta name="description" content="${t.description}">
   <meta name="theme-color" content="#0B0C0E">
@@ -89,7 +96,7 @@ ${code === 'zh' ? `  <link rel="preload" href="${root}assets/fonts/han.woff2" as
     <h1 class="display">${lines(t.hero.lines)}</h1>
     <div class="hero__foot">
       <p class="hero__lead"><strong>${t.hero.lead}</strong><br>${t.hero.sub}</p>
-      <p class="hero__cta"><a class="btn btn--solid" href="#download">${t.hero.download}</a><a class="btn" href="${links.repo}">${t.hero.source}</a></p>
+      <p class="hero__cta"><a class="btn btn--solid" href="#download">${t.hero.download}</a>${watch('btn')}</p>
     </div>
   </div>
   <input class="range needs-live" id="heroRange" type="range" min="0" max="100" value="64" aria-label="${t.hero.move}">
@@ -164,6 +171,7 @@ ${t.turn.buckets.map((name, i) => `        <div><dt>${name}</dt><dd><span class=
     <div class="app__copy">
       <h2 class="display">${lines(t.app.title)}</h2>
       <p>${t.app.sub}</p>
+      ${watch('app__watch', t.demo.more)}
     </div>
     <picture>
       <source media="(max-width: 760px)" srcset="${root}assets/img/drawer-${code}.webp" width="758" height="1480">
@@ -238,6 +246,18 @@ ${t.limits.rows.map(([name, body]) => `      <div><dt>${name}</dt><dd>${clauses(
   </div>
 </section>
 </main>
+
+<dialog class="player" id="player" aria-labelledby="playerTitle">
+  <div class="player__head">
+    <h2 id="playerTitle">${t.demo.title}</h2>
+    <button type="button" aria-label="${t.demo.close}" autofocus>×</button>
+  </div>
+  <div class="player__frame">
+    <template><video controls playsinline preload="none" aria-label="${t.demo.title}"></video></template>
+    <button type="button" hidden aria-label="${t.demo.watch}"><img data-src="${root}assets/img/porthole-demo-${code}.webp" alt=""></button>
+    <a hidden href="${movie}">${t.demo.fallback}</a>
+  </div>
+</dialog>
 
 <dialog class="drawer" id="drawer" aria-label="${t.drawer.aria}">
   <div class="drawer__head"><h2>${t.drawer.toc}</h2><button type="button" id="drawerClose" aria-label="${t.drawer.close}">×</button></div>

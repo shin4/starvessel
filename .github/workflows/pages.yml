@@ -7,11 +7,13 @@ on:
     branches: [main]
     paths:
       - site/**
+      - docs/assets/**/porthole-demo-*.webp
       - crates/sv-core/src/**
       - .github/workflows/pages.yml
   pull_request:
     paths:
       - site/**
+      - docs/assets/**/porthole-demo-*.webp
       - crates/sv-core/src/**
       - .github/workflows/pages.yml
   workflow_dispatch:

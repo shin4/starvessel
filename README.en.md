@@ -26,14 +26,16 @@ Open the Porthole to follow your question through the files StarVessel read, the
 
 <br>
 
-<img src="docs/assets/hero-concept.png" width="832" alt="The core idea of StarVessel: the origami star shuttle at the centre is the AI model thinking; the ring around it is the Harness as a transparent workbench — 01 assembling context, 02 rules and confirmation, 03 tool results flowing back. The AI does the thinking, the Harness lays every step out in the open.">
+<a href="https://shin4.github.io/starvessel/en/#demo">
+  <img src="docs/assets/en/porthole-demo-en.webp" width="832" alt="Watch the 30-second Porthole demo. One message, two requests. Follow a test result into the next request.">
+</a>
 
 </div>
 
 <br>
 
 > [!NOTE]
-> The interface ships in Chinese and English: Chinese systems get Chinese, every other system language gets English, and you can pin either in Settings. The screenshots below show the English UI with offline test data. In a real session, text produced by the local daemon — errors, rule reminders, and the note under a confirmation — is still in Chinese for now. The concept art above was drawn with Chinese captions.
+> The interface ships in Chinese and English: Chinese systems get Chinese, every other system language gets English, and you can pin either in Settings. The screenshots below show the English UI with offline test data. In a real session, text produced by the local daemon — errors, rule reminders, and the note under a confirmation — is still in Chinese for now.
 
 ## Follow one turn
 
