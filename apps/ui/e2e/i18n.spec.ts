@@ -21,6 +21,9 @@ test.describe('StarVessel v2 English interface', () => {
     await page.getByTestId('empty-configure-key-btn').click();
     const settings = page.getByTestId('settings-dialog');
     await expect(settings).toContainText('Models & keys');
+    expect(await settings.innerText()).not.toMatch(CJK);
+    await page.getByTestId('settings-section-display').click();
+    await expect(page.getByTestId('settings-locale-zh')).toBeVisible();
     expect((await settings.innerText()).replace('中文', '')).not.toMatch(CJK);
   });
 
@@ -65,6 +68,7 @@ test.describe('StarVessel v2 English interface', () => {
     await page.goto('/?empty=1');
     await page.getByTestId('empty-configure-key-btn').click();
     const settings = page.getByTestId('settings-dialog');
+    await page.getByTestId('settings-section-display').click();
     await expect(page.getByTestId('settings-locale-system')).toHaveAttribute('aria-pressed', 'true');
 
     // Pin Chinese: the open page re-renders in place, no reload
@@ -80,6 +84,7 @@ test.describe('StarVessel v2 English interface', () => {
 
     // Back to following the system
     await page.getByTestId('empty-configure-key-btn').click();
+    await page.getByTestId('settings-section-display').click();
     await page.getByTestId('settings-locale-system').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(settings).toContainText('Models & keys');

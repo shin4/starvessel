@@ -232,7 +232,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(deepseek).toContainText('9f2a');
     await expect(page.getByTestId('provider-btn-local-magpie')).toContainText('192.0.2.10:3425');
 
-    await dialog.getByRole('button', { name: '关闭设置' }).click();
+    await dialog.getByRole('button', { name: '返回', exact: true }).click();
     await expect(dialog).not.toBeVisible();
 
     // 4. Native popover="auto" TrustMode & scope switcher in LeftRail clean single-row footer
@@ -280,7 +280,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await page.getByTestId('empty-configure-key-btn').click();
     await expect(page.getByTestId('settings-dialog')).toBeVisible();
     await expect(page.locator('#sv-settings-peers')).toHaveCount(0);
-    await page.getByRole('button', { name: '关闭设置' }).click();
+    await page.getByRole('button', { name: '返回', exact: true }).click();
 
     // Start pure chat session -> empty state disappears and composer becomes active
     await page.getByTestId('empty-new-chat-btn').click();
@@ -328,7 +328,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await page.getByTestId('error-open-settings-btn').click();
     await expect(page.getByTestId('settings-dialog')).toBeVisible();
     await expect(page.locator('#sv-settings-peers')).toHaveCount(0);
-    await page.getByRole('button', { name: '关闭设置' }).click();
+    await page.getByRole('button', { name: '返回', exact: true }).click();
 
     // 3. Normal live stream (thought_delta + text_delta before durable entry_added) renders cleanly once
     await composer.fill('验证活流渲染不重复');
@@ -403,4 +403,62 @@ test('edits vLLM Base URL with independent, explicit LAN consent and a derived k
   await expect(toggle).not.toBeChecked();
   await save.click();
   await expect(vllm).toContainText('service.example');
+});
+
+test('keeps the desk and settings clear of the macOS traffic lights, with an obvious way back', async ({ page }) => {
+  // The fixture client is loaded only outside Tauri, so turn the overlay flag on once it is requested.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
+  await page.route('**/core/fixture-client.ts*', async (route) => {
+    await page.evaluate(() => { Object.assign(window, { __TAURI__: {} }); });
+    await route.continue();
+  });
+  // Text and controls drawn inside the lights' corner (x=12..72px, y=12..28px, plus breathing room).
+  const inLights = (selector: string) => page.locator(selector).evaluate((root) => {
+    const hit = (r: DOMRect) => r.width > 0 && r.height > 0 && r.left < 78 && r.top < 34;
+    const found: string[] = [];
+    for (const el of root.querySelectorAll('button, svg')) if (hit(el.getBoundingClientRect())) found.push(el.outerHTML.slice(0, 80));
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      if ([...range.getClientRects()].some(hit)) found.push(walker.currentNode.textContent ?? '');
+    }
+    return found;
+  });
+
+  for (const viewport of [{ width: 1280, height: 840 }, { width: 960, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.getByTestId('macos-traffic-light-clearance')).toBeVisible();
+    expect(await inLights('.sv-desk-shell')).toEqual([]);
+
+    await page.getByTestId('open-settings-btn').click();
+    const dialog = page.getByTestId('settings-dialog');
+    await expect(dialog.getByRole('heading', { level: 1 })).toBeFocused();
+    expect(await inLights('[data-testid="settings-dialog"]')).toEqual([]);
+
+    // The way back leads the rail as a labelled, full-width control.
+    const back = dialog.getByRole('button', { name: '返回', exact: true });
+    const box = (await back.boundingBox())!;
+    expect(box.x).toBeLessThan(24);
+    expect(box.width).toBeGreaterThan(180);
+    expect(box.height).toBeGreaterThanOrEqual(32);
+
+    // Every provider keeps its editor in view, the last one included.
+    await dialog.getByTestId('provider-btn-vllm').click();
+    await expect(dialog.getByTestId('provider-base-url')).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByTestId('keychain-save-btn')).toBeInViewport({ ratio: 1 });
+
+    // An unsaved key survives a look at the other section, and is gone after going back.
+    const key = dialog.getByTestId('keychain-apikey-input');
+    await key.fill('unsaved');
+    await dialog.getByTestId('settings-section-display').click();
+    await expect(key).toBeHidden();
+    await expect(dialog.getByTestId('settings-theme-system')).toBeVisible();
+    await dialog.getByTestId('settings-section-keys').click();
+    await expect(key).toHaveValue('unsaved');
+    await back.click();
+    await expect(dialog).toBeHidden();
+    await expect(key).toHaveValue('');
+  }
 });

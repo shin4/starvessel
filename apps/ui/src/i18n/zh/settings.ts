@@ -1,8 +1,7 @@
 export const settings = {
   // Header and navigation
   title: '设置',
-  escHint: 'Esc 返回',
-  close: '关闭设置',
+  back: '返回',
   navAria: '设置分区',
   pledge: '零遥测 · 零云账号 · 零云同步。',
   configPathBefore: '配置明文存于 ',
@@ -10,20 +9,16 @@ export const settings = {
 
   // Section 1: models and keys
   keysTitle: '模型与密钥',
-  keysAria: '模型凭据与域名绑定',
+  providersAria: '提供方',
   forbiddenGet: '警告：检测到 keychain.get',
   keysNote: '密钥保存在系统钥匙串。保存后，界面仅显示脱敏提示。',
   localMagpie: '局域网 Magpie',
-  colProvider: '提供方',
-  colProtocol: '协议',
-  colHostKey: '服务主机 · 密钥',
-  colAction: '操作',
-  editing: '编辑中',
   configured: '已存密钥',
   notConfigured: '未配置',
-  apiKeyLabel: (provider: string) => `${provider} API Key`,
-  apiKeyPlaceholder: '输入新密钥以更新…',
-  baseUrlLabel: (provider: string) => `${provider} 服务地址（Base URL）`,
+  apiKey: 'API Key',
+  keyEnter: '输入密钥…',
+  keyReplace: '输入新密钥以更新…',
+  baseUrl: '服务地址（Base URL）',
   invalidUrl: '请输入完整的 HTTP 或 HTTPS 地址，不能包含账号、密码、查询参数或片段。',
   httpsNote: '当前地址使用 HTTPS，无需开启明文传输。',
   localNote: '本机回环地址可直接使用 HTTP，无需额外授权。',
@@ -40,14 +35,13 @@ export const settings = {
   lanHttp: '允许局域网明文 HTTP',
   lanHttpNote: (host: string) => `仅在可信网络中开启。密钥和请求内容将以明文发送至 ${host}。关闭时会阻止请求。`,
 
-  // Section 2: appearance
+  // Section 2: appearance and language
+  displayTitle: '外观与语言',
   themeTitle: '外观',
   themeAria: '外观主题',
   themeLight: '晨纸',
   themeDark: '星夜',
   themeSystem: '跟随系统',
-
-  // Section 3: language
   languageTitle: '语言',
   languageAria: '界面语言',
   languageNote: '只切换界面文案；本地服务的报错与规则提示暂时仍是中文。',
