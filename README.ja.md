@@ -20,7 +20,7 @@
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.0k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
-![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white) [![Product Hunt の注目プロダクトに選出](docs/assets/product-hunt-featured.svg)](https://www.producthunt.com/products/starvessel)
 
 **[ターンをひとつ追ってみる](#ターンをひとつ追ってみる)** &nbsp;·&nbsp; **[デスク全景](#デスク全景)** &nbsp;·&nbsp; **[ダウンロードとクイックスタート](#クイックスタート)** &nbsp;·&nbsp; **[全体構成](#全体構成)** &nbsp;·&nbsp; **[セキュリティとプライバシー](#セキュリティとプライバシー)** &nbsp;·&nbsp; **[ブループリント](docs/blueprint.md)** &nbsp;·&nbsp; **[インタラクティブ構成図](docs/architecture.html)**
 

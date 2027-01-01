@@ -242,7 +242,18 @@ ${t.limits.rows.map(([name, body]) => `      <div><dt>${name}</dt><dd>${clauses(
         <p>${t.download.win.note}<br><a href="${links.winOffline}">${t.download.win.offline}</a></p>
       </div>
     </div>
-    <footer><a href="${links.release}">${t.download.version}</a><a href="${links.sums}">${t.download.sums}</a><a href="${links.repo}">${t.download.source}</a><a href="${links.license}">${t.download.license}</a></footer>
+    <footer>
+      <div class="download__links">
+        <a href="${links.release}">${t.download.version}</a>
+        <a href="${links.sums}">${t.download.sums}</a>
+        <a href="${links.repo}">${t.download.source}</a>
+        <a href="${links.license}">${t.download.license}</a>
+      </div>
+      <a class="download__featured" href="${links.productHunt}" lang="en">
+        ${t.download.featured}
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 10 10 2M2 2h8v8" stroke="currentColor" stroke-width="1.3"/></svg>
+      </a>
+    </footer>
   </div>
 </section>
 </main>

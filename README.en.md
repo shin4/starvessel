@@ -20,7 +20,7 @@ Open the Porthole to follow your question through the files StarVessel read, the
 </picture>
 
 [![CI](https://github.com/shin4/starvessel/actions/workflows/ci.yml/badge.svg)](https://github.com/shin4/starvessel/actions/workflows/ci.yml) ![Rust Core](https://img.shields.io/badge/sv--core-2.0k%20LOC%20Sans--I%2FO-111111) ![Local First](https://img.shields.io/badge/100%25-Local%20BYOK-111111)<br>
-![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS%2014%2B%20arm64-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows%2011%20x64-0078D4?logo=windows&logoColor=white) [![Featured on Product Hunt](docs/assets/product-hunt-featured.svg)](https://www.producthunt.com/products/starvessel)
 
 **[Follow one turn](#follow-one-turn)** &nbsp;·&nbsp; **[The whole desk](#the-whole-desk)** &nbsp;·&nbsp; **[Download & quick start](#quick-start)** &nbsp;·&nbsp; **[Architecture](#architecture)** &nbsp;·&nbsp; **[Security and privacy](#security-and-privacy)** &nbsp;·&nbsp; **[Blueprint](docs/blueprint.md)** &nbsp;·&nbsp; **[Interactive architecture map](docs/architecture.html)**
 

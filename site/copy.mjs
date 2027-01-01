@@ -10,6 +10,7 @@
 const release = 'https://github.com/shin4/starvessel/releases/download/v2.0.0/';
 export const links = {
   repo: 'https://github.com/shin4/starvessel',
+  productHunt: 'https://www.producthunt.com/products/starvessel',
   release: 'https://github.com/shin4/starvessel/releases/tag/v2.0.0',
   mac: `${release}StarVessel-2.0.0-macos-arm64.dmg`,
   win: `${release}StarVessel-2.0.0-win-x64-setup.exe`,
@@ -126,6 +127,7 @@ const zh = {
     sums: 'SHA256SUMS',
     source: '源码',
     license: 'MIT 许可证',
+    featured: 'Featured on Product Hunt',
     version: 'v2.0.0',
   },
   drawer: {
@@ -248,6 +250,7 @@ const en = {
     sums: 'SHA256SUMS',
     source: 'Source',
     license: 'MIT license',
+    featured: 'Featured on Product Hunt',
     version: 'v2.0.0',
   },
   drawer: {
