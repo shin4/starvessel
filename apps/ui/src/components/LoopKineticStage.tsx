@@ -172,6 +172,12 @@ export function LoopKineticStage(props: LoopKineticStageProps) {
   // A running turn opens at its newest request and follows it until the user looks at something else.
   const follow = useRef(running || Boolean(pending));
   useLayoutEffect(() => {
+    // Reveal the selection once on open. Explicit step links handle their own scroll.
+    if (!inspection && !follow.current) {
+      scroller.current?.querySelector('.sv-request[data-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, []);
+  useLayoutEffect(() => {
     if (inspection) follow.current = false;
   }, [inspection]);
   useLayoutEffect(() => {

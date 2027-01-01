@@ -137,6 +137,17 @@ for (const fromChat of [false, true]) {
   });
 }
 
+test('opening a completed turn brings the selected request into view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/');
+  await page.getByTestId('confirm-approve-btn').click();
+  await expect(page.getByTestId('turn-stream-scroller')).toContainText('8 个用例全部通过');
+  await page.getByTestId('toggle-porthole').click();
+  const last = page.getByTestId('model-request').last();
+  await expect(last).toHaveAttribute('data-selected', 'true');
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
 test('keep the proposed and approved command separate, including long unbroken arguments', async ({ page }) => {
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.goto('/');
