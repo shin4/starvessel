@@ -666,6 +666,7 @@ export function App({ client }: { client: CoreClient }) {
             onDismissError={() => setDeskError(null)}
             onOpenSettings={() => { setSettingsProvider(activeSession.provider); setSettingsOpen(true); }}
             onReconnect={() => void reconnect()}
+            onCreateWorkspaceSession={hasSessions && !activeSession.workspace ? () => void handleCreateSession(true) : undefined}
             onOpenNotes={hasSessions ? () => setOpenNotesSignal((v) => v + 1) : undefined}
           />
         </main>

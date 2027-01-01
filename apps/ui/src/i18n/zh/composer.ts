@@ -57,6 +57,8 @@ export const composer = {
   skipReasonPlaceholder: '说明原因（将写回上下文让模型调整方案）',
 
   // Input and footer
+  chatOnly: '纯对话 · 未启用本地工具',
+  openWorkspace: '绑定目录并新建会话',
   inputLabel: '向星舟发送指令或在运行中插话',
   imeGuard: 'IME 组字中 · Enter 保护',
   remember: '让 AI 记住',

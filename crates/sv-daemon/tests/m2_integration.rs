@@ -201,6 +201,7 @@ async fn reads_overlap_and_writes_are_serial_and_paired_in_call_order() {
     fs::write(d.root.join("data"), "start").unwrap();
     d.start().await;
     let (req, tx) = d.next().await;
+    assert!(req.system[0].text.contains("相对工作区路径"));
     assert_eq!(
         req.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
         ["read", "write", "edit", "grep", "find", "exec"]
@@ -965,11 +966,32 @@ async fn cancel_running_exec_waits_for_external_scan_and_prevents_later_writes()
 }
 
 #[tokio::test]
+async fn losing_the_workspace_updates_capabilities_without_rewriting_the_prefix() {
+    let mut d = Desk::new(TrustMode::Ask).await;
+    d.start().await;
+    let (first, tx) = d.next().await;
+    answer(tx, "你好", vec![]).await;
+    d.finish().await;
+
+    fs::rename(&d.root, d.root.with_file_name("moved")).unwrap();
+    d.start().await;
+    let (second, tx) = d.next().await;
+    assert!(second.tools.is_empty());
+    assert_cached_prefix(&first, &second);
+    assert!(matches!(&second.messages[..], [
+        _, LlmMessage::Assistant { .. }, LlmMessage::User(update), LlmMessage::User(_)
+    ] if update.contains("纯对话") && update.contains("本地工具")));
+    answer(tx, "请先绑定目录", vec![]).await;
+    d.finish().await;
+}
+
+#[tokio::test]
 async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools() {
     use tokio::{
         io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
         net::TcpListener,
     };
+    const MARKUP: &str = r#"我来看看。<invoke name="Bash"><parameter name="command">ls -la</parameter></invoke>"#;
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let host = listener.local_addr().unwrap().to_string();
     let server = tokio::spawn(async move {
@@ -997,10 +1019,14 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
         assert_eq!(body["stream"], true);
         assert_eq!(body["model"], "deepseek-flash");
         assert!(body.get("tools").is_none());
-        let sse = concat!(
-            "data: {\"choices\":[{\"delta\":{\"content\":\"星舟\"},\"finish_reason\":\"stop\"}]}\n\n",
-            "data: [DONE]\n\n"
-        );
+        assert!(body.get("tool_choice").is_none());
+        assert_eq!(body["messages"][0]["role"], "system");
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert!(system.contains("纯对话") && system.contains("本地工具") && system.contains("绑定目录"));
+        assert!(system.contains("请勿模拟工具调用"));
+        assert!(!system.contains("相对工作区路径"));
+        let frame = json!({"choices":[{"delta":{"content":MARKUP},"finish_reason":"stop"}]});
+        let sse = format!("data: {frame}\n\ndata: [DONE]\n\n");
         let header =
             format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n", sse.len());
         r.get_mut().write_all(format!("{header}{sse}").as_bytes()).await.unwrap();
@@ -1021,9 +1047,14 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
     let row = send(CreateSession { workspace: None }).await.unwrap().result;
     let session_id = row["id"].as_str().unwrap().to_owned();
     let mut events = exec.events();
-    send(SendMessage { session_id: session_id.clone(), text: "你好".into(), attachments: None, expected: None })
-        .await
-        .unwrap();
+    send(SendMessage {
+        session_id: session_id.clone(),
+        text: "看看目录下的文件".into(),
+        attachments: None,
+        expected: None,
+    })
+    .await
+    .unwrap();
     timeout(WAIT, server).await.unwrap().unwrap();
     let mut text = String::new();
     loop {
@@ -1033,8 +1064,10 @@ async fn live_llm_streams_http_sse_with_bound_authority_and_no_workspace_tools()
             _ => {}
         }
     }
-    assert_eq!(text, "星舟");
+    assert_eq!(text, MARKUP);
     let history = send(OpenSession { session_id }).await.unwrap().result;
+    assert_eq!(history.as_array().unwrap().len(), 3);
+    assert!(history[2].get("tool_calls").is_none());
     assert_eq!(history[1]["provider"], "deepseek");
     assert_eq!(history[1]["model"], "deepseek-flash");
     assert_eq!(history[2]["text"], text);

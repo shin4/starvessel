@@ -252,7 +252,7 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await expect(trustPopover).not.toBeVisible();
     await expect(trustTrigger).toContainText('每次问我');
 
-    // 5. Pure-chat session ("+ 绑定目录" in TopBar only) + collapsible search icon when <= 5 sessions
+    // 5. Pure-chat session + collapsible search icon when <= 5 sessions
     await page.getByTestId('new-chat-session').click();
     await expect(page.getByTestId('desk-toast')).toContainText('纯对话会话');
     await expect(page.getByRole('button', { name: '+ 绑定目录' })).toBeVisible();
@@ -270,6 +270,8 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
 
     const emptyState = page.getByTestId('empty-desk-state');
     await expect(emptyState).toBeVisible();
+    const chatOnly = page.getByText('纯对话 · 未启用本地工具');
+    await expect(chatOnly).toHaveCount(0);
     await expect(emptyState).toContainText('星舟');
     await expect(emptyState).toContainText('看得懂的 Agent Harness');
     await expect(emptyState).not.toContainText('明窗');
@@ -284,8 +286,15 @@ test.describe('StarVessel v2 Streamlined Porthole Desk Interactions', () => {
     await page.getByTestId('empty-new-chat-btn').click();
     await expect(emptyState).not.toBeVisible();
     await expect(page.getByTestId('composer-submit')).toBeDisabled();
-    await page.getByTestId('composer-textarea').fill('帮我梳理今天的工作重点');
+    const input = page.getByTestId('composer-textarea');
+    await input.fill('看看目录下的文件');
     await expect(page.getByTestId('composer-submit')).toBeEnabled();
+    await expect(chatOnly).toBeVisible();
+    await expect(input).toHaveAccessibleDescription('纯对话 · 未启用本地工具');
+    await page.getByRole('button', { name: '绑定目录并新建会话' }).click();
+    await expect(page.getByRole('heading', { name: '新工作台 · starvessel-sandbox-demo' })).toBeVisible();
+    await expect(chatOnly).toHaveCount(0);
+    await expect(input).toHaveValue('看看目录下的文件');
   });
 
   test('handles live thought_delta/text_delta streaming upsert, EditArgs validation, and HostMismatch error recovery', async ({

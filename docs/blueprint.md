@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**　5 个 Rust crate 共 **9,400 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,071 LOC**，React 19 / Vite UI **13,654 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.9 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
+> **当前实现快照**　5 个 Rust crate 共 **9,406 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,071 LOC**，React 19 / Vite UI **13,670 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.9 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
 
 ---
 
@@ -51,7 +51,7 @@
 ```mermaid
 flowchart TD
   subgraph UILayer["桌面与外部入口 (零核心业务逻辑)"]
-    UI["React 19 + Vite UI (13,654 LOC · CI 禁引入 @tauri-apps/*)"]
+    UI["React 19 + Vite UI (13,670 LOC · CI 禁引入 @tauri-apps/*)"]
     SHELL["可互换极薄宿主 (1,071 LOC · Tauri v2 主选 / Electron 逃生舱)"]
     CLI["外部 CLI / 观察者 (sv inspect / steer / cancel)"]
   end
@@ -61,7 +61,7 @@ flowchart TD
     EXT_IPC["普通通道: macOS UDS 0600 / Win Tokio Named Pipe+SDDL (仅只读/steer/cancel)"]
   end
 
-  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,197 LOC)"]
+  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,203 LOC)"]
     EXEC["EffectExecutor (参数化 LlmPort 与 RuntimePort · 30ms 合并 · hello 握手)"]
     GLUE["IPC / CLI / keyring / daemon.lock (零 interprocess 依赖)"]
 
@@ -100,7 +100,7 @@ flowchart TD
 | **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,020** | **<1.5s** |
 | **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,698 | ~2s |
 | **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,471 | ~3–4s |
-| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,197 | ~3–4s |
+| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,203 | ~3–4s |
 
 > 立项基线为约 8,000–9,000 行 Rust。上表列出当前实际行数。时间和内存仍以目标值标注，需在 Apple M 系列与 Windows 11 x64 NVMe 上分别实测。
 
@@ -163,7 +163,7 @@ flowchart TD
 严格恪守用户拍板的 **`3B`（纯路线 A）**：v2.0 在 **macOS 与 Windows 均 0 行 OS 沙箱代码**，依靠透明诚实的四重轻量防护守住日常开发安全边界：
 
 1. **三档直觉信任模式 + 诚实边界说明 + 无目录会话语义（`#12`）**：
-   - 信任模式按工作区目录持久化在 `~/.starvessel/config.toml`（允许单会话内临时覆写）；`workspace: null` 无目录会话默认进入**纯对话模式**（不暴露本地写与 `exec`，触发本地需求时引导 `pickFolder()`）。
+   - 信任模式按工作区目录持久化在 `~/.starvessel/config.toml`（允许单会话内临时覆写）。**纯对话模式**（`workspace: null`）不提供任何本地工具，系统提示明确告知模型这一限制。用户可在输入框上方选择「绑定目录并新建会话」，保留草稿，手动发送。
    - **`每次问我 (Ask)`（首启安全默认）**：只读检索自动放行；文件写、命令与越界操作均弹窗确认，首张确认卡提供一键升级「信任此目录并切至『本目录放行』」。
    - **`本目录放行 (Workspace)`（日常主力）**：**UI 与设置页如实表述**——*「内置文件工具（`read`/`write`/`edit`/`grep`/`find`）通过 `PathFacts` 严格限制在当前工作区内；本地命令（`exec`）未启用系统沙箱，以当前用户权限运行并配有进程树清理与高危命令提醒」*。
    - **`信任模式 (Trust)`**：全速顺畅执行，随时可按 `Enter` 纠偏、`Esc Esc` 急停。
@@ -538,7 +538,7 @@ sequenceDiagram
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |
-| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,400 LOC。 |
+| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,406 LOC。 |
 | **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
 | **v2.2 · 可选高阶生态延展** | • **Tier-3 WASM 插件**（`wasmtime` + WASI 0.3 / `.wit`，Feature `sv-plugin-wasm`，*按需启用*）<br>• 受控自定义 Artifact 渲染器（安全 HTML/图表/表格预览）、可选 A2A v1 远程协同、若用户需要再以可选插件提供轻量系统沙箱 | 模块化按需挂载 |
 

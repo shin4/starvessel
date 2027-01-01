@@ -255,6 +255,8 @@ GitHub Actions で **Package Windows** ワークフローを手動で実行し�
 
 **2 · キーを入力し、フォルダーを開いて作業を始める。** <kbd>⌘</kbd> <kbd>,</kbd>（Windows では <kbd>Ctrl</kbd> <kbd>,</kbd>）で設定を開いて API キーを保存し（システムのキーチェーンに保存され、対象のホストにバインドされます）、ローカルのコードフォルダーを開くか、まずは純粋な会話から始めます。
 
+チャットのみのセッションでは、ローカルファイルへのアクセスやコマンドの実行はできません。入力欄の上にある「Open folder in a new session」からフォルダーを選ぶと、新しいセッションに下書きが引き継がれます。自動送信はされません。
+
 初期設定は `deepseek / deepseek-flash` です。**送信ボタンの隣のモデル名**をクリックします。左側でプロバイダーを選び、右側でモデル ID を選択または入力します。候補にはローカルのプリセット、設定、会話履歴を使用し、利用権限の問い合わせは行いません。キーがない場合は「Manage keys」で登録してから選択画面に戻ります。キーを保存してもモデルは切り替わりません。
 
 <picture>
@@ -336,7 +338,7 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,400 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,406 LOC）</summary>
 
 <br>
 
@@ -346,9 +348,9 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,020 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。テスト 57 件 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,698 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索 | 2,471 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,197 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,203 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、許可範囲内のファイル表示、厳格な CSP | 1,071 LOC | 5 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,654 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 93/93 + Playwright 68/68 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,670 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 93/93 + Playwright 68/68 |
 
 </details>
 

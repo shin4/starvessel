@@ -251,6 +251,8 @@ pwsh -File scripts/package-windows.ps1
 
 **2 · 填好 Key，打开目录开工**。按 <kbd>⌘</kbd> <kbd>,</kbd>（Windows 为 <kbd>Ctrl</kbd> <kbd>,</kbd>）打开设置写入 API Key（存系统钥匙串并绑定目标 Host），打开一个本地代码目录或先从纯对话开始。
 
+纯对话无法访问本地文件或执行命令。点击输入框上方的「绑定目录并新建会话」，选择目录后，草稿会保留在新会话中，等你发送。
+
 默认使用 `deepseek / deepseek-flash`。点击**发送旁的模型名**。左栏选服务商，右栏选模型或输入完整模型 ID。列表来自本地预设、配置与会话记录，不会联网查询账号权限。缺少密钥时点「管理密钥」，保存后返回选择器。保存密钥本身不会切换模型。
 
 <picture>
@@ -332,7 +334,7 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,400 LOC Rust）</summary>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,406 LOC Rust）</summary>
 
 <br>
 
@@ -342,9 +344,9 @@ base_url = "http://127.0.0.1:3425/v1"
 | [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,020 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，57 项测试 |
 | [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,698 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索 | 2,471 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,197 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,203 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、限域定位文件、严格 CSP | 1,071 LOC | 5 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 13,654 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 93/93 + Playwright 68/68 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 13,670 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 93/93 + Playwright 68/68 |
 
 </details>
 
