@@ -216,15 +216,15 @@ StarVessel は、その仕組み全体を見える場所に出します。
 
 ## クイックスタート
 
-**1 · [StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0) をダウンロードしてインストールする**
+**1 · [StarVessel v2.1.0](https://github.com/shin4/starvessel/releases/tag/v2.1.0) をダウンロードしてインストールする**
 
 | 対応環境 | インストーラー | インストール方法 |
 | --- | --- | --- |
-| macOS 14 以降 · Apple シリコン | [DMG · 8.9 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-macos-arm64.dmg) | DMG を開き、StarVessel を「アプリケーション」にドラッグします。 |
-| Windows 11 x64 | [標準版 · 7.1 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-setup.exe) | 通常はこちらを選んでください。WebView2 がない場合は、インストール時に自動でダウンロードします。 |
-| Windows 11 x64 | [オフライン版 · 290.5 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-offline-webview2-setup.exe) | WebView2 ランタイムを同梱しているため、インターネットに接続せずにインストールできます。 |
+| macOS 14 以降 · Apple シリコン | [DMG · 9.0 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-macos-arm64.dmg) | DMG を開き、StarVessel を「アプリケーション」にドラッグします。 |
+| Windows 11 x64 | [標準版 · 7.2 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-win-x64-setup.exe) | 通常はこちらを選んでください。WebView2 がない場合は、インストール時に自動でダウンロードします。 |
+| Windows 11 x64 | [オフライン版 · 290.6 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-win-x64-offline-webview2-setup.exe) | WebView2 ランタイムを同梱しているため、インターネットに接続せずにインストールできます。 |
 
-Windows 版のインストーラーはどちらも未署名です。初回起動時に SmartScreen の警告が表示されることがあります。ダウンロードしたファイルは [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.0.0/SHA256SUMS.txt) で検証できます。
+Windows 版のインストーラーはどちらも未署名です。初回起動時に SmartScreen の警告が表示されることがあります。ダウンロードしたファイルは [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.1.0/SHA256SUMS.txt) で検証できます。
 
 <details>
 <summary><b>ソースからビルドする（任意）</b></summary>
@@ -362,7 +362,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - **キーとホストの紐づけ。** 設定画面は入力と送信の際に平文のキーを扱い、保存に成功したときや画面を閉じたときに入力欄をクリアします。保存先はシステムのキーチェーンで、画面から取得できるのは設定状態とマスク済みのヒントだけです。ホストやポートを変えると再承認が必要です。`exec` とルール の子プロセスの環境からは `STARVESSEL_*` と読み込み済みのキーの値が除去されます。
 - **旧版からの移行**。製品版には技術検証画面は含まれません。旧版のテスト書き込みで DeepSeek キーが上書きされた場合は、Settings → Models & keys で有効なキーを再入力してください。アプリから以前の値を復元することはできません。
 - **ネットワーク通信。** プロンプト、関連コード、ツールの結果は選択したモデルプロバイダーに送信されます。`localhost` とループバック IP 以外は原則 HTTPS が必要です。「Settings → Models & keys」で任意のプロバイダーを選び、Base URL を編集して「Save settings」を押します。「Allow unencrypted HTTP on the LAN」はプライベート IP の HTTP 接続でのみ選択できます。キーと内容が平文で送信されるため、信頼できる LAN でのみ有効にしてください。接続先と許可設定はユーザーの `providers.toml` の `[providers.<id>]` にまとめて保存されます。ホストまたはポートを変更した場合はキーを再入力してください。許可したコマンドとルール は独自に通信できます。
-- **正直な Route A の境界（OS レベルのサンドボックスなし）**：v2.0 では macOS と Windows のどちらでも OS サンドボックスを有効にしていません。組み込みの 6 つのツールのうち、ファイル系ツール（`read`/`write`/`edit`/`grep`/`find`）は `PathFacts`（正規化パス + シンボリックリンクの再検証）によって許可されたワークスペース内に厳密に閉じ込められます。ローカルの `exec` は現在のユーザー権限で実行され、macOS の `setpgid`/`killpg` と Windows Job Object によるプロセスツリーの後片付け、クロスプラットフォームの高リスクコマンド警告、そしてデフォルトの「毎回確認する」モードを備えています。
+- **正直な Route A の境界（OS レベルのサンドボックスなし）**：v2.1 では macOS と Windows のどちらでも OS サンドボックスを有効にしていません。組み込みの 6 つのツールのうち、ファイル系ツール（`read`/`write`/`edit`/`grep`/`find`）は `PathFacts`（正規化パス + シンボリックリンクの再検証）によって許可されたワークスペース内に厳密に閉じ込められます。ローカルの `exec` は現在のユーザー権限で実行され、macOS の `setpgid`/`killpg` と Windows Job Object によるプロセスツリーの後片付け、クロスプラットフォームの高リスクコマンド警告、そしてデフォルトの「毎回確認する」モードを備えています。
 - **プロジェクトルールの信頼には上限がある**：リポジトリに同梱された `<workspace>/.starvessel/` のルールでは、`allow`、`providers.toml` の上書き、未確認の自動 `run` がハードに禁止されています。初回の読み込み時と内容の変更時には必ずハッシュ確認が必要で、設定ディレクトリへの書き込みはどの信頼モードでも必ず確認ダイアログが表示されます。現在のデスクトップ版にはプロジェクトのハッシュを承認する画面がないため、未承認のルールは無効のままです。
 
 ## ドキュメント
@@ -378,9 +378,9 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 現在の進捗
 
 - [x] **M0 – M3 をフルスタックで実装済み**：5 クレートの Rust コア、制限付き CLI（`inspect` / `steer` / `cancel`）、薄い Tauri v2 シェル、プレフィックスを保持する末尾アンカー、2 カラムの「刻度」メイン画面、2 状態の舷窓ドロワー。
-- [x] **[v2.0.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.0.0) を公開しました。** [リリースタグの CI](https://github.com/shin4/starvessel/actions/runs/51946034921) は全 6 項目に合格しました。
+- [x] **[v2.1.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.1.0) を公開しました。** [リリースタグの CI](https://github.com/shin4/starvessel/actions/runs/53159741620) は全 6 項目に合格しました。
 - [x] **macOS `arm64`** 版のアプリと DMG は Developer ID で署名済みです。DMG は Apple の公証を受け、公証チケットを添付済みです。Gatekeeper の検証とキーチェーンへのアクセステストにも合格しました。
-- [x] **Windows 11 `x64` の実機検証に合格しました。** WebView2 のオフラインインストール、中国語 IME での入力、`sv.exe` のプロセス管理を確認しました。
+- [x] **Windows 11 `x64`** 向けに標準版と WebView2 同梱のオフライン版のインストーラーを提供しています。
 
 ## ライセンスとコントリビューション
 

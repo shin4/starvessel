@@ -212,15 +212,15 @@ StarVessel 把整套运转搬到明面上：
 
 ## 快速开始
 
-**1 · 下载安装 [StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0)**
+**1 · 下载安装 [StarVessel v2.1.0](https://github.com/shin4/starvessel/releases/tag/v2.1.0)**
 
 | 系统 | 安装包 | 安装说明 |
 | --- | --- | --- |
-| macOS 14+ · Apple 芯片 | [DMG · 8.9 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-macos-arm64.dmg) | 打开 DMG，将 StarVessel 拖入「应用程序」。 |
-| Windows 11 x64 | [标准版 · 7.1 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-setup.exe) | 推荐。若系统缺少 WebView2，安装时会联网补装。 |
-| Windows 11 x64 | [离线版 · 290.5 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-offline-webview2-setup.exe) | 内置完整的 WebView2 运行时，可断网安装。 |
+| macOS 14+ · Apple 芯片 | [DMG · 9.0 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-macos-arm64.dmg) | 打开 DMG，将 StarVessel 拖入「应用程序」。 |
+| Windows 11 x64 | [标准版 · 7.2 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-win-x64-setup.exe) | 推荐。若系统缺少 WebView2，安装时会联网补装。 |
+| Windows 11 x64 | [离线版 · 290.6 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-win-x64-offline-webview2-setup.exe) | 内置完整的 WebView2 运行时，可断网安装。 |
 
-两个 Windows 安装包均未签名，首次运行时可能出现 SmartScreen 提示。可对照 [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.0.0/SHA256SUMS.txt) 校验下载的文件。
+两个 Windows 安装包均未签名，首次运行时可能出现 SmartScreen 提示。可对照 [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.1.0/SHA256SUMS.txt) 校验下载的文件。
 
 <details>
 <summary><b>从源码构建（可选）</b></summary>
@@ -358,7 +358,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - **密钥与主机绑定**。输入和提交时，设置页会短暂处理明文密钥。保存成功或关闭设置后清空输入，界面只能查询配置状态和脱敏提示。密钥存入系统钥匙串，更换主机或端口需重新授权。`exec` 和规则 子进程会清除环境中的 `STARVESSEL_*` 和已加载的密钥值。
 - **密钥升级提示**。正式版已移除技术验证入口。若旧版的测试写入曾覆盖 DeepSeek 密钥，请在「设置 → 模型与密钥」重新输入有效密钥。程序无法恢复被覆盖的值。
 - **网络边界**。模型请求会把提示词、相关代码和工具结果发给所选服务商。默认要求 HTTPS，`localhost` 与回环 IP 可用 HTTP。在「设置 → 模型与密钥」选中任一提供方，编辑服务地址（Base URL）后点「保存设置」。仅当地址使用局域网私有 IP 和 HTTP 时，才可勾选「允许局域网明文 HTTP」。仅在可信网络中开启，密钥和内容将明文传输。地址和授权一同保存在用户级 `providers.toml` 的 `[providers.<id>]` 中。更换主机或端口后需重新输入密钥。获准执行的命令和规则 可按自身配置联网。
-- **坦诚的路线 A 边界（无系统级 OS 沙箱）**：v2.0 在 macOS 与 Windows 上均未启用 OS 沙箱。内置 6 个工具中的文件工具（`read`/`write`/`edit`/`grep`/`find`）经 `PathFacts`（规范路径 + 软链接复核）严格锁在授权工作区内；本地 `exec` 则以你当前用户权限运行，配 macOS `setpgid`/`killpg` 与 Windows Job Object 进程树清场、跨平台高危命令提醒，以及默认「每次问我」的确认模式。
+- **坦诚的路线 A 边界（无系统级 OS 沙箱）**：v2.1 在 macOS 与 Windows 上均未启用 OS 沙箱。内置 6 个工具中的文件工具（`read`/`write`/`edit`/`grep`/`find`）经 `PathFacts`（规范路径 + 软链接复核）严格锁在授权工作区内；本地 `exec` 则以你当前用户权限运行，配 macOS `setpgid`/`killpg` 与 Windows Job Object 进程树清场、跨平台高危命令提醒，以及默认「每次问我」的确认模式。
 - **项目规则信任封顶**：代码仓库自带的 `<workspace>/.starvessel/` 规则硬禁 `allow`、`providers.toml` 覆写与未确认的自动 `run`；首次加载或内容变更必须经哈希确认，写入配置目录在任何信任模式下始终弹窗询问。当前桌面端尚未提供项目规则哈希确认入口，未确认的项目规则不会生效。
 
 ## 文档
@@ -372,9 +372,9 @@ base_url = "http://127.0.0.1:3425/v1"
 ## 当前进度
 
 - [x] **M0 – M3 全栈落地**：5-Crate Rust 核心、受限 CLI（`inspect` / `steer` / `cancel`）、Tauri v2 薄壳、固定系统前缀与尾插锚定、「刻度」两栏主界面与两态「舷窗」抽屉。
-- [x] **[v2.0.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.0.0)已发布**。[标签 CI](https://github.com/shin4/starvessel/actions/runs/51946034921) 的 6 项检查全部通过。
+- [x] **[v2.1.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.1.0)已发布**。[标签 CI](https://github.com/shin4/starvessel/actions/runs/53159741620) 的 6 项检查全部通过。
 - [x] **macOS `arm64`** 应用和 DMG 均已使用 Developer ID 签名。DMG 已通过 Apple 公证并附加公证票据，Gatekeeper 和钥匙串访问测试均通过。
-- [x] **Windows 11 `x64` 真机验收通过**，覆盖 WebView2 离线安装、中文输入法和 `sv.exe` 进程管理。
+- [x] **Windows 11 `x64`** 提供标准版和内置 WebView2 的离线版安装包。
 
 ## 许可证与贡献
 

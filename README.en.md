@@ -215,15 +215,15 @@ Supports **macOS 14+ (`arm64`)** and **Windows 11 (`x64`)** (Windows `arm64` is 
 
 ## Quick start
 
-**1 · Download and install [StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0)**
+**1 · Download and install [StarVessel v2.1.0](https://github.com/shin4/starvessel/releases/tag/v2.1.0)**
 
 | System | Installer | Installation |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon | [DMG · 8.9 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-macos-arm64.dmg) | Open the DMG and drag StarVessel to Applications. |
-| Windows 11 x64 | [Standard · 7.1 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-setup.exe) | Recommended. If WebView2 is missing, the installer downloads it. |
-| Windows 11 x64 | [Offline · 290.5 MiB](https://github.com/shin4/starvessel/releases/download/v2.0.0/StarVessel-2.0.0-win-x64-offline-webview2-setup.exe) | Includes the full WebView2 runtime for installation without internet access. |
+| macOS 14+ · Apple silicon | [DMG · 9.0 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-macos-arm64.dmg) | Open the DMG and drag StarVessel to Applications. |
+| Windows 11 x64 | [Standard · 7.2 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-win-x64-setup.exe) | Recommended. If WebView2 is missing, the installer downloads it. |
+| Windows 11 x64 | [Offline · 290.6 MiB](https://github.com/shin4/starvessel/releases/download/v2.1.0/StarVessel-2.1.0-win-x64-offline-webview2-setup.exe) | Includes the full WebView2 runtime for installation without internet access. |
 
-Both Windows installers are unsigned. SmartScreen may display a warning on first launch. You can verify your download against [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.0.0/SHA256SUMS.txt).
+Both Windows installers are unsigned. SmartScreen may display a warning on first launch. You can verify your download against [SHA256SUMS.txt](https://github.com/shin4/starvessel/releases/download/v2.1.0/SHA256SUMS.txt).
 
 <details>
 <summary><b>Build from source (optional)</b></summary>
@@ -361,7 +361,7 @@ Beyond the 100% on-device, zero-telemetry pledge at the top, StarVessel is just 
 - **Host-bound keys.** Settings handles plaintext during entry and submission, then clears the input on successful save or close. The UI can query only status and a masked hint. Keys are stored in the system keychain. Changing the host or port requires authorization again. Child processes for `exec` and rule commands have `STARVESSEL_*` and loaded key values removed from their environment.
 - **Upgrading from an earlier build.** The diagnostic panel is absent from release builds. If a previous test write replaced your DeepSeek key, enter a valid one in Settings → Models & keys. The previous value cannot be recovered by the app.
 - **Network access.** Model requests send prompts, relevant code and tool results to the selected provider. HTTPS is required except for `localhost` and loopback IPs. In **Settings → Models & keys**, select any provider, edit its Base URL and click **Save settings**. **Allow unencrypted HTTP on the LAN** is available only for HTTP URLs with a private IP. Enable it only on a trusted network. HTTP sends keys and content in cleartext. The address and permission are saved together under `[providers.<id>]` in the user-level `providers.toml`. Re-enter your key if the host or port changes. Authorized commands and rules can use the network independently.
-- **An honest Route A boundary (no OS-level sandbox)**: v2.0 enables no OS sandbox on either macOS or Windows. Of the 6 built-in tools, the file tools (`read`/`write`/`edit`/`grep`/`find`) are strictly confined to the authorized workspace by `PathFacts` (canonical path + symlink re-check); local `exec` runs with your current user's privileges, backed by process-tree cleanup via macOS `setpgid`/`killpg` and Windows Job Object, cross-platform high-impact command reminders, and a default "ask me every time" confirmation mode.
+- **An honest Route A boundary (no OS-level sandbox)**: v2.1 enables no OS sandbox on either macOS or Windows. Of the 6 built-in tools, the file tools (`read`/`write`/`edit`/`grep`/`find`) are strictly confined to the authorized workspace by `PathFacts` (canonical path + symlink re-check); local `exec` runs with your current user's privileges, backed by process-tree cleanup via macOS `setpgid`/`killpg` and Windows Job Object, cross-platform high-impact command reminders, and a default "ask me every time" confirmation mode.
 - **Project rules are capped in trust**: rules shipped in a repository's `<workspace>/.starvessel/` are hard-forbidden from `allow`, from overriding `providers.toml`, and from unconfirmed automatic `run`. First load or any content change must be hash-confirmed, and writes to the config directories always prompt, in every trust mode. The desktop app does not yet offer a project hash approval control. Unconfirmed project rules remain inactive.
 
 ## Documentation
@@ -377,9 +377,9 @@ The documents below are written in Chinese.
 ## Status
 
 - [x] **M0 – M3 landed across the stack**: the 5-crate Rust core, the restricted CLI (`inspect` / `steer` / `cancel`), the thin Tauri v2 shell, tail-anchored notes with a stable system prefix, the two-column 「刻度」 workbench, and the two-state Porthole drawer.
-- [x] **[StarVessel v2.0.0](https://github.com/shin4/starvessel/releases/tag/v2.0.0) is available.** All six [CI checks for the release tag](https://github.com/shin4/starvessel/actions/runs/51946034921) passed.
+- [x] **[StarVessel v2.1.0](https://github.com/shin4/starvessel/releases/tag/v2.1.0) is available.** All six [CI checks for the release tag](https://github.com/shin4/starvessel/actions/runs/53159741620) passed.
 - [x] **macOS `arm64`** builds of the app and DMG are signed with Developer ID. Apple notarized the DMG, and the ticket is stapled to it. Gatekeeper and Keychain access checks passed.
-- [x] **StarVessel passed acceptance tests on Windows 11 `x64` hardware.** The tests covered offline WebView2 installation, Chinese IME input, and `sv.exe` process management.
+- [x] **Windows 11 `x64`** installers are available in standard and offline editions. The offline installer includes WebView2.
 
 ## License and contributing
 

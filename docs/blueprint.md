@@ -1,8 +1,8 @@
 # StarVessel v2 工程与产品总蓝图（v2.0 施工定稿版）
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
-> **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**　5 个 Rust crate 共 **9,406 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,071 LOC**，React 19 / Vite UI **13,670 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.9 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
+> **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 仍为实验性）。<br>
+> **当前实现快照**　5 个 Rust crate 共 **9,406 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,071 LOC**，React 19 / Vite UI **13,670 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。[v2.1.0 正式版](https://github.com/shin4/starvessel/releases/tag/v2.1.0) 的 macOS `arm64` DMG 约 **9.0 MiB**，已使用 Developer ID 签名并通过 Apple 公证。
 
 ---
 
@@ -535,6 +535,8 @@ sequenceDiagram
 ---
 
 ## 六、严格分期边界（v2.0 → v2.1 → v2.2）与永久砍掉清单
+
+> 下表保留原始规划。v2.1.0 实际交付了按服务商配置连接、纯对话提示和舷窗定位改进，详见[发布说明](https://github.com/shin4/starvessel/releases/tag/v2.1.0)。
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |

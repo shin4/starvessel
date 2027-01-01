@@ -7,14 +7,14 @@
  * The demo turn (question, tool calls, replies) repeats turn 3 of the app's own demo session,
  * `apps/ui/src/core/fixture-client.ts`. The build checks that these strings still exist there.
  */
-const release = 'https://github.com/shin4/starvessel/releases/download/v2.0.0/';
+const release = 'https://github.com/shin4/starvessel/releases/download/v2.1.0/';
 export const links = {
   repo: 'https://github.com/shin4/starvessel',
   productHunt: 'https://www.producthunt.com/products/starvessel',
-  release: 'https://github.com/shin4/starvessel/releases/tag/v2.0.0',
-  mac: `${release}StarVessel-2.0.0-macos-arm64.dmg`,
-  win: `${release}StarVessel-2.0.0-win-x64-setup.exe`,
-  winOffline: `${release}StarVessel-2.0.0-win-x64-offline-webview2-setup.exe`,
+  release: 'https://github.com/shin4/starvessel/releases/tag/v2.1.0',
+  mac: `${release}StarVessel-2.1.0-macos-arm64.dmg`,
+  win: `${release}StarVessel-2.1.0-win-x64-setup.exe`,
+  winOffline: `${release}StarVessel-2.1.0-win-x64-offline-webview2-setup.exe`,
   sums: `${release}SHA256SUMS.txt`,
   license: 'https://github.com/shin4/starvessel/blob/main/LICENSE',
   core: 'https://github.com/shin4/starvessel/tree/main/crates/sv-core/src',
@@ -115,20 +115,20 @@ const zh = {
     rows: [
       ['数据', '没有遥测、云端账号和云同步。'],
       ['网络', '模型请求只发给你配置的服务商。你放行的命令和规则可以自行联网。'],
-      ['权限', 'v2.0 没有系统沙箱，命令以你的用户权限运行。'],
+      ['权限', 'v2.1 没有系统沙箱，命令以你的用户权限运行。'],
       ['不适合', '如果你要无人值守的超长任务，或者全托管的云端黑盒，你不需要星舟。'],
     ],
   },
   download: {
     name: '下载',
     title: '轮到你了。',
-    mac: { os: 'macOS 14+', chip: 'Apple 芯片', cta: '下载 DMG', size: '8.9 MiB', note: '已签名并通过 Apple 公证。' },
-    win: { os: 'Windows 11', chip: 'x64', cta: '下载安装包', size: '7.1 MiB', note: '未签名，首次运行可能出现 SmartScreen 提示。', offline: '离线版 290.5 MiB' },
+    mac: { os: 'macOS 14+', chip: 'Apple 芯片', cta: '下载 DMG', size: '9.0 MiB', note: '已签名并通过 Apple 公证。' },
+    win: { os: 'Windows 11', chip: 'x64', cta: '下载安装包', size: '7.2 MiB', note: '未签名，首次运行可能出现 SmartScreen 提示。', offline: '离线版 290.6 MiB' },
     sums: 'SHA256SUMS',
     source: '源码',
     license: 'MIT 许可证',
     featured: 'Featured on Product Hunt',
-    version: 'v2.0.0',
+    version: 'v2.1.0',
   },
   drawer: {
     aria: '本页的舷窗',
@@ -238,20 +238,20 @@ const en = {
     rows: [
       ['Data', 'No telemetry, no cloud account, no cloud sync.'],
       ['Network', 'Model requests go only to the provider you configure. Commands and rules you allow can use the network on their own.'],
-      ['Access', 'v2.0 has no OS sandbox. Commands run with your user privileges.'],
+      ['Access', 'v2.1 has no OS sandbox. Commands run with your user privileges.'],
       ['Not for', 'If you need unattended, ultra-long tasks or a black box hosted in the cloud, you do not need StarVessel.'],
     ],
   },
   download: {
     name: 'Download',
     title: 'Your turn.',
-    mac: { os: 'macOS 14+', chip: 'Apple silicon', cta: 'Download DMG', size: '8.9 MiB', note: 'Signed, and notarized by Apple.' },
-    win: { os: 'Windows 11', chip: 'x64', cta: 'Download installer', size: '7.1 MiB', note: 'Unsigned. SmartScreen may warn on first launch.', offline: 'Offline version, 290.5 MiB' },
+    mac: { os: 'macOS 14+', chip: 'Apple silicon', cta: 'Download DMG', size: '9.0 MiB', note: 'Signed, and notarized by Apple.' },
+    win: { os: 'Windows 11', chip: 'x64', cta: 'Download installer', size: '7.2 MiB', note: 'Unsigned. SmartScreen may warn on first launch.', offline: 'Offline version, 290.6 MiB' },
     sums: 'SHA256SUMS',
     source: 'Source',
     license: 'MIT license',
     featured: 'Featured on Product Hunt',
-    version: 'v2.0.0',
+    version: 'v2.1.0',
   },
   drawer: {
     aria: 'This page’s Porthole',

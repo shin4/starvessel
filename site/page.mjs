@@ -31,7 +31,7 @@ export function page({ t, code, root, links, origin, lines: loc, rule, gate, gat
     url,
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'macOS 14+ (arm64), Windows 11 (x64)',
-    softwareVersion: '2.0.0',
+    softwareVersion: '2.1.0',
     downloadUrl: links.release,
     license: 'https://opensource.org/licenses/MIT',
     isAccessibleForFree: true,
