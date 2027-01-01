@@ -43,7 +43,7 @@ test('custom model entry survives settings and handles IME and Escape inside the
   await custom.fill('gateway/custom');
   await menu.getByText('管理密钥').click();
   await expect(page.getByTestId('provider-btn-qwen')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('keychain-host-input')).toHaveValue('dashscope.aliyuncs.com');
+  await expect(page.getByTestId('provider-base-url')).toHaveValue('https://dashscope.aliyuncs.com/compatible-mode/v1');
   await page.getByTestId('keychain-apikey-input').fill('fixture-only');
   await page.getByTestId('keychain-save-btn').click();
   await expect(page.getByTestId('keychain-apikey-input')).toHaveValue('');

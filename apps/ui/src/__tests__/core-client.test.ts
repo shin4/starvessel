@@ -12,7 +12,9 @@ describe('CoreClient & FixtureClient invariants', () => {
 
     const status = await client.host.keychain.status('deepseek');
     expect(status.configured).toBe(true);
-    expect(status.hint).toContain('api.deepseek.com');
+    expect(status.hint).toBe('sk-···9f2a');
+    const { providers } = await client.listModelOptions();
+    expect(providers.find((p) => p.id === 'deepseek')?.host).toBe('api.deepseek.com');
   });
 
   it('restricts openExternal strictly to http: and https: protocols', () => {

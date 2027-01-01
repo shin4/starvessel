@@ -392,18 +392,11 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
                 reply.asset_scope = Some(AssetScopeUpdate::default());
             }
             ListModelOptions => {
-                let providers = self
-                    .providers()?
-                    .providers
-                    .into_iter()
-                    .map(|(id, p)| {
-                        let host = sv_llm::validate_host_binding(&p.base_url, None)
-                            .map(|url| url.authority().to_owned())
-                            .unwrap_or_default();
-                        ModelProvider { id, host, wire: p.wire }
-                    })
-                    .collect();
+                let providers = self.providers()?.providers.values().map(model_provider).collect::<Result<Vec<_>>>()?;
                 reply.result = json!(ModelOptions { default: s.config.default_target(), providers });
+            }
+            SetProviderEndpoint { expected, base_url, allow_insecure_lan_http } => {
+                reply.result = json!(set_provider_endpoint(&self.home, &expected, base_url, allow_insecure_lan_http)?);
             }
             SetSessionModel { session_id: id, target } => {
                 self.require_session(&id)?;

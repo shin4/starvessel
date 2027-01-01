@@ -1467,3 +1467,111 @@ base_url='https://second.invalid:8443/v1'
     answer(tx, "结束", vec![]).await;
     d.finish().await;
 }
+
+#[tokio::test]
+async fn lan_http_requires_private_stdio_and_updates_only_the_selected_private_endpoint() {
+    let d = Desk::new(TrustMode::Workspace).await;
+    let file = d.home.join("providers.toml");
+    // Reserved RFC 4193 prefix. No network traffic.
+    let source = r#"[providers."lab.one"]
+wire = "openai_chat"
+base_url = "http://[fc00::]:3425/v1" # keep
+[providers."lab.one".extra_body]
+temperature = 0.2
+[providers.ollama]
+base_url = "http://[fc00::]:3425"
+allow_insecure_lan_http = false # independent
+[providers.deepseek]
+base_url = "http://192.0.2.1"
+"#;
+    fs::write(&file, source).unwrap();
+    let mut current = provider_option(&d, "lab.one").await;
+    let local = "http://[fc00::]:3425/v1";
+    assert_eq!(current.base_url, local);
+    let toggle = endpoint(&current, local, true);
+    assert!(matches!(d.exec.dispatch(ExternalIpc, toggle.clone()).await, Err(DaemonError::PermissionDenied)));
+    for (url, enabled) in [
+        ("http://192.0.2.1", true),
+        ("http://api.example", false),
+        ("http://localhost", true),
+        ("https://api.example", true),
+        ("http://127.1", false),
+        ("https://user:key@api.example/v1", false),
+        ("https://api.example/v1?key=private", false),
+        ("https://api.example/#secret", false),
+        ("https://api.example:0", false),
+        ("https:api.example", false),
+    ] {
+        let cmd = endpoint(&current, url, enabled);
+        assert!(!format!("{cmd:?}").contains(url));
+        assert!(d.exec.dispatch(PrivilegedStdio, cmd).await.is_err());
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    assert!(!current.allow_insecure_lan_http);
+    for enabled in [true, false] {
+        let saved = d.call(endpoint(&current, local, enabled)).await;
+        current = provider_option(&d, "lab.one").await;
+        assert_eq!(saved, json!(current));
+        assert_eq!(current.allow_insecure_lan_http, enabled);
+        assert!(!provider_option(&d, "ollama").await.allow_insecure_lan_http);
+        let cfg = sv_llm::ProvidersConfig::load(&file).unwrap();
+        assert_eq!(cfg.providers["lab.one"].validate_transport().is_ok(), enabled);
+        assert_eq!(cfg.providers["lab.one"].extra_body["temperature"], 0.2);
+    }
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("# keep") && text.contains("false # independent"));
+}
+
+async fn provider_option(d: &Desk, id: &str) -> ModelProvider {
+    let options: ModelOptions = serde_json::from_value(d.call(ListModelOptions).await).unwrap();
+    options.providers.into_iter().find(|p| p.id == id).unwrap()
+}
+
+fn endpoint(expected: &ModelProvider, base_url: &str, allow_insecure_lan_http: bool) -> Command {
+    SetProviderEndpoint { expected: expected.clone(), base_url: base_url.into(), allow_insecure_lan_http }
+}
+
+#[tokio::test]
+async fn provider_endpoint_creates_minimal_override_and_rejects_stale_settings() {
+    let d = Desk::new(TrustMode::Workspace).await;
+    let file = d.home.join("providers.toml");
+    fs::remove_file(&file).unwrap();
+    let original = provider_option(&d, "vllm").await;
+    let lan_url = "http://[fc00::]:8000/v1";
+    let change = endpoint(&original, lan_url, true);
+    d.call(change.clone()).await;
+    let lan = provider_option(&d, "vllm").await;
+    assert_eq!(lan.host, "[fc00::]:8000");
+    assert!(lan.allow_insecure_lan_http);
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("wire") && !text.contains("ollama"));
+    assert!(d.exec.dispatch(PrivilegedStdio, change).await.is_err());
+    assert_eq!(text, fs::read_to_string(&file).unwrap());
+    d.call(endpoint(&lan, "https://example.org/gateway/v1", false)).await;
+    let next = provider_option(&d, "vllm").await;
+    assert_eq!(next.base_url, "https://example.org/gateway/v1");
+    assert!(!sv_llm::ProvidersConfig::load(file).unwrap().providers["vllm"].allow_insecure_lan_http);
+    assert_eq!(provider_option(&d, "ollama").await.host, "127.0.0.1:11434");
+}
+
+#[tokio::test]
+async fn editing_provider_endpoint_never_rebinds_a_key() {
+    let d = Desk::new(TrustMode::Workspace).await;
+    let metadata = d.home.join("keychain-meta.json");
+    let before = fs::read(&metadata).unwrap();
+    let original = provider_option(&d, "deepseek").await;
+    let select = SetSessionModel { session_id: d.id.clone(), target: None };
+    d.call(endpoint(&original, "https://fixture.invalid:8443/v2", false)).await;
+    d.call(select.clone()).await;
+    let updated = provider_option(&d, "deepseek").await;
+    d.call(endpoint(&updated, "https://fixture.invalid:9443/v2", false)).await;
+    assert_eq!(before, fs::read(metadata).unwrap());
+    assert!(matches!(d.exec.dispatch(PrivilegedStdio, select.clone()).await, Err(DaemonError::HostMismatch)));
+    d.call(KeychainSet {
+        provider: "deepseek".into(),
+        api_key: KEY.into(),
+        allowed_host: "fixture.invalid:9443".into(),
+    })
+    .await;
+    d.call(select).await;
+}

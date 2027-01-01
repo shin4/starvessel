@@ -3,6 +3,7 @@
  * Used for offline Vite dev, unit tests, and Playwright Chromium/WebKit E2E.
  */
 import { emptySession, indexTurns, sessionReducer } from './stream-reducer';
+import { inspectEndpoint } from './provider-endpoint';
 import { getLocale } from '../i18n';
 import { assertSafeExternalUrl, type CoreClient, type KeychainStatus } from './client';
 import type {
@@ -10,6 +11,7 @@ import type {
   ConfirmRequest,
   EntryContext,
   LoopBeat,
+  ModelProvider,
   Rule,
   SearchHit,
   ServerEvent,
@@ -479,13 +481,25 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     : structuredClone(INITIAL_ENTRIES);
   let rules: Rule[] = structuredClone(INITIAL_RULES);
   const listeners = new Map<string, Set<(ev: ServerEvent) => void>>();
+  const provider = (id: string, base_url: string, wire: ModelProvider['wire'] = 'openai_chat'): ModelProvider =>
+    ({ id, base_url, wire, host: new URL(base_url).host, allow_insecure_lan_http: false });
+  const providers = [
+    provider('deepseek', 'https://api.deepseek.com/v1'),
+    provider('openai', 'https://api.openai.com/v1', 'openai_responses'),
+    provider('anthropic', 'https://api.anthropic.com', 'anthropic_messages'),
+    provider('google', 'https://generativelanguage.googleapis.com/v1beta', 'google_genai'),
+    provider('local-magpie', 'http://[fc00::]:3425', 'anthropic_messages'),
+    provider('qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
+    provider('ollama', 'http://127.0.0.1:11434/v1'),
+    provider('vllm', 'http://127.0.0.1:8000/v1'),
+  ];
   const keychainStore = new Map<string, { hint: string; allowedHost: string }>(
     options.emptyInitial
       ? []
       : [
-          ['deepseek', { hint: 'sk-···9f2a (api.deepseek.com)', allowedHost: 'api.deepseek.com' }],
-          ['openai', { hint: 'sk-···6f3a (api.openai.com)', allowedHost: 'api.openai.com' }],
-          ['anthropic', { hint: 'sk-ant-···4c1e (api.anthropic.com)', allowedHost: 'api.anthropic.com' }],
+          ['deepseek', { hint: 'sk-···9f2a', allowedHost: 'api.deepseek.com' }],
+          ['openai', { hint: 'sk-···6f3a', allowedHost: 'api.openai.com' }],
+          ['anthropic', { hint: 'sk-ant-···4c1e', allowedHost: 'api.anthropic.com' }],
         ],
   );
 
@@ -628,17 +642,18 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
     },
 
     async listModelOptions() {
-      return {
-        default: { ...defaultModel },
-        providers: [
-          { id: 'deepseek', host: 'api.deepseek.com', wire: 'openai_chat' },
-          { id: 'openai', host: 'api.openai.com', wire: 'openai_responses' },
-          { id: 'anthropic', host: 'api.anthropic.com', wire: 'anthropic_messages' },
-          { id: 'google', host: 'generativelanguage.googleapis.com', wire: 'google_genai' },
-          { id: 'local-magpie', host: '127.0.0.1:3425', wire: 'anthropic_messages' },
-          { id: 'qwen', host: 'dashscope.aliyuncs.com', wire: 'openai_chat' },
-        ],
-      };
+      return { default: { ...defaultModel }, providers: structuredClone(providers) };
+    },
+
+    async setProviderEndpoint(expected, baseUrl, allowLan) {
+      const current = providers.find((p) => p.id === expected.id);
+      const endpoint = inspectEndpoint(baseUrl);
+      if (!current || current.base_url !== expected.base_url || current.allow_insecure_lan_http !== expected.allow_insecure_lan_http
+        || !endpoint || endpoint.mode === 'blocked' || (allowLan && endpoint.mode !== 'lan')) {
+        throw new Error('配置或参数无效');
+      }
+      Object.assign(current, { base_url: endpoint.baseUrl, host: endpoint.host, allow_insecure_lan_http: allowLan });
+      return { ...current };
     },
 
     async setSessionModel(sessionId, target) {
@@ -648,7 +663,9 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
       const key = keychainStore.get(next.provider);
       if (!key) throw new Error('密钥未配置或无法访问钥匙串');
       const provider = (await this.listModelOptions()).providers.find((p) => p.id === next.provider);
-      if (provider?.host !== key.allowedHost) throw new Error('模型服务主机或端口已变化，请重新授权');
+      if (!provider || (provider.host !== key.allowedHost && inspectEndpoint(provider.base_url)?.binding !== key.allowedHost)) {
+        throw new Error('模型服务主机或端口已变化，请重新授权');
+      }
       Object.assign(row, next);
       return { ...next };
     },
@@ -830,7 +847,7 @@ export function createFixtureClient(options: FixtureClientOptions = {}): Fixture
         async set(provider, apiKey, allowedHost) {
           const tail = apiKey.slice(-4) || '****';
           keychainStore.set(provider, {
-            hint: `sk-···${tail} (${allowedHost})`,
+            hint: `sk-···${tail}`,
             allowedHost,
           });
         },

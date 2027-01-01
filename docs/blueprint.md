@@ -2,7 +2,7 @@
 
 > **文档状态**：施工就绪定稿版（已吸收外部架构评审的全部 11 项高杠杆加固、`yetone/magpie` 协议实证经验，以及最终拍板的 **`3B`** 与 **`10A`** 决议）  
 > **v2.0 首发定位**：面向 **开发者与技术型知识工作者** 的 100% 本地优先 BYOK 桌面 Agent Harness——**「星舟 · 舷窗（Porthole）」**。**不做最强黑盒、不做大而全平台、也不盲目跟随 Pi 的极简教条**，而是专注把 **Agent 在 Harness 中的流向摊开让人看懂**，陪伴用户**与 Harness、与 AI 一起成长**。目标平台为 **macOS 14+ (`arm64`)** 与 **Windows 11 (`x64`)**（Windows `arm64` 列为实验性，v2.1 正式认证）。<br>
-> **当前实现快照**　5 个 Rust crate 共 **9,325 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,064 LOC**，React 19 / Vite UI **13,516 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.9 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
+> **当前实现快照**　5 个 Rust crate 共 **9,406 LOC**，其中纯同步 `sv-core` 为 **2,020 / 2,200 LOC**。Tauri 壳层 **1,071 LOC**，React 19 / Vite UI **13,670 LOC**。均按 `src/` 内物理行统计，含目录内的测试与生成代码。macOS `arm64` 本地 ad-hoc 验证包约 **8.9 MiB**。此前 `e38fdb2` 的正式签名与 Apple 公证记录只适用于该次构建。
 
 ---
 
@@ -51,8 +51,8 @@
 ```mermaid
 flowchart TD
   subgraph UILayer["桌面与外部入口 (零核心业务逻辑)"]
-    UI["React 19 + Vite UI (13,516 LOC · CI 禁引入 @tauri-apps/*)"]
-    SHELL["可互换极薄宿主 (1,064 LOC · Tauri v2 主选 / Electron 逃生舱)"]
+    UI["React 19 + Vite UI (13,670 LOC · CI 禁引入 @tauri-apps/*)"]
+    SHELL["可互换极薄宿主 (1,071 LOC · Tauri v2 主选 / Electron 逃生舱)"]
     CLI["外部 CLI / 观察者 (sv inspect / steer / cancel)"]
   end
 
@@ -61,17 +61,17 @@ flowchart TD
     EXT_IPC["普通通道: macOS UDS 0600 / Win Tokio Named Pipe+SDDL (仅只读/steer/cancel)"]
   end
 
-  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,137 LOC)"]
+  subgraph Daemon["5. sv-daemon (单二进制 sv · 2,203 LOC)"]
     EXEC["EffectExecutor (参数化 LlmPort 与 RuntimePort · 30ms 合并 · hello 握手)"]
     GLUE["IPC / CLI / keyring / daemon.lock (零 interprocess 依赖)"]
 
     subgraph PureSync["纯同步 Sans-I/O 心脏 (CI 禁 tokio/reqwest/libc/windows-sys · 单测 1.5 秒内)"]
-      TYPES["1. sv-types (994 LOC · serde + ts-rs → bindings.ts)"]
+      TYPES["1. sv-types (1,004 LOC · serde + ts-rs → bindings.ts)"]
       CORE["2. sv-core (2,020 LOC · loop_fsm / context / tree / rules · 消费 PathFacts)"]
     end
 
     subgraph AsyncPlane["受控异步 I/O 平面 (实现 LlmPort 与 RuntimePort)"]
-      LLM["3. sv-llm (1,693 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
+      LLM["3. sv-llm (1,698 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
       RT["4. sv-runtime (2,471 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL)"]
     end
   end
@@ -96,11 +96,11 @@ flowchart TD
 
 | # | Crate | 运行模型 | 模块构成与精准职责（v2.0 施工版） | 核心依赖 | 实测 LOC | 目标单测 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | **`sv-types`** | 纯同步 | 共享模型消息 `LlmMessage`、系统段 `SystemSegment` 和 6 个工具的参数、描述与访问类型。桌面契约包括 `SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 994 | <0.5s |
+| **1** | **`sv-types`** | 纯同步 | 共享模型消息 `LlmMessage`、系统段 `SystemSegment` 和 6 个工具的参数、描述与访问类型。桌面契约包括 `SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 1,004 | <0.5s |
 | **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,020** | **<1.5s** |
-| **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,693 | ~2s |
+| **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,698 | ~2s |
 | **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,471 | ~3–4s |
-| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,137 | ~3–4s |
+| **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,203 | ~3–4s |
 
 > 立项基线为约 8,000–9,000 行 Rust。上表列出当前实际行数。时间和内存仍以目标值标注，需在 Apple M 系列与 Windows 11 x64 NVMe 上分别实测。
 
@@ -173,6 +173,7 @@ flowchart TD
    - **项目级 `.starvessel/` 能力封顶**：仓库内的 `.starvessel/` 仅允许声明 `hint`、`ask`、`skip`；**硬性禁止**项目级规则声明 `allow`、自动 `kind = "run"` 或覆盖 `providers.toml`。
    - **首次哈希确认**：加载时核对 `~/.starvessel/trusted-projects.toml`，缺少匹配哈希时忽略项目规则。桌面端尚未提供写入确认的入口（项目内 `kind = "run"` 仅在用户逐条显式确认命令哈希后方可执行）。
    - **配置目录写入永远询问**：在**任何**信任模式（含 `Trust`）下，内置工具写入 `~/.starvessel/` 或 `<workspace>/.starvessel/` 一律弹出确认卡；`config.toml` 在本地服务启动时读取，`providers.toml` 在解析模型请求凭据时读取。
+   - **按提供方设置连接**：`list_model_options` 为所有预设和自定义提供方返回 `base_url`、主机、协议及 `allow_insecure_lan_http`。在「设置 → 模型与密钥」编辑 Base URL，仅私有 IPv4 或 IPv6 ULA 的 HTTP 地址可授权明文传输，换主机或端口时清除勾选。localhost 和回环地址可直接使用 HTTP，其余地址要求 HTTPS。「保存设置」通过私有 stdio 的 `set_provider_endpoint` 核对原配置并原子更新用户级 `providers.toml`。只有输入新密钥时，才另行调用钥匙串接口，绑定地址对应的主机及端口。
    - **Keychain 密钥绑定 `base_url` 主机名**：每个已存 API Key 绑定其授权目标 Host（如 `api.deepseek.com`）；一旦配置修改了 `base_url` 主机名（如改指本地代理或中转站），发往新 Host 前必须重新经用户确认。
    - **`Allow` 永不压过内置高危提醒**：用户自建 `Allow` 规则（如自动放行 `cargo test`）永远无法绕过内置高影响命令护栏。
 3. **跨平台进程树清理、Windows Shell 与精准密钥清洗（`3B`）**：
@@ -221,6 +222,7 @@ export interface CoreClient {
   deleteSession(sessionId: string): Promise<void>;
 
   listModelOptions(): Promise<ModelOptions>;
+  setProviderEndpoint(expected: ModelProvider, baseUrl: string, allowLan: boolean): Promise<ModelProvider>;
   setSessionModel(sessionId: string, target: ModelTarget | null): Promise<ModelTarget>;
   sendMessage(sessionId: string, text: string, attachments?: string[], expected?: ModelTarget): Promise<void>;
   steer(sessionId: string, text: string): Promise<void>;
@@ -536,7 +538,7 @@ sequenceDiagram
 
 | 版本里程碑 | 严格锁定的交付边界（零模糊） | 目标体量与节奏 |
 | :--- | :--- | :--- |
-| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,325 LOC。 |
+| **v2.0 · 开发者星舟工作台** | macOS 14+ `arm64` 与 Windows 11 `x64`（Windows `arm64` 实验性）。5 个 Rust crate、4 种模型协议、6 个工具、JSONL v1、插话与取消、确认与撤回。桌面端提供中英双语、单会话选模型、两态舷窗、5 个规则时机和对话分叉。 | 5 个 crate 的 `src/` 合计 9,406 LOC。 |
 | **v2.1 · 办公生态、MCP 与多文件审阅** | • **扩展至通用办公用户**：经 MCP + 能力包补齐 `web_fetch`、DOCX/XLSX/PDF 文本提取与按需 Python 运行时引导<br>• **Tier-2 完整 MCP Client**（`stdio` + Streamable HTTP，Elicitation & Tasks）+ Win `arm64` 正式认证<br>• **创造者跃升**：完整 **5 槽可视化规则轨道看板**（`⌘⇧R` + 一句话生成明文 TOML）、可编辑计划卡、双思路 A/B 对照、**`gix` 独立 `GIT_DIR` 影子索引 + 多文件 Diff 划词纠偏** | 增量 **~5k–7k LOC** |
 | **v2.2 · 可选高阶生态延展** | • **Tier-3 WASM 插件**（`wasmtime` + WASI 0.3 / `.wit`，Feature `sv-plugin-wasm`，*按需启用*）<br>• 受控自定义 Artifact 渲染器（安全 HTML/图表/表格预览）、可选 A2A v1 远程协同、若用户需要再以可选插件提供轻量系统沙箱 | 模块化按需挂载 |
 

@@ -379,7 +379,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-sm sm:text-base font-semibold tracking-tight text-[var(--foreground)]">StarVessel v2 交互式架构图</h1>
-              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,325 LOC Rust · 5 Crates · macOS 本地测试包 8.9 MiB DMG</span>
+              <span class="sv-pill-muted text-xs px-2 py-0.5 rounded-full font-mono tabular-nums">9,406 LOC Rust · 5 Crates · macOS 本地测试包 8.9 MiB DMG</span>
             </div>
           </div>
         </div>
@@ -522,7 +522,7 @@
           sub: 'React 19 · 「刻度」瑞士编辑风',
           band: '第一层 · 桌面呈现',
           accentVar: 'var(--chart-1)',
-          loc: '13,516 LOC TS/CSS · 91 单测 · 62 E2E',
+          loc: '13,670 LOC TS/CSS · 93 单测 · 68 E2E',
           milestone: 'v2.0 已落地 · 两栏与两态舷窗',
           x: 96, y: 52, w: 264, h: 68,
           role: '面向开发者与技术用户的极简通透工作台：晨纸 (#F7F6F3) / 碳黑 (#0B0C0E)，发丝线代替卡片、零投影；朱红只表示「在等你」。平时默认两栏（会话栏 | 对话），右上角一枚微缩舷窗胶囊；按 ⌘. 推开 380px 舷窗抽屉。',
@@ -557,10 +557,10 @@
         shell: {
           id: 'shell',
           name: '可互换桌面壳',
-          sub: 'Tauri v2 · 1,064 LOC Rust',
+          sub: 'Tauri v2 · 1,071 LOC Rust',
           band: '第一层 · 宿主壳层',
           accentVar: 'var(--chart-1)',
-          loc: '1,064 LOC Rust（Electron 可互换）',
+          loc: '1,071 LOC Rust（Electron 可互换）',
           milestone: 'macOS 签名与 Apple 公证已验',
           x: 610, y: 52, w: 292, h: 68,
           role: '极薄系统宿主：通过私有父子 --stdio 匿名管道独占特权控制，并落实 WebView CSP、本地图片路径校验与 30ms 流合并。',
@@ -583,10 +583,10 @@
         types: {
           id: 'types',
           name: '共享契约 sv-types',
-          sub: 'ts-rs 单源生成 · 994 LOC',
+          sub: 'ts-rs 单源生成 · 1,004 LOC',
           band: '第二层 · Crate #1 (纯同步)',
           accentVar: 'var(--chart-2)',
-          loc: '994 LOC Rust（ts-export 可选特性）',
+          loc: '1,004 LOC Rust（ts-export 可选特性）',
           milestone: 'v2.0 已落地 · 零漂移校验 PASS',
           x: 40, y: 202, w: 228, h: 68,
           role: '全系统唯一数据契约真源，通过稳定 ts-rs 导出 bindings.ts，承载 JSONL v1、PathFacts、ThoughtBlock 与协议握手类型。',
@@ -641,7 +641,7 @@ pub fn step(
           sub: 'EffectExecutor · IPC · keyring',
           band: '第二层 · Crate #5 (单二进制 sv)',
           accentVar: 'var(--primary)',
-          loc: '2,137 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
+          loc: '2,203 LOC Rust · m0_5 · macOS 19 项，Windows 20 项',
           milestone: 'v2.0 已落地 · 端口化可测',
           x: 746, y: 202, w: 254, h: 68,
           role: '单二进制 sv 的异步编排枢纽：以 LlmPort/RuntimePort 抽象驱动 EffectExecutor，管理双通道权限隔离、钥匙串与重连回放。',
@@ -719,7 +719,7 @@ sv cancel ID        # 停止运行`,
           sub: '4 协议驱动 · providers.toml',
           band: '第三层 · Crate #3 (异步 SSE)',
           accentVar: 'var(--chart-3)',
-          loc: '1,693 LOC Rust · 7 Golden + 活流 SSE',
+          loc: '1,698 LOC Rust · 7 Golden + 活流 SSE',
           milestone: 'v2.0 已落地 · 100% BYOK',
           x: 774, y: 404, w: 230, h: 68,
           role: '零重型厂商 SDK：以 4 套薄参数化 SSE 驱动 + providers.toml 驯服国产/国际模型，吸收 Magpie 实战经验根治跨厂商 400。',
@@ -948,8 +948,8 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
           summary: 'EffectExecutor 通过 LlmPort 调用 sv-llm，先核验传输方式、主机和端口，再注入凭据，驱动 4 套薄 SSE 协议。',
           outbound: [
             'KV-Cache 锁定前缀 + 尾部 SystemDelta + 同 wire 才回传的 ThoughtBlock',
-            '输入区发送按钮旁可切换当前会话模型，舷窗在换用模型的那一轮标明。仅私有 stdio 可用 list_model_options 和 set_session_model。会话选择保存于 sessions/会话ID.model.json，运行中锁定，每次请求复核服务商地址与密钥绑定。模型请求在 user 条目记录 provider 和 model。上次服务商不同或未记录时，桌面端先确认再发送历史。',
-            '模型请求默认使用 HTTPS。localhost 与回环 IP 可用 HTTP，私有 IP 需为该服务商显式启用 allow_insecure_lan_http，密钥与内容将明文传输。',
+            '输入区发送按钮旁可切换当前会话模型，舷窗在换用模型的那一轮标明。仅私有 stdio 可用 list_model_options、set_provider_endpoint 和 set_session_model。会话选择保存于 sessions/会话ID.model.json，运行中锁定，每次请求复核服务商地址与密钥绑定。模型请求在 user 条目记录 provider 和 model。上次服务商不同或未记录时，桌面端先确认再发送历史。',
+            '所有提供方均可在「设置 → 模型与密钥」编辑 Base URL。仅私有 IP 的 HTTP 地址可勾选明文传输，密钥与内容将以明文发送。地址和授权按提供方一起写入用户级 providers.toml。回环地址和 localhost 可直接使用 HTTP，其他地址要求 HTTPS。更换主机或端口需重新授权密钥。',
             'Claude cache_mode/cache_ttl、extra_body/extra_headers 与 providers.toml 28+ 开关'
           ],
           inbound: [
@@ -1642,7 +1642,7 @@ Windows    Job Object / KILL_ON_JOB_CLOSE`,
             <div class="grid grid-cols-2 gap-2">
               <div class="sv-subsurface rounded-lg p-2.5">
                 <div class="text-xs text-[var(--muted-foreground)]">Rust 核心实测体量</div>
-                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,325 LOC</div>
+                <div class="text-sm font-semibold font-mono tabular-nums text-[var(--foreground)] mt-0.5">9,406 LOC</div>
                 <div class="text-xs text-[var(--muted-foreground)] mt-0.5">5 Crates · sv-core 零 I/O</div>
               </div>
               <div class="sv-subsurface rounded-lg p-2.5">
