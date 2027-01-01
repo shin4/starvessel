@@ -728,6 +728,7 @@ export function App({ client }: { client: CoreClient }) {
       <SettingsDialog
         open={settingsOpen}
         initialProvider={settingsProvider}
+        macOverlay={macOverlay}
         onClose={() => { setSettingsOpen(false); setSettingsProvider(undefined); }}
         client={client}
         themePreference={themePreference}

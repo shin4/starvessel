@@ -731,8 +731,8 @@ dialog.sv-dialog.sv-page {
 }
 
 dialog.sv-dialog.sv-page[open] {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 224px minmax(0, 1fr);
 }
 
 /* Buttons: text (default) · hairline · ink outline · ink fill. 28-30px tall, 2px radius. */
@@ -1695,19 +1695,65 @@ button.sv-request-head:hover, .sv-request-fold:hover { color: var(--sv-ink); }
   text-decoration: line-through;
 }
 
-/* ==================== Settings page ==================== */
-.sv-set-sec {
-  display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
-  column-gap: 24px;
-  scroll-margin-block-start: 28px;
+/* ==================== Settings page ====================
+ * Same skeleton as the desk: 224px rail (traffic-light clearance, way back, sections) | 48px header + content. */
+.sv-set-rail {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  padding: 0 16px 16px;
+  border-inline-end: 1px solid var(--sv-border);
 }
 
+/* macOS Overlay title bar: the traffic lights live in the first 34px of the rail (x=12..72px) */
+.sv-set-lights { flex: none; block-size: 34px; }
+
+.sv-set-back { flex: none; display: flex; align-items: center; block-size: 48px; }
+.sv-set-back > button { inline-size: 100%; block-size: 32px; justify-content: flex-start; gap: 8px; }
+.sv-set-back kbd { margin-inline-start: auto; font-size: 0.6875rem; color: var(--sv-ink-subtle); }
+
+.sv-set-rail > nav { margin-block-start: 6px; border-block-end: 1px solid var(--sv-border); }
+.sv-set-rail > nav > button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  inline-size: 100%;
+  block-size: 38px;
+  padding: 0;
+  border: 0;
+  border-block-start: 1px solid var(--sv-border);
+  background: transparent;
+  color: var(--sv-ink-muted);
+  font-size: 0.84375rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sv-set-rail > nav > button:hover { background-color: var(--sv-hover); }
+.sv-set-rail > nav .sv-num { font-size: 0.71875rem; }
+.sv-set-rail > nav > [aria-current="page"] { color: var(--sv-ink); font-weight: var(--sv-weight-semibold); }
+
+.sv-set-pledge { margin: auto 0 0; font-size: 0.71875rem; line-height: 1.6; color: var(--sv-ink-subtle); }
+
+.sv-set-main { display: flex; flex-direction: column; min-block-size: 0; min-inline-size: 0; }
+.sv-set-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  block-size: 48px;
+  padding-inline: 40px;
+  border-block-end: 1px solid var(--sv-border);
+}
+
+.sv-set-head > h1 { margin: 0; font-size: 0.875rem; outline: none; }
+.sv-set-main > .sv-scroll { flex: 1; min-block-size: 0; padding: 28px 40px; }
+.sv-set-main section { max-inline-size: 920px; }
+
 @media (max-width: 880px) {
-  .sv-set-sec {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 12px;
-  }
+  dialog.sv-dialog.sv-page[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .sv-set-rail { padding-block-end: 0; border-inline-end: 0; }
+  .sv-set-pledge { display: none; }
+  .sv-set-head, .sv-set-main > .sv-scroll { padding-inline: 16px; }
 }
 
 .sv-set-title {
@@ -1722,47 +1768,75 @@ button.sv-request-head:hover, .sv-request-fold:hover { color: var(--sv-ink); }
   font-size: 0.75rem;
   line-height: 1.6;
   color: var(--sv-ink-muted);
+  overflow-wrap: anywhere;
 }
 
-.sv-set-table {
-  border-block-start: 1px solid var(--sv-ink);
-}
-
-.sv-set-row {
+/* Provider list | editor. The editor sticks, so picking any row shows its form without scrolling. */
+.sv-set-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 2fr) 64px;
-  column-gap: 16px;
-  align-items: center;
+  grid-template-columns: minmax(232px, 5fr) minmax(0, 8fr);
+  column-gap: 32px;
+  align-items: start;
+  margin-block-start: 20px;
+}
+
+.sv-set-providers { border-block-start: 1px solid var(--sv-ink); }
+.sv-set-providers > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: baseline;
   inline-size: 100%;
-  min-block-size: 38px;
-  padding: 0;
+  padding: 7px 10px;
   border: 0;
   border-block-end: 1px solid var(--sv-border);
   background: transparent;
   color: var(--sv-ink);
-  text-align: start;
   font-size: 0.8125rem;
-}
-
-button.sv-set-row {
+  text-align: start;
   cursor: pointer;
 }
 
-button.sv-set-row:hover {
-  background-color: var(--sv-hover);
-}
-
-.sv-set-head {
-  min-block-size: 34px;
-  font-size: 0.71875rem;
-  color: var(--sv-ink-subtle);
+.sv-set-providers > button:hover { background-color: var(--sv-hover); }
+.sv-set-providers > [aria-pressed="true"] { background-color: var(--sv-surface); }
+.sv-set-providers > [aria-pressed="true"] > :first-child { font-weight: var(--sv-weight-semibold); }
+.sv-set-providers [data-configured] { font-size: 0.71875rem; color: var(--sv-ink-subtle); }
+.sv-set-providers [data-configured="true"] { color: var(--sv-ink); }
+.sv-set-providers small {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-inline-size: 0;
+  font-size: 0.6875rem;
+  color: var(--sv-ink-muted);
 }
 
 .sv-set-form {
-  margin-block-start: 16px;
-  padding: 16px;
+  position: sticky;
+  inset-block-start: 0;
+  padding: 16px 20px 20px;
   background-color: var(--sv-surface);
 }
+
+@media (max-width: 720px) {
+  .sv-set-split { grid-template-columns: minmax(0, 1fr); row-gap: 20px; }
+  .sv-set-form { position: static; }
+}
+
+/* One preference per hairline row: what it is | the control */
+.sv-set-options { margin-block-start: 20px; border-block-start: 1px solid var(--sv-ink); }
+.sv-set-options > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding-block: 16px;
+  border-block-end: 1px solid var(--sv-border);
+}
+
+.sv-set-options h3 { margin: 0; font-size: 0.8125rem; }
 
 .sv-input-line.sv-mono {
   font-family: var(--sv-font-mono);

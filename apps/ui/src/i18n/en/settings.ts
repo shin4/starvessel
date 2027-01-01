@@ -3,8 +3,7 @@ import type { Messages } from '../types';
 export const settings: Messages['settings'] = {
   // Header and navigation
   title: 'Settings',
-  escHint: 'Esc to close',
-  close: 'Close settings',
+  back: 'Back',
   navAria: 'Settings sections',
   pledge: 'No telemetry · no cloud account · no cloud sync.',
   configPathBefore: 'Config is stored as plain text in ',
@@ -12,20 +11,16 @@ export const settings: Messages['settings'] = {
 
   // Section 1: models and keys
   keysTitle: 'Models & keys',
-  keysAria: 'Model credentials and host binding',
+  providersAria: 'Providers',
   forbiddenGet: 'Warning: keychain.get detected',
   keysNote: 'Kept only in the system keychain · never read back as plain text. The UI sees only a masked hint.',
   localMagpie: 'Local Magpie',
-  colProvider: 'Provider',
-  colProtocol: 'Protocol',
-  colHostKey: 'Service host · key',
-  colAction: 'Status',
-  editing: 'Editing',
   configured: 'Key saved',
   notConfigured: 'Not set',
-  apiKeyLabel: (provider: string) => `${provider} API key`,
-  apiKeyPlaceholder: 'Enter a new key to update…',
-  baseUrlLabel: (provider: string) => `${provider} Base URL`,
+  apiKey: 'API key',
+  keyEnter: 'Enter a key…',
+  keyReplace: 'Enter a new key to update…',
+  baseUrl: 'Base URL',
   invalidUrl: 'Enter a full HTTP or HTTPS URL without credentials, a query string or a fragment.',
   httpsNote: 'This address uses HTTPS. No HTTP permission is needed.',
   localNote: 'Local loopback addresses can use HTTP without extra permission.',
@@ -42,14 +37,13 @@ export const settings: Messages['settings'] = {
   lanHttp: 'Allow unencrypted HTTP on the LAN',
   lanHttpNote: (host: string) => `Only enable this on a trusted network. HTTP sends your key and content to ${host} in cleartext. When off, requests are blocked.`,
 
-  // Section 2: appearance
+  // Section 2: appearance and language
+  displayTitle: 'Appearance & language',
   themeTitle: 'Appearance',
   themeAria: 'Appearance theme',
   themeLight: 'Paper Light',
   themeDark: 'Carbon Dark',
   themeSystem: 'System',
-
-  // Section 3: language
   languageTitle: 'Language',
   languageAria: 'Interface language',
   languageNote: 'Switches the interface text only. Errors and rule reminders from the local daemon are still in Chinese for now.',
