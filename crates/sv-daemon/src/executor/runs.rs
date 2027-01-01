@@ -138,7 +138,13 @@ impl<L: LlmPort, R: RuntimePort, B: SecretBackend> EffectExecutor<L, R, B> {
             session_id: id.clone(),
             trust_mode: s.mode(&id, root),
             has_workspace: root.is_some(),
-            base_system: "你是星舟，帮助用户完成开发任务。请使用相对工作区路径，如实说明执行结果。".into(),
+            base_system: if root.is_some() {
+                "你是星舟，帮助用户完成开发任务。请使用相对工作区路径，如实说明执行结果。"
+            } else {
+                "你是星舟，帮助用户完成开发任务。当前为纯对话，没有本地工具，无法读写本地文件或执行命令。\
+                 请勿模拟工具调用或编造结果。如需本地操作，请引导用户绑定目录并新建会话。"
+            }
+            .into(),
             ..Default::default()
         });
         restore(&mut state, &lineage, &tree, report.meta_entries);
