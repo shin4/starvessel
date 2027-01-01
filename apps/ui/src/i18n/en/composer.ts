@@ -59,6 +59,8 @@ export const composer: Messages['composer'] = {
   skipReasonPlaceholder: 'Say why (written back to the context so the model can adjust)',
 
   // Input and footer
+  chatOnly: 'Chat only · Local tools off',
+  openWorkspace: 'Open folder in a new session',
   inputLabel: 'Send StarVessel an instruction or steer while it runs',
   imeGuard: 'IME composing · Enter guarded',
   remember: 'Have AI remember',

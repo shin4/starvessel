@@ -28,6 +28,7 @@ export interface ComposerProps {
   onDismissError?: () => void;
   onOpenSettings?: () => void;
   onReconnect?: () => void;
+  onCreateWorkspaceSession?: () => void;
   onOpenNotes?: () => void;
 }
 
@@ -62,6 +63,7 @@ export function Composer({
   onDismissError,
   onOpenSettings,
   onReconnect,
+  onCreateWorkspaceSession,
   onOpenNotes,
 }: ComposerProps) {
   const t = useT().composer;
@@ -354,12 +356,21 @@ export function Composer({
 
         {/* Native <textarea> (NEVER contenteditable) */}
         <form onSubmit={handleFormSubmit}>
+          {onCreateWorkspaceSession && (
+            <div className="sv-zone-note flex flex-wrap items-center gap-x-3">
+              <span id="sv-chat-only">{t.chatOnly}</span>
+              <button type="button" className="sv-link underline underline-offset-2" onClick={onCreateWorkspaceSession}>
+                {t.openWorkspace}
+              </button>
+            </div>
+          )}
           <label htmlFor="sv-composer-input" className="sv-sr-only">
             {t.inputLabel}
           </label>
           <div className="sv-composer-field pt-3 pb-1" data-replicated-value={draft}>
             <textarea
               id="sv-composer-input"
+              aria-describedby={onCreateWorkspaceSession ? 'sv-chat-only' : undefined}
               data-testid="composer-textarea"
               className="sv-composer-textarea"
               rows={2}

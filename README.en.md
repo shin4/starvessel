@@ -254,6 +254,8 @@ You can also run the **Package Windows** workflow manually in GitHub Actions to 
 
 **2 · Enter a key, open a folder, start working.** Press <kbd>⌘</kbd> <kbd>,</kbd> (<kbd>Ctrl</kbd> <kbd>,</kbd> on Windows) to open Settings and save an API key (stored in the system keychain and bound to its target host), then open a local code folder or start with a plain conversation.
 
+Chat-only sessions cannot access local files or run commands. Choose **Open folder in a new session** above the input and select a folder. Your draft stays in the new session until you send it.
+
 The default is `deepseek / deepseek-flash`. Click **the model next to Send**. Pick a provider on the left and select or enter a model ID on the right. Suggestions come from local presets, configuration and session history. The app does not query your account for availability. Use “Manage keys” to add a missing key and return to the picker. Saving a key does not switch models.
 
 <picture>
@@ -335,7 +337,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 </picture>
 
 <details>
-<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,309 LOC of Rust in total)</summary>
+<summary><b>Source size and hard invariants of the 5 crates and the desktop app</b> (9,325 LOC of Rust in total)</summary>
 
 <br>
 
@@ -345,9 +347,9 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,020 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 57 tests |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,693 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,471 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
-| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,131 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
+| [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,137 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, scoped file reveal, strict CSP | 1,064 LOC | A 5-file, swappable shell |
-| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 13,494 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 91/91 + Playwright 62/62 |
+| [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 13,516 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 91/91 + Playwright 62/62 |
 
 </details>
 
