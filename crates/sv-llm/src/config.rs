@@ -89,24 +89,29 @@ pub struct ProviderProfile {
     pub compat: OpenAiChatCompat,
 }
 
+fn ip_literal(url: &Url) -> Option<std::net::IpAddr> {
+    url.host_str()?.trim_matches(['[', ']']).parse().ok()
+}
+
+pub fn is_lan_http(url: &Url) -> bool {
+    url.scheme() == "http"
+        && match ip_literal(url) {
+            Some(std::net::IpAddr::V4(ip)) => ip.is_private(),
+            Some(std::net::IpAddr::V6(ip)) => ip.is_unique_local(),
+            None => false,
+        }
+}
+
 impl ProviderProfile {
     /// Check only the active profile. Never infer a private network from a DNS suffix.
     pub fn validate_transport(&self) -> Result<(), LlmError> {
         let url = validate_host_binding(&self.base_url, None)?;
-        if url.scheme() == "https" || url.host_str() == Some("localhost") {
-            return Ok(());
-        }
-        if let Some(ip) = url
-            .host_str()
-            .and_then(|s| s.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
+        if url.scheme() == "https"
+            || url.host_str() == Some("localhost")
+            || ip_literal(&url).is_some_and(|ip| ip.is_loopback())
+            || (self.allow_insecure_lan_http && is_lan_http(&url))
         {
-            let private = match ip {
-                std::net::IpAddr::V4(v4) => v4.is_private(),
-                std::net::IpAddr::V6(v6) => v6.is_unique_local(),
-            };
-            if ip.is_loopback() || (private && self.allow_insecure_lan_http) {
-                return Ok(());
-            }
+            return Ok(());
         }
         Err(LlmError::InsecureHttp)
     }

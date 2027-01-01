@@ -144,7 +144,7 @@ it('uses the configured provider list and host for onboarding and key settings',
   const client = createFixtureClient({ emptyInitial: true });
   client.listModelOptions = async () => ({
     default: { provider: 'custom', model: 'local' },
-    providers: [{ id: 'custom', host: '192.0.2.1:8080', wire: 'openai_chat' }],
+    providers: [{ id: 'custom', host: '192.0.2.1:8080', base_url: 'https://192.0.2.1:8080/v1', allow_insecure_lan_http: false, wire: 'openai_chat' }],
   });
   const status = vi.fn(async (_provider: string) => ({ configured: true }));
   client.host.keychain.status = status;
@@ -156,7 +156,7 @@ it('uses the configured provider list and host for onboarding and key settings',
   fireEvent.click(button);
   expect(await screen.findByTestId('provider-btn-custom')).toHaveAttribute('data-selected', 'true');
   expect(screen.queryAllByTestId(/^provider-btn-/)).toHaveLength(1);
-  expect(screen.getByTestId('keychain-host-input')).toHaveValue('192.0.2.1:8080');
+  expect(screen.getByTestId('provider-base-url')).toHaveValue('https://192.0.2.1:8080/v1');
   expect(status.mock.calls.map(([provider]) => provider)).toEqual(['custom', 'custom']);
 });
 
@@ -172,4 +172,51 @@ it('keeps key entry disabled when the provider list cannot be read', async () =>
   expect(screen.queryAllByTestId(/^provider-btn-/)).toHaveLength(0);
   expect(screen.getByTestId('keychain-save-btn')).toBeDisabled();
   expect(status).not.toHaveBeenCalled();
+});
+
+it('does not bind a key or update the saved endpoint after an endpoint write failure', async () => {
+  const client = createFixtureClient({ emptyInitial: true });
+  const save = vi.spyOn(client, 'setProviderEndpoint').mockRejectedValue(new Error('offline'));
+  const key = vi.spyOn(client.host.keychain, 'set');
+  render(<App client={client} />);
+  const dialog = screen.getByTestId('settings-dialog') as HTMLDialogElement;
+  dialog.showModal = () => { dialog.open = true; };
+  fireEvent.click(await screen.findByTestId('empty-configure-key-btn'));
+  const magpie = await screen.findByTestId('provider-btn-local-magpie');
+  fireEvent.click(magpie);
+  const input = screen.getByTestId('provider-base-url');
+  fireEvent.change(input, { target: { value: 'http://[fc00::]:8000/v1' } });
+  const toggle = screen.getByRole('checkbox', { name: '允许局域网明文 HTTP' });
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByTestId('keychain-apikey-input'), { target: { value: 'fixture' } });
+  fireEvent.submit(input.closest('form')!);
+  expect(await screen.findByText(/连接设置未保存/)).toBeVisible();
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'local-magpie', host: '[fc00::]:3425' }), 'http://[fc00::]:8000/v1', true);
+  expect(key).not.toHaveBeenCalled();
+  fireEvent.click(magpie);
+  expect(input).toHaveValue('http://[fc00::]:3425');
+  expect(toggle).not.toBeChecked();
+});
+
+it('keeps a saved URL after key failure and retries only the key with the new host and port', async () => {
+  const client = createFixtureClient({ emptyInitial: true });
+  const save = vi.spyOn(client, 'setProviderEndpoint');
+  const key = vi.spyOn(client.host.keychain, 'set').mockRejectedValueOnce(new Error('locked'));
+  render(<App client={client} />);
+  const dialog = screen.getByTestId('settings-dialog') as HTMLDialogElement;
+  dialog.showModal = () => { dialog.open = true; };
+  fireEvent.click(await screen.findByTestId('empty-configure-key-btn'));
+  fireEvent.click(await screen.findByTestId('provider-btn-vllm'));
+  const url = screen.getByTestId('provider-base-url');
+  const input = screen.getByTestId('keychain-apikey-input');
+  fireEvent.change(url, { target: { value: 'https://gateway.example/v1' } });
+  fireEvent.change(input, { target: { value: 'fixture' } });
+  fireEvent.submit(input.closest('form')!);
+  expect(await screen.findByText(/连接设置已保存，密钥写入失败/)).toBeVisible();
+  expect(url).toHaveValue('https://gateway.example/v1');
+  fireEvent.submit(input.closest('form')!);
+  await waitFor(() => expect(input).toHaveValue(''));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(key).toHaveBeenCalledTimes(2);
+  expect(key).toHaveBeenLastCalledWith('vllm', 'fixture', 'gateway.example:443');
 });

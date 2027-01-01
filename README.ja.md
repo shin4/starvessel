@@ -336,19 +336,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,309 LOC）</summary>
+<summary><b>5 クレートとデスクトップアプリのソース規模とハード不変条件</b>（Rust 合計 9,400 LOC）</summary>
 
 <br>
 
 | モジュール | 責務 | 実測規模 | CI のハード不変条件 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 994 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
+| [`crates/sv-types`](crates/sv-types) | 型コントラクトの唯一の正。`bindings.ts` をエクスポート | 1,004 LOC | `ts-rs` によるドリフトゼロ検証、`tauri-specta` 不使用 |
 | [`crates/sv-core`](crates/sv-core) | 5 フェーズの `loop_fsm`、プレフィックスを保持する `context`、`tree`、5 スロットの `rules` | 2,020 / 2,200 LOC | **100% 純粋同期**。`tokio`/`reqwest`/OS 依存を厳禁。テスト 57 件 |
-| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,693 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
+| [`crates/sv-llm`](crates/sv-llm) | 4 本の薄い HTTP/SSE ドライバー + `ThoughtBlock` + `providers.toml` | 1,698 LOC | ベンダー SDK ゼロ、オフライン Golden SSE 回帰 7 セット |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 つのツール、`PathFacts`、`.undo/`、JSONL v1、CJK 検索 | 2,471 LOC | macOS `killpg` + Windows Job Object による孤児プロセスゼロ |
-| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,131 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
-| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、許可範囲内のファイル表示、厳格な CSP | 1,064 LOC | 5 ファイルで差し替え可能なシェル層 |
-| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,494 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 91/91 + Playwright 62/62 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 単一バイナリ `sv`、`EffectExecutor`、デュアルチャネル IPC、システムキーチェーン | 2,197 LOC | `interprocess` 依存ゼロ、`m0_5` セキュリティテスト（macOS 19 件、Windows 20 件） |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | ごく薄い Tauri v2 ホスト、`--stdio`、許可範囲内のファイル表示、厳格な CSP | 1,071 LOC | 5 ファイルで差し替え可能なシェル層 |
+| [`apps/ui`](apps/ui) | 静かな 2 カラムワークベンチと 2 状態の舷窓フロントエンド | 13,654 LOC | `@tauri-apps/*` は `tauri-bridge.ts` のみに限定。Vitest 93/93 + Playwright 68/68 |
 
 </details>
 
@@ -359,7 +359,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - **デュアルチャネルによる権限分離**：確認の承認、信頼モードの変更、ルールの保存、キーの管理、ワークスペースの許可といった特権コマンドは、親デスクトップシェルがプライベートな匿名 `--stdio` パイプ経由で送るリクエスト **のみ** 受け付けます。外部向けの UDS（`0600`）と Windows Named Pipe（保護された SDDL DACL。制限付きトークンにはカーネルが直接 `ERROR_ACCESS_DENIED` を返します）で開放されるのは、読み取り・割り込み・キャンセルだけです。
 - **キーとホストの紐づけ。** 設定画面は入力と送信の際に平文のキーを扱い、保存に成功したときや画面を閉じたときに入力欄をクリアします。保存先はシステムのキーチェーンで、画面から取得できるのは設定状態とマスク済みのヒントだけです。ホストやポートを変えると再承認が必要です。`exec` とルール の子プロセスの環境からは `STARVESSEL_*` と読み込み済みのキーの値が除去されます。
 - **旧版からの移行**。製品版には技術検証画面は含まれません。旧版のテスト書き込みで DeepSeek キーが上書きされた場合は、Settings → Models & keys で有効なキーを再入力してください。アプリから以前の値を復元することはできません。
-- **ネットワーク通信。** プロンプト、関連コード、ツールの結果は選択したモデルプロバイダーに送信されます。`localhost` とループバック IP 以外は原則 HTTPS が必要です。信頼できる LAN のプライベート IP に限り、ユーザーの `providers.toml` の `[providers.<id>]` に `allow_insecure_lan_http = true` を指定できます。HTTP ではキーと内容が平文で送信されます。許可したコマンドとルール は独自に通信できます。
+- **ネットワーク通信。** プロンプト、関連コード、ツールの結果は選択したモデルプロバイダーに送信されます。`localhost` とループバック IP 以外は原則 HTTPS が必要です。「Settings → Models & keys」で任意のプロバイダーを選び、Base URL を編集して「Save settings」を押します。「Allow unencrypted HTTP on the LAN」はプライベート IP の HTTP 接続でのみ選択できます。キーと内容が平文で送信されるため、信頼できる LAN でのみ有効にしてください。接続先と許可設定はユーザーの `providers.toml` の `[providers.<id>]` にまとめて保存されます。ホストまたはポートを変更した場合はキーを再入力してください。許可したコマンドとルール は独自に通信できます。
 - **正直な Route A の境界（OS レベルのサンドボックスなし）**：v2.0 では macOS と Windows のどちらでも OS サンドボックスを有効にしていません。組み込みの 6 つのツールのうち、ファイル系ツール（`read`/`write`/`edit`/`grep`/`find`）は `PathFacts`（正規化パス + シンボリックリンクの再検証）によって許可されたワークスペース内に厳密に閉じ込められます。ローカルの `exec` は現在のユーザー権限で実行され、macOS の `setpgid`/`killpg` と Windows Job Object によるプロセスツリーの後片付け、クロスプラットフォームの高リスクコマンド警告、そしてデフォルトの「毎回確認する」モードを備えています。
 - **プロジェクトルールの信頼には上限がある**：リポジトリに同梱された `<workspace>/.starvessel/` のルールでは、`allow`、`providers.toml` の上書き、未確認の自動 `run` がハードに禁止されています。初回の読み込み時と内容の変更時には必ずハッシュ確認が必要で、設定ディレクトリへの書き込みはどの信頼モードでも必ず確認ダイアログが表示されます。現在のデスクトップ版にはプロジェクトのハッシュを承認する画面がないため、未承認のルールは無効のままです。
 

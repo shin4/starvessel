@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { providerName } from '../core/models';
+import { inspectEndpoint } from '../core/provider-endpoint';
 import { X } from 'lucide-react';
 import type { CoreClient, KeychainStatus, ModelProvider } from '../core/client';
 import { useDialogLightDismiss } from '../hooks/useDialogLightDismiss';
@@ -15,22 +16,6 @@ export interface SettingsDialogProps {
   themePreference: ThemePreference;
   onSetTheme: (pref: ThemePreference) => void;
   onNotify: (msg: string) => void;
-}
-
-/**
- * Validates `allowedHost` matching Rust `host_keychain_set` (host or host:port, no scheme/path/userinfo).
- */
-export function isValidAllowedHost(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed || /[\s/?#@]/.test(trimmed) || trimmed.includes('://')) {
-    return false;
-  }
-  try {
-    const parsed = new URL(`https://${trimmed}`);
-    return parsed.hostname.length > 0 && parsed.pathname === '/' && !parsed.username && !parsed.password;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -57,8 +42,9 @@ export function SettingsDialog({
   const [selectedProvider, setSelectedProvider] = useState('');
   const [statuses, setStatuses] = useState<Record<string, KeychainStatus>>({});
   const [apiKeyInput, setApiKeyInput] = useState('');
-  const [allowedHostInput, setAllowedHostInput] = useState('');
-  const [hostError, setHostError] = useState<string | null>(null);
+  const [baseUrl, setBaseUrl] = useState('');
+  const [allowLan, setAllowLan] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const request = useRef(0);
@@ -66,6 +52,7 @@ export function SettingsDialog({
   const unavailable = loading || saving || !selectedProvider;
   const refreshData = useCallback(async () => {
     const token = ++request.current;
+    setSaveError(null);
     setLoading(true);
     const options = await client.listModelOptions().catch(() => null);
     if (token !== request.current) return;
@@ -75,7 +62,8 @@ export function SettingsDialog({
       ?? providers.find((p) => p.id === options?.default.provider) ?? providers[0];
     setPresets(providers);
     setSelectedProvider(preset?.id ?? '');
-    setAllowedHostInput(preset?.host ?? '');
+    setBaseUrl(preset?.base_url ?? '');
+    setAllowLan(preset?.allow_insecure_lan_http ?? false);
     setStatuses({});
     setLoading(false);
     const statusEntries = await Promise.all(
@@ -89,7 +77,7 @@ export function SettingsDialog({
       }),
     );
     if (token !== request.current) return;
-    setStatuses(Object.fromEntries(statusEntries));
+    setStatuses((prev) => ({ ...Object.fromEntries(statusEntries), ...prev }));
   }, [client, initialProvider, selectedProvider]);
 
   useEffect(() => {
@@ -97,7 +85,6 @@ export function SettingsDialog({
     if (!dialog) return;
     if (open && !dialog.open) {
       setApiKeyInput('');
-      setHostError(null);
       dialog.showModal();
       void refreshData();
     } else if (!open && dialog.open) {
@@ -106,34 +93,55 @@ export function SettingsDialog({
   }, [open, refreshData]);
 
   const handleSelectProvider = (providerId: string) => {
+    setSaveError(null);
     setSelectedProvider(providerId);
     const preset = presets.find((p) => p.id === providerId);
-    setAllowedHostInput(preset?.host ?? '');
+    setBaseUrl(preset?.base_url ?? '');
+    setAllowLan(preset?.allow_insecure_lan_http ?? false);
     setApiKeyInput('');
-    setHostError(null);
   };
 
-  const handleSaveKey = async (e: FormEvent) => {
+  const activeProvider = presets.find((p) => p.id === selectedProvider);
+  const endpoint = inspectEndpoint(baseUrl);
+  const endpointChanged = activeProvider && (baseUrl.trim() !== activeProvider.base_url
+    || allowLan !== activeProvider.allow_insecure_lan_http);
+  const valid = endpoint && endpoint.mode !== 'blocked';
+  const canSave = !unavailable && valid && (endpointChanged || apiKeyInput.trim().length > 0);
+  const httpNote = !endpoint ? t.invalidUrl : endpoint.mode === 'https' ? t.httpsNote
+    : endpoint.mode === 'local' ? t.localNote : endpoint.mode === 'blocked' ? t.blockedNote
+    : t.lanHttpNote(endpoint.host);
+
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     // Native close() hides the dialog before its close event clears React state.
-    if (!open || !dialogRef.current?.open || unavailable) return;
+    if (!open || !dialogRef.current?.open || !canSave || !activeProvider) return;
+    const token = request.current;
     const key = apiKeyInput.trim();
-    const host = allowedHostInput.trim();
-    if (!key) return;
-    if (!isValidAllowedHost(host)) {
-      setHostError(t.hostInvalid);
-      return;
-    }
-    setHostError(null);
+    setSaveError(null);
     setSaving(true);
+    let endpointSaved = false;
     try {
-      await client.host.keychain.set(selectedProvider, key, host);
-      setApiKeyInput(''); // Immediately clear plaintext from React memory
-      const updated = await client.host.keychain.status(selectedProvider);
-      setStatuses((prev) => ({ ...prev, [selectedProvider]: updated }));
-      onNotify(t.saved(host));
-    } catch (err: unknown) {
-      setHostError(err instanceof Error ? err.message : t.saveFailed);
+      if (endpointChanged) {
+        const saved = await client.setProviderEndpoint(activeProvider, endpoint.baseUrl, allowLan);
+        if (token !== request.current || !dialogRef.current?.open) return;
+        endpointSaved = true;
+        setPresets((prev) => prev.map((p) => p.id === saved.id ? saved : p));
+        setBaseUrl(saved.base_url);
+      }
+      if (!key) {
+        onNotify(t.endpointSaved(providerLabel(activeProvider.id)));
+        return;
+      }
+      await client.host.keychain.set(activeProvider.id, key, endpoint.binding);
+      setApiKeyInput('');
+      const updated = await client.host.keychain.status(activeProvider.id).catch(() => ({ configured: true }));
+      if (token !== request.current) return;
+      setStatuses((prev) => ({ ...prev, [activeProvider.id]: updated }));
+      onNotify(t.saved(endpoint.binding));
+    } catch {
+      if (token === request.current) {
+        setSaveError(endpointSaved ? t.keyFailed : endpointChanged ? t.endpointFailed : t.saveFailed);
+      }
     } finally {
       setSaving(false);
     }
@@ -142,6 +150,7 @@ export function SettingsDialog({
   const handleDeleteKey = async (providerId: string) => {
     if (!open || !dialogRef.current?.open || unavailable) return;
     await client.host.keychain.delete(providerId);
+    setApiKeyInput('');
     setStatuses((prev) => ({ ...prev, [providerId]: { configured: false } }));
     onNotify(t.cleared(providerId));
   };
@@ -264,8 +273,8 @@ export function SettingsDialog({
                         <span className="sv-mono truncate" style={{ color: 'var(--sv-ink-muted)' }}>
                           {preset.wire}
                         </span>
-                        <span className="sv-mono truncate" style={{ color: st?.configured ? 'var(--sv-ink)' : 'var(--sv-ink-muted)' }}>
-                          {st?.hint ?? preset.host}
+                        <span title={preset.host} className="sv-mono truncate" style={{ color: st?.configured ? 'var(--sv-ink)' : 'var(--sv-ink-muted)' }}>
+                          {preset.host}{st?.hint && <span className="ml-2">{st.hint}</span>}
                         </span>
                         <span className="text-right" style={{ color: st?.configured ? 'var(--sv-ink)' : 'var(--sv-ink-subtle)', fontWeight: isSelected ? 600 : 400 }}>
                           {isSelected ? t.editing : st?.configured ? t.configured : t.notConfigured}
@@ -276,51 +285,76 @@ export function SettingsDialog({
                 </div>
 
                 {!loading && !selectedProvider && <p role="alert">{model.loadError}</p>}
-                <form onSubmit={(e) => void handleSaveKey(e)} className="sv-set-form">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-                    <div className="sv-form">
-                      <label htmlFor="sv-keychain-apikey" style={{ paddingBlockStart: 0 }}>
-                        {t.apiKeyLabel(providerLabel(selectedProvider))}
-                      </label>
+                <form onSubmit={(e) => void handleSave(e)} className="sv-set-form">
+                  <div className="sv-form">
+                    <label htmlFor="sv-base-url" style={{ paddingBlockStart: 0 }}>
+                      {t.baseUrlLabel(providerLabel(selectedProvider))}
+                    </label>
+                    <input
+                      id="sv-base-url"
+                      data-testid="provider-base-url"
+                      type="text"
+                      inputMode="url"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="sv-input-line sv-mono"
+                      disabled={unavailable}
+                      value={baseUrl}
+                      aria-invalid={!loading && !valid}
+                      aria-describedby="sv-lan-http-note"
+                      onChange={(e) => {
+                        const next = inspectEndpoint(e.target.value);
+                        if (next?.host !== endpoint?.host || next?.mode !== endpoint?.mode) {
+                          setAllowLan(false);
+                          setApiKeyInput('');
+                        }
+                        setBaseUrl(e.target.value);
+                        setSaveError(null);
+                      }}
+                    />
+                  </div>
+                  <div className="mt-3">
+                    <label className="inline-flex items-center gap-2 text-[13px]">
                       <input
-                        id="sv-keychain-apikey"
-                        disabled={unavailable}
-                        data-testid="keychain-apikey-input"
-                        type="password"
-                        autoComplete="off"
-                        value={open ? apiKeyInput : ''}
-                        onChange={(e) => setApiKeyInput(e.target.value)}
-                        placeholder={t.apiKeyPlaceholder}
-                        className="sv-input-line sv-mono"
-                      />
-                    </div>
-                    <div className="sv-form">
-                      <label htmlFor="sv-keychain-host" style={{ paddingBlockStart: 0 }}>
-                        {t.hostLabel}
-                      </label>
-                      <input
-                        id="sv-keychain-host"
-                        disabled={unavailable}
-                        data-testid="keychain-host-input"
-                        type="text"
-                        value={allowedHostInput}
-                        aria-invalid={hostError ? true : undefined}
+                        type="checkbox"
+                        style={{ accentColor: 'var(--sv-ink)' }}
+                        aria-describedby="sv-lan-http-note"
+                        checked={allowLan}
+                        disabled={unavailable || endpoint?.mode !== 'lan'}
                         onChange={(e) => {
-                          setAllowedHostInput(e.target.value);
-                          setHostError(null);
+                          setAllowLan(e.target.checked);
+                          setSaveError(null);
                         }}
-                        placeholder={t.hostPlaceholder}
-                        className="sv-input-line sv-mono"
                       />
-                    </div>
+                      {t.lanHttp}
+                    </label>
+                    <p className="sv-set-note [overflow-wrap:anywhere]" id="sv-lan-http-note" aria-live="polite">
+                      {activeProvider && httpNote}
+                    </p>
+                  </div>
+                  <div className="sv-form mt-1">
+                    <label htmlFor="sv-keychain-apikey">
+                      {t.apiKeyLabel(providerLabel(selectedProvider))}
+                    </label>
+                    <input
+                      id="sv-keychain-apikey"
+                      disabled={unavailable}
+                      data-testid="keychain-apikey-input"
+                      type="password"
+                      autoComplete="off"
+                      value={open ? apiKeyInput : ''}
+                      onChange={(e) => {
+                        setApiKeyInput(e.target.value);
+                        setSaveError(null);
+                      }}
+                      placeholder={t.apiKeyPlaceholder}
+                      className="sv-input-line sv-mono"
+                    />
+                    {valid && <p className="sv-set-note [overflow-wrap:anywhere]">{t.bindingNote(endpoint.binding)}</p>}
                   </div>
 
-                  {hostError && (
-                    <p className="sv-zone-alert" role="alert" style={{ marginBlockStart: 12 }}>
-                      {hostError}
-                    </p>
-                  )}
-
+                  {saveError && <p className="sv-zone-alert mt-3" role="alert">{saveError}</p>}
                   <div className="flex items-center justify-end gap-2 pt-4">
                     {activeStatus?.configured && (
                       <button
@@ -337,9 +371,9 @@ export function SettingsDialog({
                       type="submit"
                       data-testid="keychain-save-btn"
                       className="sv-btn sv-btn-ink"
-                      disabled={unavailable || !apiKeyInput.trim() || !allowedHostInput.trim()}
+                      disabled={!canSave}
                     >
-                      {t.saveKey}
+                      {t.saveSettings}
                     </button>
                   </div>
                 </form>

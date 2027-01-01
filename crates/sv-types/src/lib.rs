@@ -77,6 +77,8 @@ pub struct ModelTarget {
 pub struct ModelProvider {
     pub id: String,
     pub host: String,
+    pub base_url: String,
+    pub allow_insecure_lan_http: bool,
     pub wire: ProviderWire,
 }
 
@@ -537,6 +539,7 @@ tagged_enum! {
         SearchSessions { query: String },
         DeleteSession { session_id: String },
         ListModelOptions,
+        SetProviderEndpoint { expected: ModelProvider, base_url: String, allow_insecure_lan_http: bool },
         SetSessionModel { session_id: String, target: Option<ModelTarget> },
         SendMessage {
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -569,6 +572,10 @@ impl std::fmt::Debug for Command {
         macro_rules! debug_commands {
             ($($variant:ident $( { $($field:ident),+ } )?),+ $(,)?) => {
                 match self {
+                    Self::SetProviderEndpoint { expected, .. } => f
+                        .debug_struct("SetProviderEndpoint")
+                        .field("provider", &expected.id)
+                        .finish_non_exhaustive(),
                     Self::KeychainSet { provider, api_key: _, allowed_host } => f
                         .debug_struct("KeychainSet")
                         .field("provider", provider)

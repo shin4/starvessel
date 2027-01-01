@@ -332,19 +332,19 @@ base_url = "http://127.0.0.1:3425/v1"
 </picture>
 
 <details>
-<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,309 LOC Rust）</summary>
+<summary><b>查看 5-Crate 与桌面端源码规模及硬不变量</b>（总计 9,400 LOC Rust）</summary>
 
 <br>
 
 | 模块 | 职责 | 实测规模 | CI 硬不变量 |
 | :-- | :-- | --: | :-- |
-| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 994 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
+| [`crates/sv-types`](crates/sv-types) | 唯一类型契约真源，导出 `bindings.ts` | 1,004 LOC | `ts-rs` 零漂移校验，零 `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5 阶段 `loop_fsm`、前缀固定的 `context`、`tree`、5 槽 `rules` | 2,020 / 2,200 LOC | **100% 纯同步**，严禁 `tokio`/`reqwest`/OS 依赖，57 项测试 |
-| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,693 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
+| [`crates/sv-llm`](crates/sv-llm) | 4 套薄 HTTP/SSE 驱动 + `ThoughtBlock` + `providers.toml` | 1,698 LOC | 零厂商 SDK，7 组离线 Golden SSE 回归 |
 | [`crates/sv-runtime`](crates/sv-runtime) | 6 工具、`PathFacts`、`.undo/`、JSONL v1、中文检索 | 2,471 LOC | macOS `killpg` + Windows Job Object 零孤儿进程 |
-| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,131 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
-| [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、限域定位文件、严格 CSP | 1,064 LOC | 5 文件可互换壳层 |
-| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 13,494 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 91/91 + Playwright 62/62 |
+| [`crates/sv-daemon`](crates/sv-daemon) | 单二进制 `sv`、`EffectExecutor`、双通道 IPC、系统钥匙串 | 2,197 LOC | 零 `interprocess` 依赖，`m0_5` 安全测试（macOS 19 项，Windows 20 项） |
+| [`apps/desktop-tauri`](apps/desktop-tauri) | 极薄 Tauri v2 宿主、`--stdio`、限域定位文件、严格 CSP | 1,071 LOC | 5 文件可互换壳层 |
+| [`apps/ui`](apps/ui) | 极简两栏工作台与两态「舷窗」前端 | 13,654 LOC | `@tauri-apps/*` 严限于 `tauri-bridge.ts`，Vitest 93/93 + Playwright 68/68 |
 
 </details>
 
@@ -355,7 +355,7 @@ base_url = "http://127.0.0.1:3425/v1"
 - **双通道权限隔离**：确认审批、修改信任模式、保存规则、管理密钥、授权工作区 等特权指令，**仅**接受父桌面壳经私有 `--stdio` 匿名管道发来的请求；外部 UDS（`0600`）与 Windows Named Pipe（受保护 SDDL DACL，受限 Token 由内核直接返回 `ERROR_ACCESS_DENIED`）只开放只读、插话与取消。
 - **密钥与主机绑定**。输入和提交时，设置页会短暂处理明文密钥。保存成功或关闭设置后清空输入，界面只能查询配置状态和脱敏提示。密钥存入系统钥匙串，更换主机或端口需重新授权。`exec` 和规则 子进程会清除环境中的 `STARVESSEL_*` 和已加载的密钥值。
 - **密钥升级提示**。正式版已移除技术验证入口。若旧版的测试写入曾覆盖 DeepSeek 密钥，请在「设置 → 模型与密钥」重新输入有效密钥。程序无法恢复被覆盖的值。
-- **网络边界**。模型请求会把提示词、相关代码和工具结果发给所选服务商。默认要求 HTTPS，`localhost` 与回环 IP 可用 HTTP。仅对可信局域网的私有 IP，可在用户级 `providers.toml` 对应的 `[providers.<id>]` 下显式设置 `allow_insecure_lan_http = true`。此时密钥与内容将明文传输。获准执行的命令和规则 可按自身配置联网。
+- **网络边界**。模型请求会把提示词、相关代码和工具结果发给所选服务商。默认要求 HTTPS，`localhost` 与回环 IP 可用 HTTP。在「设置 → 模型与密钥」选中任一提供方，编辑服务地址（Base URL）后点「保存设置」。仅当地址使用局域网私有 IP 和 HTTP 时，才可勾选「允许局域网明文 HTTP」。仅在可信网络中开启，密钥和内容将明文传输。地址和授权一同保存在用户级 `providers.toml` 的 `[providers.<id>]` 中。更换主机或端口后需重新输入密钥。获准执行的命令和规则 可按自身配置联网。
 - **坦诚的路线 A 边界（无系统级 OS 沙箱）**：v2.0 在 macOS 与 Windows 上均未启用 OS 沙箱。内置 6 个工具中的文件工具（`read`/`write`/`edit`/`grep`/`find`）经 `PathFacts`（规范路径 + 软链接复核）严格锁在授权工作区内；本地 `exec` 则以你当前用户权限运行，配 macOS `setpgid`/`killpg` 与 Windows Job Object 进程树清场、跨平台高危命令提醒，以及默认「每次问我」的确认模式。
 - **项目规则信任封顶**：代码仓库自带的 `<workspace>/.starvessel/` 规则硬禁 `allow`、`providers.toml` 覆写与未确认的自动 `run`；首次加载或内容变更必须经哈希确认，写入配置目录在任何信任模式下始终弹窗询问。当前桌面端尚未提供项目规则哈希确认入口，未确认的项目规则不会生效。
 

@@ -9,7 +9,7 @@ use std::{
 };
 use sv_core::rules::*;
 use sv_runtime::storage::atomic_write_with_retry;
-use sv_types::{Rule, RuleActionKind, RuleScope, TrustMode};
+use sv_types::{ModelProvider, Rule, RuleActionKind, RuleScope, TrustMode};
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
@@ -42,6 +42,79 @@ fn read<T: serde::de::DeserializeOwned + Default>(path: PathBuf) -> Result<T> {
 fn save(path: PathBuf, data: &impl Serialize) -> Result<()> {
     Ok(atomic_write_with_retry(&path, toml::to_string(data).map_err(|_| Invalid)?.as_bytes())?)
 }
+
+pub(crate) fn model_provider(profile: &sv_llm::ProviderProfile) -> Result<ModelProvider> {
+    let url = sv_llm::validate_host_binding(&profile.base_url, None)?;
+    Ok(ModelProvider {
+        id: profile.name.clone(),
+        host: url.authority().to_owned(),
+        base_url: profile.base_url.clone(),
+        wire: profile.wire,
+        allow_insecure_lan_http: sv_llm::is_lan_http(&url) && profile.allow_insecure_lan_http,
+    })
+}
+
+pub(crate) fn set_provider_endpoint(
+    home: &Path,
+    expected: &ModelProvider,
+    base_url: String,
+    enabled: bool,
+) -> Result<ModelProvider> {
+    use toml_edit::{Item, Table, Value};
+    let path = home.join("providers.toml");
+    let read_source = || -> Result<Option<String>> {
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_file() => Ok(Some(fs::read_to_string(&path)?)),
+            Ok(_) => Err(Invalid),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    };
+    let source = read_source()?;
+    let raw = source.as_deref().unwrap_or_default();
+    let mut profile = sv_llm::ProvidersConfig::parse(raw)?.providers.remove(&expected.id).ok_or(Invalid)?;
+    if model_provider(&profile)? != *expected {
+        return Err(Invalid);
+    }
+    let url = sv_llm::validate_host_binding(&base_url, None)?;
+    check_provider_host_binding(&base_url, url.authority()).map_err(|_| Invalid)?;
+    profile.base_url = base_url;
+    profile.allow_insecure_lan_http = enabled;
+    // LAN endpoints can be saved with permission off. Requests remain blocked until opt-in.
+    if !sv_llm::is_lan_http(&url) {
+        if enabled {
+            return Err(Invalid);
+        }
+        profile.validate_transport()?;
+    }
+    let mut doc = raw.parse::<toml_edit::DocumentMut>().map_err(|_| Invalid)?;
+    let mut table: &mut dyn toml_edit::TableLike = doc.as_table_mut();
+    for key in ["providers", &expected.id] {
+        table = table.entry(key).or_insert(Item::Table(Table::new())).as_table_like_mut().ok_or(Invalid)?;
+    }
+    // Preserve other profiles, compatibility fields and comments. Don't copy built-in defaults to disk.
+    for (key, mut value) in
+        [("base_url", Value::from(profile.base_url.as_str())), ("allow_insecure_lan_http", Value::from(enabled))]
+    {
+        if let Some(old) = table.get(key).and_then(Item::as_value) {
+            if old.as_str() == value.as_str() && old.as_bool() == value.as_bool() {
+                continue;
+            }
+            *value.decor_mut() = old.decor().clone();
+        } else if value.as_bool() == Some(false) {
+            continue;
+        }
+        table.insert(key, Item::Value(value));
+    }
+    let updated = doc.to_string();
+    let saved = sv_llm::ProvidersConfig::parse(&updated)?.providers.remove(&expected.id).ok_or(Invalid)?;
+    if saved.base_url != profile.base_url || saved.allow_insecure_lan_http != enabled || read_source()? != source {
+        return Err(Invalid);
+    }
+    atomic_write_with_retry(&path, updated.as_bytes())?;
+    model_provider(&saved)
+}
+
 impl DaemonConfig {
     pub fn load(home: &Path) -> Result<Self> {
         read(home.join("config.toml"))

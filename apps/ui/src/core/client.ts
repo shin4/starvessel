@@ -10,6 +10,7 @@ import type {
   ConfirmDecision,
   KeychainStatus,
   ModelOptions,
+  ModelProvider,
   ModelTarget,
   Rule,
   SearchHit,
@@ -87,6 +88,7 @@ export interface CoreClient {
   deleteSession(sessionId: string): Promise<void>;
 
   listModelOptions(): Promise<ModelOptions>;
+  setProviderEndpoint(expected: ModelProvider, baseUrl: string, allowLan: boolean): Promise<ModelProvider>;
   setSessionModel(sessionId: string, target: ModelTarget | null): Promise<ModelTarget>;
   sendMessage(sessionId: string, text: string, attachments?: string[], expected?: ModelTarget): Promise<void>;
   steer(sessionId: string, text: string): Promise<void>;

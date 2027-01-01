@@ -23,6 +23,7 @@ fn is_ui_command(kind: Option<&str>) -> bool {
         kind,
         Some(
             "list_model_options"
+                | "set_provider_endpoint"
                 | "set_session_model"
                 | "list_sessions"
                 | "create_session"
@@ -68,7 +69,13 @@ fn retired_commands_and_credential_operations_never_pass_through_sv_rpc() {
         assert!(!is_ui_command(Some(kind)));
     }
     assert!(!is_ui_command(None));
-    for kind in ["steer", "cancel_run", "resolve_confirm", "send_message"] {
+    for kind in [
+        "steer",
+        "cancel_run",
+        "resolve_confirm",
+        "send_message",
+        "set_provider_endpoint",
+    ] {
         assert!(is_ui_command(Some(kind)));
     }
 }

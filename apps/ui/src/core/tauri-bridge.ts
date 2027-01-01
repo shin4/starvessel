@@ -12,6 +12,7 @@ import type {
   DaemonCommand,
   KeychainStatus,
   ModelOptions,
+  ModelProvider,
   ModelTarget,
   Rule,
   SearchHit,
@@ -48,6 +49,8 @@ export function createTauriClient(): CoreClient {
     deleteSession: (sessionId) => rpc<void>({ kind: 'delete_session', session_id: sessionId }),
 
     listModelOptions: () => rpc<ModelOptions>({ kind: 'list_model_options' }),
+    setProviderEndpoint: (expected, baseUrl, allowLan) =>
+      rpc<ModelProvider>({ kind: 'set_provider_endpoint', expected, base_url: baseUrl, allow_insecure_lan_http: allowLan }),
     setSessionModel: (sessionId, target) =>
       rpc<ModelTarget>({ kind: 'set_session_model', session_id: sessionId, target }),
     sendMessage: (sessionId, text, attachments, expected) =>

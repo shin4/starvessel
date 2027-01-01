@@ -176,11 +176,20 @@ async fn real_sv_daemon_stdio_e2e() {
         options["default"],
         json!({"provider":"deepseek","model":"deepseek-flash"})
     );
-    assert!(options["providers"]
+    assert!(options["providers"].as_array().unwrap().iter().any(|p| *p
+        == json!({"id":"deepseek","host":"api.deepseek.com","wire":"openai_chat",
+            "base_url":"https://api.deepseek.com/v1","allow_insecure_lan_http":false})));
+    let vllm = options["providers"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|p| *p == json!({"id":"deepseek","host":"api.deepseek.com","wire":"openai_chat"})));
+        .find(|p| p["id"] == "vllm")
+        .unwrap();
+    let endpoint = rpc(json!({"kind":"set_provider_endpoint","expected":vllm,
+        "base_url":"http://[fc00::]:8000/v1","allow_insecure_lan_http":true}))
+    .await;
+    assert_eq!(endpoint["host"], "[fc00::]:8000");
+    assert_eq!(endpoint["allow_insecure_lan_http"], true);
     let change = json!({"kind":"set_session_model","session_id":id,
         "target":{"provider":"deepseek","model":"deepseek-v4-pro"}});
     assert_eq!(
