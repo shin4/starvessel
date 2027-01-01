@@ -72,7 +72,7 @@ flowchart TD
 
     subgraph AsyncPlane["受控异步 I/O 平面 (实现 LlmPort 与 RuntimePort)"]
       LLM["3. sv-llm (1,698 LOC · 4 协议 SSE + ThoughtBlock + providers.toml)"]
-      RT["4. sv-runtime (2,471 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL)"]
+      RT["4. sv-runtime (2,481 LOC · 6 工具 / PathFacts / 路线 A / .undo / JSONL)"]
     end
   end
 
@@ -99,7 +99,7 @@ flowchart TD
 | **1** | **`sv-types`** | 纯同步 | 共享模型消息 `LlmMessage`、系统段 `SystemSegment` 和 6 个工具的参数、描述与访问类型。桌面契约包括 `SessionEntry`、`ThoughtBlock`、`LoopBeat`、`ContextSnapshot`、`StreamDelta`、`Command`、`TrustMode`、`Rule`、`PathFacts`、`ConfirmRequest`。以稳定 **`ts-rs`** 生成 `bindings.ts`（不绑定 `tauri-specta` RC）。 | `serde`, `ts-rs` | 1,004 | <0.5s |
 | **2** | **`sv-core`** | **纯同步 Sans-I/O** | **锁定预算 + CI 依赖门禁**（`cargo tree -p sv-core` 严禁 `tokio`/`reqwest`/`libc`/`windows-sys`）：<br>• `loop_fsm`：5 阶段确定性 FSM、`Steer`、`Length` 截断熔断、卡死检测、压缩触发<br>• `context`：两层投影（会话树 → 4 桶 `ContextView` → 线协议消息）、KV-Cache 静态前缀 + `SystemDelta`<br>• `tree`：**唯一纯同步 JSONL 解析器**（消费 `&str`/`BufRead`）、`"v":1` 校验、孤儿重挂、未配对 `tool_call` 占位修复、O(1) 分叉<br>• `rules`：消费 `PathFacts` 执行三档 `TrustMode` + `#1` 信任分级 + 冻结 5 槽规则匹配 | `sv-types`, `serde_json`, `toml`, `thiserror` | **2,020** | **<1.5s** |
 | **3** | **`sv-llm`** | 异步 (`reqwest`) | 4 个参数化 SSE 驱动（`openai_chat` + 28+ 开关、`openai_responses`、`anthropic_messages`、`google_genai`）+ `ThoughtBlock` 跨厂商防 400 过滤 + Claude 缓存策略 + 双超时看门狗 + `providers.toml` + Golden SSE 夹具。 | `sv-types`, `reqwest`, `eventsource-stream`, `tokio` | 1,698 | ~2s |
-| **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,471 | ~3–4s |
+| **4** | **`sv-runtime`** | 异步 (`tokio`) | • 6 核内置工具 + `PathFacts` 预解析与打开前二次核验<br>• 纯路线 A 进程监管（macOS `setpgid`/`killpg`、Windows Job Object、Win Shell 探测、BYOK 密钥清洗、UTF-8 流与 >32 KiB 溢出）<br>• 诚实 Undo（`.undo/` 备份 + `{size, content_hash}` + >20 MB 提示 + `ignore` 外部改动前后扫描 + `similar` 单文件 Diff，**v2.0 零 `gix`**）<br>• JSONL 文件 I/O（锁/原子写重试/`.corrupt` 备份/`cache/index.json`/并行 `grep-searcher`） | `sv-types`, `tokio`, `ignore`, `grep-searcher`, `similar`, `tempfile`, `libc` / `windows-sys` | 2,481 | ~3–4s |
 | **5** | **`sv-daemon`** | 异步 (`tokio`) | 单二进制 `sv`：拆分为 **`EffectExecutor` (参数化 `LlmPort` 与 `RuntimePort`，支持 `tokio::time::pause()` 确定性异步测试)** + **IPC/CLI/`keyring` 外壳**；使用原生 Tokio UDS / Named Pipe+SDDL（**移除 `interprocess`**）；`hello` 握手、在途流/审批重连补齐、30s 空闲退出。 | `sv-core`, `sv-llm`, `sv-runtime`, `keyring`, `clap`, `windows-sys` (Win) | 2,203 | ~3–4s |
 
 > 立项基线为约 8,000–9,000 行 Rust。上表列出当前实际行数。时间和内存仍以目标值标注，需在 Apple M 系列与 Windows 11 x64 NVMe 上分别实测。

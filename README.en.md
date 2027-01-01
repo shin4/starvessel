@@ -346,7 +346,7 @@ Five Rust crates with clear responsibilities plus a very thin Tauri v2 shell —
 | [`crates/sv-types`](crates/sv-types) | Sole source of truth for the type contract; exports `bindings.ts` | 1,004 LOC | `ts-rs` zero-drift check, zero `tauri-specta` |
 | [`crates/sv-core`](crates/sv-core) | 5-phase `loop_fsm`, stable-prefix `context`, `tree`, 5-slot `rules` | 2,020 / 2,200 LOC | **100% pure-sync**; `tokio`/`reqwest`/OS dependencies forbidden; 57 tests |
 | [`crates/sv-llm`](crates/sv-llm) | 4 thin HTTP/SSE drivers + `ThoughtBlock` + `providers.toml` | 1,698 LOC | Zero vendor SDKs, 7 offline Golden SSE regression sets |
-| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,471 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
+| [`crates/sv-runtime`](crates/sv-runtime) | 6 tools, `PathFacts`, `.undo/`, JSONL v1, CJK search | 2,481 LOC | Zero orphan processes via macOS `killpg` + Windows Job Object |
 | [`crates/sv-daemon`](crates/sv-daemon) | Single `sv` binary, `EffectExecutor`, dual-channel IPC, system keychain | 2,203 LOC | Zero `interprocess` dependency, `m0_5` security tests (19 on macOS, 20 on Windows) |
 | [`apps/desktop-tauri`](apps/desktop-tauri) | Very thin Tauri v2 host, `--stdio`, scoped file reveal, strict CSP | 1,071 LOC | A 5-file, swappable shell |
 | [`apps/ui`](apps/ui) | Quiet two-column workbench and two-state Porthole front end | 13,670 LOC | `@tauri-apps/*` confined to `tauri-bridge.ts`; Vitest 93/93 + Playwright 68/68 |
